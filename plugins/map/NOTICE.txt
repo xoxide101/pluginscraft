@@ -15,3 +15,4 @@ Street map tiles are loaded from the web when chosen: OpenStreetMap (ODbL), CART
 - plates.js: tectonic plate boundaries, Bird (2003) PB2002 via github.com/fraxen/tectonicplates (ODC-BY 1.0)
 - volcanoes.js: USGS Volcano Hazards Program (US volcanoes, threat rankings; live alert levels via USGS HANS), NOAA NCEI volcano locations (world)
 - faults.js: USGS Quaternary Fault and Fold Database (public domain)
+- cities-us.js: US cities from GeoNames (https://www.geonames.org, CC BY 4.0)
