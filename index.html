@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mini tools – PluginsCraft</title>
+<style>
+  :root { --bg: #15161b; --panel: #1f2129; --panel-2: #2a2d38; --line: #3a3e4c; --text: #e8e9ee; --dim: #9aa0b0; --accent: #7c3aed; color-scheme: dark; }
+  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --bg: #f4f5f8; --panel: #ffffff; --panel-2: #eef0f4; --line: #d6d9e0; --text: #1b1d24; --dim: #5d6372; color-scheme: light; } }
+  :root[data-theme="light"] { --bg: #f4f5f8; --panel: #ffffff; --panel-2: #eef0f4; --line: #d6d9e0; --text: #1b1d24; --dim: #5d6372; color-scheme: light; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  .intro { color: var(--dim); margin: 4px 0 14px; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+  .bar input { flex: 1; min-width: 220px; background: var(--panel); color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); margin: 18px 0 8px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
+  .card:hover { border-color: var(--accent); } .card.off { opacity: .5; }
+  .card .t { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; } .card .t .ic { font-size: 22px; }
+  .card .a { color: var(--dim); font-size: 13px; flex: 1; }
+  .card .k { display: flex; gap: 4px; flex-wrap: wrap; } .card .k span { font-size: 11px; padding: 1px 7px; border-radius: 9px; background: var(--panel-2); color: var(--dim); }
+  .card .sw { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--dim); }
+  .empty { color: var(--dim); padding: 30px; text-align: center; }
+  footer.statusbar { position: fixed; bottom: 0; left: 0; right: 0; display: flex; gap: 12px; padding: 3px 12px; font-size: 12px; color: var(--dim); background: var(--panel); border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<main>
+  <p class="intro">Mini tools every Craft app can use: from its 🧩 Tools menu, or by right-clicking something a tool takes (a domain, an e-mail address, some text…). They are kept here and loaded only when used.</p>
+  <div class="bar"><input type="search" id="q" placeholder="🔍 Find a tool"></div>
+  <div id="list"></div>
+</main>
+<footer class="statusbar"><span id="status">Ready</span><span style="margin-left:auto" id="where"></span></footer>
+<script src="craft-titlebar.js"></script>
+<script src="craft-plugins.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = (s) => document.querySelector(s), E = CraftPlugins.api.el;
+  const LOGO = '<svg viewBox="0 0 24 24" width="24" height="24"><path d="M4 9h4V6a2 2 0 1 1 4 0v3h4v4h-1a2 2 0 1 0 0 4h1v4H4v-4h3a2 2 0 1 0 0-4H4Z" fill="#7c3aed"/></svg>';
+  const TYPES = { text: 'text', html: 'HTML', domain: 'a domain', email: 'an e-mail address', ip: 'an IP address', url: 'a web address', image: 'a picture', file: 'a file', date: 'a date', place: 'a place' };
+  let cards = [];
+  function draw() {
+    const q = $('#q').value.trim().toLowerCase(), groups = {};
+    cards.filter((c) => !q || (c.name + ' ' + c.about + ' ' + (c.takes || []).join(' ')).toLowerCase().includes(q)).forEach((c) => (groups[c.group || 'Other'] = groups[c.group || 'Other'] || []).push(c));
+    $('#list').replaceChildren(...(Object.keys(groups).length ? Object.entries(groups).flatMap(([g, list]) => [E('h2', null, g), E('div', { class: 'grid' }, list.map((c) => {
+      const off = CraftPlugins.isOff(c.id);
+      return E('div', { class: 'card' + (off ? ' off' : ''), title: 'Open ' + c.name, onclick: (e) => { if (!e.target.closest('label')) CraftPlugins.open(c.id, null); } },
+        E('div', { class: 't' }, E('span', { class: 'ic' }, c.icon || '🧩'), c.name), E('div', { class: 'a' }, c.about),
+        (c.takes || []).length ? E('div', { class: 'k' }, (c.takes || []).map((t) => E('span', { title: `Right-click ${TYPES[t] || t} in a Craft app: ${(c.verbs || {})[t] || c.name}` }, '↳ ' + (TYPES[t] || t)))) : null,
+        E('div', { class: 'sw' }, E('span', null, c.id), E('label', null, E('input', { type: 'checkbox', checked: !off, onchange: (e) => { CraftPlugins.setOff(c.id, !e.target.checked); draw(); } }), ' on in this browser')));
+    }))]) : [E('div', { class: 'empty' }, 'No tool found.')]));
+    $('#status').textContent = `${cards.length} tool${cards.length === 1 ? '' : 's'}`;
+  }
+  $('#q').addEventListener('input', draw);
+  if (window.CraftTitlebar) {
+    const tb = CraftTitlebar({ appName: 'PluginsCraft', storageKey: 'pluginscraft', colors: ['#7c3aed', '#4c1d95'], mount: document.body, logo: LOGO, toast: (t) => CraftPlugins.api.toast(t),
+      menus: () => [['Tools', CraftPlugins.menu().slice(0, -1)]], quick: [], getTitle: () => 'Mini tools', getStatus: () => ({ text: `${cards.length} tools` }), getInfo: () => [] });
+    if (tb) document.body.prepend(tb.el);
+  }
+  $('#where').textContent = location.host || 'this computer';
+  CraftPlugins.list().then((c) => { cards = c; draw(); }).catch((e) => { $('#list').replaceChildren(E('div', { class: 'empty' }, e.message)); });
+  const ic = document.createElement('link'); ic.rel = 'icon'; ic.href = 'data:image/svg+xml,' + encodeURIComponent(LOGO.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')); document.head.append(ic);
+})();
+</script>
+</body>
+</html>
