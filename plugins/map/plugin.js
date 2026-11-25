@@ -44,7 +44,7 @@ CraftPlugins.define({
     const coords = E('code', { class: 'cpl-mono', style: { cursor: 'copy' }, title: 'The point under the mouse (click the map to keep one, click here to copy it)' }, '');
     const baseSel = E('select', { title: 'What is under the borders' }, Object.entries(BASES).map(([k, v]) => E('option', { value: k, selected: k === savedBase }, v[0])));
     const chk = (k, label, on) => { const c = E('input', { type: 'checkbox', checked: get(k, on) }); return [c, E('label', { style: { whiteSpace: 'nowrap' } }, c, ' ' + label)]; };
-    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cY, lY] = chk('cities', '🏙 Cities', true), [cG, lG] = chk('power', '⚡ Power', false), [cD, lD] = chk('defense', '🛡 Defense & nuclear', false), [cI, lI] = chk('interstates', 'Interstates', true), [cR, lR] = chk('roads', 'Highways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true), [cE, lE] = chk('exchanges', '🔗 Exchanges', true), [cB, lB] = chk('backbone', '🛤 Backbone', true), [cA, lA] = chk('probes', '📶 Probes', true), [cO, lO] = chk('outages', '⚠ Outages', true), [cW, lW] = chk('cables', '🌊 Cables', true), [cH, lH] = chk('hazards', '🌪 Hazards', true);
+    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cY, lY] = chk('cities', '🏙 Cities', true), [cG, lG] = chk('power', '⚡ Power', false), [cQ, lQ] = chk('plants', '🏭 Power plants', false), [cD, lD] = chk('defense', '🛡 Defense & nuclear', false), [cI, lI] = chk('interstates', 'Interstates', true), [cR, lR] = chk('roads', 'Highways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true), [cE, lE] = chk('exchanges', '🔗 Exchanges', true), [cB, lB] = chk('backbone', '🛤 Backbone', true), [cA, lA] = chk('probes', '📶 Probes', true), [cO, lO] = chk('outages', '⚠ Outages', true), [cW, lW] = chk('cables', '🌊 Cables', true), [cH, lH] = chk('hazards', '🌪 Hazards', true);
     const [gP, lgP] = chk('g-plates', 'Plates', true), [gL, lgL] = chk('g-large', 'Large', true), [gM, lgM] = chk('g-medium', 'Medium', true), [gN, lgN] = chk('g-minor', 'Minor (zoomed in)', false),
       [gV, lgV] = chk('g-volc', '🌋 Volcanoes', true), [gS, lgS] = chk('g-super', '⬢ Supervolcanoes', true);
     const geoRow = E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, E('span', { class: 'cpl-dim' }, '⛰ Geology:'), lgP, E('span', { class: 'cpl-dim' }, 'Faults:'), lgL, lgM, lgN, lgV, lgS);
@@ -60,7 +60,7 @@ CraftPlugins.define({
     let netPicked = get('nets', [7922, 3356]);
     el.replaceChildren(
       E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: () => jump('world'), title: 'The whole world' }, '🌍 World'), E('button', { onclick: () => jump('usa'), title: 'The lower 48' }, '🇺🇸 USA'), E('button', { onclick: () => jump('colorado') }, '⛰ Colorado'),
-        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lY, lI, lR, lG, lD, lH, lW, lB, lA, lO, lX, lE, lU, lP, lT, rMode),
+        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lY, lI, lR, lG, lQ, lD, lH, lW, lB, lA, lO, lX, lE, lU, lP, lT, rMode),
       netRow, geoRow, box, E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, where, E('span', { style: { marginLeft: 'auto' } }, coords)));
 
     const map = L.map(box, { preferCanvas: false, worldCopyJump: true, minZoom: 1, maxZoom: 19, zoomSnap: 0.25, wheelPxPerZoomLevel: 90 });
@@ -481,7 +481,7 @@ CraftPlugins.define({
     const loadHazards = async () => { try { hazards = await (await fetch(api.base + 'server/hazards.php', { cache: 'no-store' })).json(); drawHazards(); if (typeof drawVolcanoes === 'function' && geoP) drawVolcanoes(); } catch (e) { /* none yet */ } };
     // the places we know, for the impact check (loaded when first asked)
     let placesP = null;
-    const places = () => placesP || (placesP = Promise.all(['cables.js', 'backbone.js', 'exchanges.js', 'anchors.js', 'provider-us.js', 'power-us.js', 'defense.js'].map((f) => load(f).catch(() => null))).then(() => {
+    const places = () => placesP || (placesP = Promise.all(['cables.js', 'backbone.js', 'exchanges.js', 'anchors.js', 'provider-us.js', 'power-us.js', 'defense.js', 'plants.js'].map((f) => load(f).catch(() => null))).then(() => {
       const D2 = window.CraftMapData, P = [];
       (D2.cables ? D2.cables.landings : []).forEach((l) => P.push({ kind: 'cable landing', name: l.name, lat: l.lat, lon: l.lon, w: 3 }));
       (D2.backbone ? D2.backbone.metros : []).forEach((m) => P.push({ kind: 'hub city', name: `${m[0]} (${m[4]} networks)`, lat: m[2], lon: m[3], w: 4 }));
@@ -492,6 +492,7 @@ CraftPlugins.define({
       XF_HUBS.forEach(([st, city, lat, lon]) => P.push({ kind: 'Xfinity hub', name: `${city}, ${st}`, lat, lon, w: 3 }));
       ((D2.defense || {}).nuclear || []).filter((n) => n[3] !== 'closed').forEach(([nm, lat, lon]) => P.push({ kind: 'nuclear plant', name: nm, lat, lon, w: 4 }));
       ((D2.defense || {}).mil || []).forEach(([nm, lat, lon]) => P.push({ kind: 'military installation', name: nm, lat, lon, w: 2 }));
+      (D2.plants || []).filter((x) => x[4] >= 500).forEach(([nm, cc, lat, lon, mw, fuel]) => P.push({ kind: 'power plant', name: `${nm} (${mw} MW ${fuel})`, lat, lon, w: 3 }));
       ((D2.power || {}).subs || []).filter((s) => s[3] >= 345).forEach(([nm, lon, lat, kv]) => P.push({ kind: 'power substation', name: `${nm} (${kv} kV)`, lat, lon, w: 2 }));
       return P;
     }));
@@ -638,6 +639,22 @@ CraftPlugins.define({
     }
     map.on('moveend', () => cD.checked && dfP && showDefense());
     cD.addEventListener('change', () => { put('defense', cD.checked); showDefense(); });
+    // 🏭 Power plants (Global Power Plant Database): sized by capacity, coloured by fuel; the big ones zoomed out, all of them closer in
+    let plP = null; const plantLayer = L.layerGroup();
+    const FUEL = { coal: ['#44403c', 'coal'], gas: ['#f97316', 'gas'], oil: ['#78350f', 'oil'], nuclear: ['#facc15', 'nuclear'], hydro: ['#3b82f6', 'hydro'], wind: ['#22d3ee', 'wind'], solar: ['#fde047', 'solar'],
+      biomass: ['#65a30d', 'biomass'], waste: ['#a8a29e', 'waste'], geothermal: ['#dc2626', 'geothermal'], storage: ['#a855f7', 'battery storage'], tidal: ['#0ea5e9', 'tidal'], other: ['#9ca3af', 'other'] };
+    const FUEL_ICON = { coal: '🏭', gas: '🔥', oil: '🛢', nuclear: '☢️', hydro: '💧', wind: '💨', solar: '☀️', biomass: '🌿', waste: '♻️', geothermal: '♨️', storage: '🔋', tidal: '🌊', other: '⚡' };
+    const loadPlants = () => plP || (plP = load('plants.js').then(() => drawPlants()).catch((e) => { plP = null; api.toast(e.message); }));
+    function drawPlants() {
+      plantLayer.clearLayers(); const PL = (window.CraftMapData || {}).plants; if (!PL || !cQ.checked) return;
+      const z = map.getZoom(), view = map.getBounds().pad(0.05), min = z < 4 ? 2000 : z < 5 ? 1000 : z < 6 ? 400 : z < 7 ? 150 : 0; let n = 0;
+      for (const [nm, cc, lat, lon, mw, fuel, yr, owner, gen] of PL) { if (mw < min) break; if (!view.contains([lat, lon])) continue; if (++n > 900) break; const [col, word] = FUEL[fuel] || FUEL.other;
+        L.marker([lat, lon], { pane: 'shields', icon: L.divIcon({ className: '', iconSize: null, html: `<div style="transform:translate(-50%,-50%);font-size:${Math.round(10 + Math.min(12, Math.sqrt(mw) / 6))}px;line-height:1;filter:drop-shadow(0 0 2px ${col}) drop-shadow(0 0 1px #000)">${FUEL_ICON[fuel] || '⚡'}</div>` }) })
+          .bindTooltip(`${esc(nm)} · ${mw.toLocaleString()} MW ${word}`, { direction: 'top', className: 'cmap-tip' })
+          .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:200px"><b>🏭 ${esc(nm)}</b><br>${FUEL_ICON[fuel] || '⚡'} ${word} · <b>${mw.toLocaleString()} MW</b>${yr ? ' · built ' + yr : ''}${owner ? '<br>' + esc(owner) : ''}${gen ? `<br>${gen.toLocaleString()} GWh a year` : ''}<br><small style="color:#9aa0b0">Global Power Plant Database (WRI)</small></div>`).addTo(plantLayer); }
+    }
+    map.on('moveend', () => cQ.checked && plP && drawPlants());
+    cQ.addEventListener('change', () => { put('plants', cQ.checked); if (cQ.checked) { if (!map.hasLayer(plantLayer)) plantLayer.addTo(map); loadPlants(); drawPlants(); } else map.removeLayer(plantLayer); });
     // which borders show at this zoom (and as ticked)
     const show = () => {
       const z = map.getZoom();
@@ -652,6 +669,7 @@ CraftPlugins.define({
       if (cP.checked && !map.hasLayer(pinLayer)) pinLayer.addTo(map); if (!cP.checked && map.hasLayer(pinLayer)) map.removeLayer(pinLayer);
       if (cT.checked && !map.hasLayer(routeLayer)) { routeLayer.addTo(map); drawRoutes(); } if (!cT.checked && map.hasLayer(routeLayer)) map.removeLayer(routeLayer);
       showGeo(); showPower(); if (cD.checked) showDefense();
+      if (cQ.checked) { if (!map.hasLayer(plantLayer)) plantLayer.addTo(map); loadPlants(); }
       if (cY.checked) { if (!map.hasLayer(cityLayer)) cityLayer.addTo(map); loadCities(); } else if (map.hasLayer(cityLayer)) map.removeLayer(cityLayer);
       if (cH.checked) { if (!map.hasLayer(hzLayer)) hzLayer.addTo(map); if (!hazards) loadHazards(); } else if (map.hasLayer(hzLayer)) map.removeLayer(hzLayer);
       if (cW.checked) { if (!map.hasLayer(cbLayer)) cbLayer.addTo(map); loadCables(); } else if (map.hasLayer(cbLayer)) map.removeLayer(cbLayer);
