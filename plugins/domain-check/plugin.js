@@ -41,12 +41,14 @@ CraftPlugins.define({
     return out;
   },
   async ui(el, input, api) {
-    const E = api.el, box = E('input', { type: 'text', placeholder: 'example.com, me@example.com or a web address', value: domainOf(input && input.value) || '' });
+    const E = api.el, box = E('textarea', { rows: 1, style: { minHeight: '34px', resize: 'vertical', fontFamily: 'inherit' }, placeholder: 'example.com, me@example.com or a web address (several: one a line)', value: input && input.value ? String(input.value) : '' });
     const res = E('div');
     const go = async () => {
+      const list = api.many(box.value).map(domainOf).filter(Boolean);
+      if (list.length > 1) { res.replaceChildren(E('div', { class: 'cpl-many' }, list.map((d) => { const out = E('div', { class: 'cpl-dim' }, 'Asking DNS…'), sum = E('summary', null, d); this.run({ value: d }, api).then((r) => { const bad = r.verdict.filter((x) => x[0] === 'bad').length, warn = r.verdict.filter((x) => x[0] === 'warn').length; sum.append(E('span', { class: bad ? 'cpl-bad' : warn ? 'cpl-warn' : 'cpl-ok' }, bad ? `  ✗ ${bad}` : warn ? `  ⚠ ${warn}` : '  ✓')); out.className = ''; out.replaceChildren(...r.verdict.map(([c, t]) => E('div', { class: 'cpl-' + c }, t))); }).catch((e) => { out.textContent = e.message; }); return E('details', null, sum, out); }))); return; }
       res.replaceChildren(E('div', { class: 'cpl-dim' }, 'Asking DNS…'));
       try {
-        const r = await this.run({ value: box.value }, api), icon = { ok: '✓', warn: '⚠', bad: '✗', dim: '·' };
+        const r = await this.run({ value: list[0] || box.value }, api), icon = { ok: '✓', warn: '⚠', bad: '✗', dim: '·' };
         const row = (k, v) => E('tr', null, E('th', null, k), E('td', { class: 'cpl-mono' }, v));
         res.replaceChildren(
           E('div', { style: { margin: '8px 0' } }, r.verdict.map(([c, t]) => E('div', { class: 'cpl-' + c }, icon[c] + ' ' + t))),
@@ -57,8 +59,8 @@ CraftPlugins.define({
           E('div', { class: 'cpl-row' }, E('button', { onclick: () => api.copy(JSON.stringify(r, null, 2)).then((x) => api.toast(x ? 'Copied' : 'Could not copy')) }, 'Copy as data')));
       } catch (e) { res.replaceChildren(E('div', { class: 'cpl-bad' }, e.message)); }
     };
-    box.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-    el.append(E('div', { class: 'cpl-row' }, box, E('button', { class: 'main', onclick: go }, 'Check')), res);
+    box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(); } });
+    el.append(E('div', { class: 'cpl-row' }, box, api.domainButton(box, go), E('button', { class: 'main', onclick: go }, 'Check')), res);
     if (box.value) go(); else box.focus();
   },
 });

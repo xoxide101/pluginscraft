@@ -1,5 +1,5 @@
 /* PluginsCraft: the cards of every tool (apps read this to list and offer tools without loading them).
-   A new tool: plugins/<id>/plugin.js (CraftPlugins.define) and a card here. Types: text html domain email ip url image file date place.
+   A new tool: plugins/<id>/plugin.js (CraftPlugins.define) and a card here. Types: text html domain email ip url image file date place. login: true = bound to your Craft account (owner / admin).
    example: what the snippets on the PluginsCraft page use. */
 window.CraftPluginCatalog = [
   { id: 'domain-check', name: 'Domain check', icon: '🌐', group: 'Domains and network', example: 'example.com',
@@ -14,10 +14,10 @@ window.CraftPluginCatalog = [
   { id: 'ip-info', name: 'IP info', icon: '📍', group: 'Domains and network', example: '8.8.8.8',
     about: 'An address’s reverse name, owner, network and country, home-connection hint, and spam blocklists',
     takes: ['ip'], gives: ['report'], verbs: { ip: 'Who is this address?' } },
-  { id: 'domains', name: 'My domains', icon: '📋', group: 'Domains and network',
+  { id: 'domains', login: true, name: 'My domains', icon: '📋', group: 'Domains and network',
     about: 'Everything about your domains, pulled daily and kept: expiry, registrar, DNS, mail, SPF, DMARC, website, what changed (owner and admins)',
     takes: [], gives: ['report'] },
-  { id: 'dynu', name: 'Dynu updater', icon: '🔄', group: 'Domains and network',
+  { id: 'dynu', login: true, name: 'Dynu updater', icon: '🔄', group: 'Domains and network',
     about: 'Keeps your domains’ IPv4 and IPv6 right at Dynu (the craft-tasks worker on the main server; owner and admins)',
     takes: [], gives: ['report'] },
   { id: 'my-ip', name: 'My addresses', icon: '🛜', group: 'Domains and network',

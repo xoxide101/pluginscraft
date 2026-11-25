@@ -67,6 +67,45 @@
     },
     hex(b) { return [...b].map((x) => x.toString(16).padStart(2, '0')).join(''); },
     uuid() { if (window.crypto && crypto.randomUUID && window.isSecureContext) return crypto.randomUUID(); const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128; const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join(''); return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`; },
+    // your Craft login on this site (tools bound to your account use it)
+    token() { try { const s = JSON.parse(localStorage.getItem('craft-account') || 'null'); return (s && s.token) || ''; } catch (e) { return ''; } },
+    loggedIn() { return !!api.token(); },
+    async call(body) {
+      const r = await fetch(BASE + 'server/api.php', { method: 'POST', headers: { 'content-type': 'application/json', 'x-craft-token': api.token() }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({ error: 'PluginsCraft’s server did not answer (HTTP ' + r.status + ')' })); if (!r.ok) throw Object.assign(new Error(j.error || 'HTTP ' + r.status), { login: !!j.login }); return j;
+    },
+    // your domains (the list kept in 📋 My domains; needs your login)
+    myDomains() { if (!api._dom) api._dom = api.call({ do: 'domains.list' }).then((r) => r.list || []).catch((e) => { api._dom = null; throw e; }); return api._dom; },
+    // several domains in one box (lines, commas, spaces) → the list
+    many(v) { return [...new Set(String(v || '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean))]; },
+    // the domain picker: your domains, one a line. Click: that one · Ctrl+click: add or take off · Shift+click: a range · All · Use
+    async pickDomains(chosen = []) {
+      css();
+      let list; try { list = await api.myDomains(); } catch (e) { api.toast(e.login ? 'Log in first (your domains are kept for your account)' : e.message); return null; }
+      return new Promise((done) => {
+        const sel = new Set(chosen.filter((d) => list.includes(d))); let anchor = null;
+        const back = api.el('div', { class: 'cpl-back', style: { zIndex: 3050 } }), info = api.el('span', { class: 'cpl-dim' });
+        const rows = api.el('div', { class: 'cpl-pick' });
+        const draw = () => { rows.querySelectorAll('[data-d]').forEach((r) => r.classList.toggle('on', sel.has(r.dataset.d))); info.textContent = `${sel.size} of ${list.length} chosen`; useBtn.disabled = !sel.size; useBtn.textContent = sel.size > 1 ? `Use these ${sel.size}` : 'Use it'; };
+        const close = (v) => { back.remove(); document.removeEventListener('keydown', key); done(v); };
+        const key = (e) => { if (e.key === 'Escape') close(null); if (e.key === 'Enter' && sel.size) close([...sel]); if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); list.forEach((d) => sel.add(d)); draw(); } };
+        list.forEach((d, i) => rows.append(api.el('div', { 'data-d': d, class: 'cpl-pi', onclick: (e) => {
+          if (e.shiftKey && anchor != null) { const [a, b] = [anchor, i].sort((x, y) => x - y); if (!(e.ctrlKey || e.metaKey)) sel.clear(); list.slice(a, b + 1).forEach((x) => sel.add(x)); }
+          else if (e.ctrlKey || e.metaKey) { sel.has(d) ? sel.delete(d) : sel.add(d); anchor = i; }
+          else { sel.clear(); sel.add(d); anchor = i; }
+          draw(); }, ondblclick: () => close([d]) }, d)));
+        const useBtn = api.el('button', { class: 'main', onclick: () => close([...sel]) }, 'Use it');
+        back.append(api.el('div', { class: 'cpl-win', style: { width: 'min(420px, 94vw)' } },
+          api.el('div', { class: 'cpl-head' }, api.el('span', null, '📋'), api.el('b', null, 'My domains'), api.el('small', null, 'Click · Ctrl+click for more · Shift+click a range'), api.el('button', { onclick: () => close(null) }, '✕')),
+          api.el('div', { class: 'cpl-body' }, rows, api.el('div', { class: 'cpl-row' }, api.el('button', { onclick: () => { list.forEach((d) => sel.add(d)); draw(); } }, 'All'), api.el('button', { onclick: () => { sel.clear(); draw(); } }, 'None'), info, api.el('span', { style: { marginLeft: 'auto' } }, useBtn)))));
+        back.addEventListener('mousedown', (e) => { if (e.target === back) close(null); });
+        document.addEventListener('keydown', key); document.body.append(back); draw();
+      });
+    },
+    // a 📋 button beside a box: picks your domains and puts them in (one a line), then calls after()
+    domainButton(box, after) {
+      return api.el('button', { title: 'Your domains: pick one, several (Ctrl+click) or all', onclick: async () => { const r = await api.pickDomains(api.many(box.value)); if (r && r.length) { box.value = r.join('\n'); if (after) after(); } } }, '📋 My domains');
+    },
     // DNS over HTTPS (Cloudflare, then Google): { name, type } → the answers' data
     async dns(name, type) {
       for (const u of ['https://cloudflare-dns.com/dns-query?name=', 'https://dns.google/resolve?name=']) {
@@ -133,6 +172,8 @@
 .cpl-win button{background:var(--panel-2,#2a2d38);color:inherit;border:1px solid var(--line,#3a3e4c);border-radius:6px;padding:4px 10px;cursor:pointer;font:inherit}.cpl-win button.main{background:var(--accent,#2f7de1);border-color:var(--accent,#2f7de1);color:#fff}
 .cpl-ok{color:#4ade80}.cpl-bad{color:#f87171}.cpl-warn{color:#fbbf24}.cpl-dim{color:var(--dim,#9aa0b0)}.cpl-mono{font-family:Consolas,monospace;font-size:12.5px;word-break:break-all}
 .cpl-table{border-collapse:collapse;width:100%;font-size:13px}.cpl-table td,.cpl-table th{padding:4px 8px 4px 0;vertical-align:top;text-align:left}.cpl-table th{color:var(--dim,#9aa0b0);font-weight:600}
+.cpl-pick{max-height:52vh;overflow:auto;border:1px solid var(--line,#3a3e4c);border-radius:6px;user-select:none}.cpl-pi{padding:4px 10px;cursor:pointer;font-size:13.5px;border-bottom:1px solid rgba(127,127,127,.12)}.cpl-pi:hover{background:rgba(127,127,127,.12)}.cpl-pi.on{background:var(--accent,#2f7de1);color:#fff}
+.cpl-many>details{border:1px solid var(--line,#3a3e4c);border-radius:6px;margin:6px 0;padding:4px 8px}.cpl-many>details>summary{cursor:pointer}
 .cpl-toast{position:fixed;bottom:40px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:8px 14px;border-radius:8px;z-index:3100;font:13px "Segoe UI",sans-serif}`;
     document.head.append(s);
   }

@@ -23,13 +23,15 @@ CraftPlugins.define({
     return { name, rows };
   },
   ui(el, input, api) {
-    const E = api.el, box = E('input', { type: 'text', placeholder: 'example.com, an e-mail address, a web address or an IP', value: input && input.value ? String(input.value) : '' });
+    const E = api.el, box = E('textarea', { rows: 1, style: { minHeight: '34px', resize: 'vertical', fontFamily: 'inherit' }, placeholder: 'example.com, an e-mail address, a web address or an IP (several: one a line)', value: input && input.value ? String(input.value) : '' });
     const pick = E('select', null, E('option', { value: '' }, 'The usual records'), Object.keys(this.TYPES).map((t) => E('option', { value: t }, t)));
     const res = E('div');
     const go = async () => {
+      const list = api.many(box.value);
+      if (list.length > 1) { res.replaceChildren(E('div', { class: 'cpl-many' }, list.map((d) => { const out = E('div', { class: 'cpl-dim' }, 'Asking…'), sum = E('summary', null, d); this.run({ value: d, types: pick.value ? [pick.value] : null }).then((r) => { const diff = r.rows.filter((x) => !x.same).length; sum.append(E('span', { class: diff ? 'cpl-warn' : 'cpl-ok' }, diff ? `  ≠ ${diff}` : '  ✓')); out.className = ''; out.replaceChildren(E('table', { class: 'cpl-table' }, r.rows.filter((x) => x.cloudflare.length || x.google.length).map((x) => E('tr', null, E('td', null, x.type), E('td', { class: 'cpl-mono' }, x.cloudflare.join('\n') || '—'), E('td', { class: x.same ? 'cpl-ok' : 'cpl-warn' }, x.same ? '✓' : '≠ ' + x.google.join(', ')))))); }).catch((e) => { out.textContent = e.message; }); return E('details', null, sum, out); }))); return; }
       res.replaceChildren(E('div', { class: 'cpl-dim' }, 'Asking Cloudflare and Google…'));
       try {
-        const r = await this.run({ value: box.value, types: pick.value ? [pick.value] : null });
+        const r = await this.run({ value: list[0] || box.value, types: pick.value ? [pick.value] : null });
         res.replaceChildren(E('div', { class: 'cpl-dim', style: { margin: '6px 0' } }, r.name),
           E('table', { class: 'cpl-table' }, E('tr', null, ['Type', 'Cloudflare', 'Google', 'TTL', ''].map((x) => E('th', null, x))),
             r.rows.filter((x) => x.cloudflare.length || x.google.length || pick.value).map((x) => E('tr', null, E('td', null, x.type), E('td', { class: 'cpl-mono' }, x.cloudflare.join('\n') || '—'), E('td', { class: 'cpl-mono' }, x.same ? '(the same)' : x.google.join('\n') || '—'),
@@ -37,8 +39,8 @@ CraftPlugins.define({
           r.rows.some((x) => x.nx) ? E('div', { class: 'cpl-bad' }, 'The name does not exist (NXDOMAIN).') : null);
       } catch (e) { res.replaceChildren(E('div', { class: 'cpl-bad' }, e.message)); }
     };
-    box.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }); pick.addEventListener('change', go);
-    el.append(E('div', { class: 'cpl-row' }, box, pick, E('button', { class: 'main', onclick: go }, 'Look up')), res);
+    box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(); } }); pick.addEventListener('change', go);
+    el.append(E('div', { class: 'cpl-row' }, box, api.domainButton(box, go), pick, E('button', { class: 'main', onclick: go }, 'Look up')), res);
     if (box.value) go(); else box.focus();
   },
 });

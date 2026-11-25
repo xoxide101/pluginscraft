@@ -26,6 +26,7 @@ switch ($do) {
     out(200, ['ok' => true]);
   }
   case 'dynu.check': { require_once __DIR__ . '/dynu-lib.php'; @set_time_limit(90); out(200, dynu_task(!empty($j['force']))); }
+  case 'domains.list': { require_once __DIR__ . '/../tasks/domains.php'; out(200, ['list' => domains_settings()['list']]); }
   case 'domains.state': { require_once __DIR__ . '/../tasks/domains.php'; $s = domains_settings();
     out(200, ['settings' => $s, 'state' => jread('domains-state', null), 'log' => array_slice(jread('domains-log', []), 0, 80), 'task' => (jread('tasks', [])['domains'] ?? null), 'worker' => jread('tasks-beat', null), 'now' => time()]); }
   case 'domains.save': { require_once __DIR__ . '/../tasks/domains.php'; $s = domains_settings();
