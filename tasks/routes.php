@@ -46,7 +46,12 @@ function routes_task(): string {
   };
   $nodes = []; $links = []; $routes = []; $source = 'craft-trace';
   foreach ($targets as [$ip, $label, $group]) {
-    $f = "$d/trace/$ip.txt"; if (!is_file($f)) { $f = "$d/trace-seed/$ip.txt"; $source = 'this PC (until craft-trace runs)'; }
+    $f = "$d/trace/$ip.txt";
+    if (is_file($f)) {   // a trace that answers with another target's address got mixed up (traces run together): not used
+      $txt = (string) file_get_contents($f); $mixed = strpos($txt, " $ip ") === false && (bool) array_filter($targets, fn ($o) => $o[0] !== $ip && strpos($txt, " {$o[0]} ") !== false);
+      if ($mixed) $f = '';
+    }
+    if (!is_file($f)) { $f = "$d/trace-seed/$ip.txt"; $source = 'this PC (until craft-trace runs)'; }
     if (!is_file($f)) { $routes[$ip] = ['label' => $label, 'group' => $group, 'at' => 0, 'hops' => [], 'reached' => false]; continue; }
     $hops = routes_parse((string) file_get_contents($f)); $at = filemtime($f);
     $reached = false; foreach ($hops as $h) if ($h[1] === $ip) $reached = true;
