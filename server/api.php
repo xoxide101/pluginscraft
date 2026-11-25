@@ -12,11 +12,15 @@ if (!in_array($who['role'] ?? '', ['owner', 'admin'], true)) out(403, ['error' =
 $do = (string) ($j['do'] ?? '');
 switch ($do) {
   // 🗺 Map: your own pins (the server, home, sites…), kept private in data/ and seen only when logged in
-  case 'map.pins': out(200, ['pins' => jread('map-pins', [])]);
+  case 'map.pins': out(200, ['pins' => jread('map-pins', []), 'status' => (jread('status', ['pins' => []])['pins'] ?? []), 'worker' => jread('tasks-beat', null)]);
   case 'map.pins.save': {
     $pins = [];
     foreach (array_slice((array) ($j['pins'] ?? []), 0, 500) as $p) { $lat = (float) ($p['lat'] ?? 0); $lon = (float) ($p['lon'] ?? 0); if (abs($lat) > 90 || abs($lon) > 180) continue;
-      $pins[] = ['id' => preg_replace('/[^a-z0-9]/', '', (string) ($p['id'] ?? '')) ?: bin2hex(random_bytes(4)), 'name' => mb_substr(trim((string) ($p['name'] ?? 'Pin')), 0, 80), 'icon' => mb_substr((string) ($p['icon'] ?? '📍'), 0, 4), 'lat' => round($lat, 6), 'lon' => round($lon, 6)]; }
+      $pins[] = ['id' => preg_replace('/[^a-z0-9]/', '', (string) ($p['id'] ?? '')) ?: bin2hex(random_bytes(4)), 'name' => mb_substr(trim((string) ($p['name'] ?? 'Pin')), 0, 80), 'icon' => mb_substr((string) ($p['icon'] ?? '📍'), 0, 4), 'lat' => round($lat, 6), 'lon' => round($lon, 6),
+        'check' => ($p['check'] ?? '') === 'self' ? 'self' : ''];
+      $pv = (array) ($p['pub'] ?? []); $lv = in_array($pv['level'] ?? '', ['state', 'county'], true) ? $pv['level'] : 'hidden';
+      $pins[count($pins) - 1]['pub'] = $lv === 'hidden' ? ['level' => 'hidden'] : ['level' => $lv, 'name' => mb_substr(trim((string) ($pv['name'] ?? 'Server')), 0, 60) ?: 'Server', 'label' => mb_substr((string) ($pv['label'] ?? ''), 0, 80),
+        'lat' => round(max(-90, min(90, (float) ($pv['lat'] ?? 0))), 2), 'lon' => round(max(-180, min(180, (float) ($pv['lon'] ?? 0))), 2)]; }
     jwrite('map-pins', $pins); out(200, ['ok' => true, 'pins' => $pins]);
   }
   case 'dynu.state': {

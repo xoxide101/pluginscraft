@@ -39,12 +39,12 @@ CraftPlugins.define({
     const coords = E('code', { class: 'cpl-mono', style: { cursor: 'copy' }, title: 'The point under the mouse (click the map to keep one, click here to copy it)' }, '');
     const baseSel = E('select', { title: 'What is under the borders' }, Object.entries(BASES).map(([k, v]) => E('option', { value: k, selected: k === savedBase }, v[0])));
     const chk = (k, label, on) => { const c = E('input', { type: 'checkbox', checked: get(k, on) }); return [c, E('label', { style: { whiteSpace: 'nowrap' } }, c, ' ' + label)]; };
-    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cR, lR] = chk('roads', 'Freeways', true), [cP, lP] = chk('pins', '🔒 My places', true);
+    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cR, lR] = chk('roads', 'Freeways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true);
     const box = E('div', { style: { height: 'min(74vh, 820px)', minHeight: '320px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--line,#3a3e4c)', background: '#1b1d24' } });
     const jump = (k) => map.fitBounds(VIEWS[k], { animate: true });
     el.replaceChildren(
       E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: () => jump('world'), title: 'The whole world' }, '🌍 World'), E('button', { onclick: () => jump('usa'), title: 'The lower 48' }, '🇺🇸 USA'), E('button', { onclick: () => jump('colorado') }, '⛰ Colorado'),
-        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR, lP),
+        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR, lU, lP),
       box, E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, where, E('span', { style: { marginLeft: 'auto' } }, coords)));
 
     const map = L.map(box, { preferCanvas: false, worldCopyJump: true, minZoom: 1, maxZoom: 19, zoomSnap: 0.25, wheelPxPerZoomLevel: 90 });
@@ -109,17 +109,54 @@ CraftPlugins.define({
     let pins = [], pinLayer = L.layerGroup();
     const pinIcon = (p) => L.divIcon({ className: '', iconSize: null, html: `<div style="transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;pointer-events:auto;cursor:pointer"><div style="background:#7c3aed;color:#fff;border:2px solid #fff;border-radius:14px;padding:2px 8px 2px 6px;font:600 12px/1.3 Segoe UI,Arial,sans-serif;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.45)">${p.icon || '📍'} ${String(p.name).replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'))}</div><div style="width:2px;height:10px;background:#7c3aed"></div><div style="width:8px;height:8px;margin-top:-4px;border-radius:50%;background:#fff;border:2px solid #7c3aed"></div></div>` });
     const savePins = async () => { const r = await api.call({ do: 'map.pins.save', pins }); pins = r.pins; drawPins(); };
+    let pinStatus = {};
+    const esc = (s) => String(s ?? '').replace(/[<&>"]/g, (c) => ({ '<': '&lt;', '&': '&amp;', '>': '&gt;', '"': '&quot;' })[c]);
+    const pct = (v) => (v == null ? '—' : (v >= 99.995 ? '100' : v.toFixed(v >= 99 ? 2 : 1)) + '%');
+    const ago = (s) => { const d = Math.max(0, Date.now() / 1000 - s); return d < 90 ? 'just now' : d < 5400 ? Math.round(d / 60) + ' min ago' : d < 129600 ? Math.round(d / 3600) + ' h ago' : Math.round(d / 86400) + ' days ago'; };
+    // the area a pin is in (state or county), and that area's middle point: what the public sees instead of the place
+    const inRing = (x, y, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+    const inFeat = (x, y, f) => { const g = f.geometry, P = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []; return P.some((q) => inRing(x, y, q[0]) && !q.slice(1).some((h) => inRing(x, y, h))); };
+    const areaOf = async (p, level) => {
+      await loadUS(); const st = states.getLayers().find((l) => inFeat(p.lon, p.lat, l.feature)); if (!st) throw new Error('This pin is not in a US state (public areas are US states and counties for now).');
+      const abbr = { '08': 'CO' }[st.feature.id] || st.feature.properties.name;
+      if (level === 'state') { const c = st.getBounds().getCenter(); return { label: st.feature.properties.name, lat: c.lat, lon: c.lng }; }
+      const co = counties.getLayers().find((l) => String(l.feature.id).startsWith(st.feature.id) && inFeat(p.lon, p.lat, l.feature)); if (!co) throw new Error('No county found for this pin.');
+      const c = co.getBounds().getCenter(); return { label: `${co.feature.properties.name} County, ${abbr}`, lat: c.lat, lon: c.lng };
+    };
     const drawPins = () => { pinLayer.clearLayers(); pins.forEach((p) => {
-      const ll = `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;
-      const pop = E('div', { style: { font: '13px Segoe UI, sans-serif', minWidth: '180px' } }, E('b', null, `${p.icon} ${p.name}`), E('div', { style: { fontFamily: 'Consolas, monospace', fontSize: '12px', margin: '4px 0' } }, ll),
-        E('div', { style: { display: 'flex', gap: '6px' } },
+      const ll = `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`, s = pinStatus[p.id], pv = p.pub || { level: 'hidden' };
+      const watch = E('input', { type: 'checkbox', checked: p.check === 'self' });
+      const lvl = E('select', null, [['hidden', 'Not shown'], ['state', 'Its state only'], ['county', 'Its county']].map(([v, l]) => E('option', { value: v, selected: v === pv.level }, l)));
+      const pname = E('input', { type: 'text', value: pv.name || (p.check === 'self' ? 'Craft server' : p.name), style: { width: '130px' } });
+      const pop = E('div', { style: { font: '13px Segoe UI, sans-serif', minWidth: '250px' } }, E('b', null, `${p.icon} ${p.name}`), E('div', { style: { fontFamily: 'Consolas, monospace', fontSize: '12px', margin: '4px 0' } }, ll),
+        s ? E('div', { style: { margin: '4px 0' } }, `${s.ok ? '🟢 Up' : '🔴 Down'} (checked ${ago(s.at)}${s.changed ? ', since ' + new Date(s.changed * 1000).toLocaleString() : ''})`, E('br'),
+          `Up: 24 h ${pct(s.up24)} · 7 days ${pct(s.up7)} · 30 days ${pct(s.up30)}`, E('br'), E('small', { style: { color: '#666' } }, `web answered ${s.detail.web || 'nothing'}, internet ${s.detail.internet === 200 ? 'reached' : 'not reached'}; watched since ${new Date(s.since * 1000).toLocaleDateString()}`)) : null,
+        E('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', margin: '4px 0' } },
           E('button', { onclick: () => api.copy(ll).then(() => api.toast('Copied ' + ll)) }, '⧉ Copy'),
           E('button', { onclick: () => { const n = prompt('Name', p.name); if (n) { p.name = n.trim(); savePins().catch((e) => api.toast(e.message)); } } }, '✎ Rename'),
-          E('button', { onclick: () => { if (confirm(`Remove the pin “${p.name}”?`)) { pins = pins.filter((x) => x !== p); savePins().catch((e) => api.toast(e.message)); } } }, '✕ Remove')));
-      L.marker([p.lat, p.lon], { icon: pinIcon(p), pane: 'pins', title: p.name }).bindPopup(pop, { offset: [0, -30] }).addTo(pinLayer); }); };
+          E('button', { onclick: () => { if (confirm(`Remove the pin “${p.name}”?`)) { pins = pins.filter((x) => x !== p); savePins().catch((e) => api.toast(e.message)); } } }, '✕ Remove')),
+        E('details', { style: { marginTop: '4px' }, open: !s && p.check !== 'self' ? undefined : undefined }, E('summary', { style: { cursor: 'pointer' } }, '🟢 Watching and the public'),
+          E('label', { style: { display: 'block', margin: '4px 0' } }, watch, ' Watch it: this is the server (checked every minute)'),
+          E('div', { style: { margin: '4px 0' } }, 'Anyone sees: ', lvl), E('div', { style: { margin: '4px 0' } }, 'as ', pname),
+          E('div', { style: { fontSize: '11.5px', color: '#666', margin: '2px 0 6px' } }, 'The public gets only that name, the area’s middle point, the light and the uptime: never this pin, an address, hostnames, IPs or ports.'),
+          E('button', { onclick: async (ev) => { ev.target.disabled = true;
+            try { p.check = watch.checked ? 'self' : ''; p.pub = lvl.value === 'hidden' ? { level: 'hidden' } : { level: lvl.value, name: pname.value.trim() || 'Server', ...(await areaOf(p, lvl.value)) };
+              await savePins(); api.toast(lvl.value === 'hidden' ? 'Saved (not shown to the public)' : 'Saved: the public sees “' + p.pub.name + '” in ' + p.pub.label); setTimeout(loadPublic, 1500); }
+            catch (e) { api.toast(e.message); ev.target.disabled = false; } } }, 'Save')));
+      L.marker([p.lat, p.lon], { icon: pinIcon(p), pane: 'pins', title: p.name }).bindPopup(pop, { offset: [0, -30], maxWidth: 360 }).addTo(pinLayer); }); };
+    // 🟢 Status, for anyone: the public summary (server/public.php), refreshed every minute while the map is open
+    const pubLayer = L.layerGroup(), LIGHT = { up: ['#16a34a', 'Up'], down: ['#dc2626', 'Down'], unknown: ['#9ca3af', 'Not known (the checks stopped)'] };
+    const loadPublic = async () => {
+      try { const r = await (await fetch(api.base + 'server/public.php', { cache: 'no-store' })).json(); pubLayer.clearLayers();
+        (r.places || []).forEach((x) => { const [c, word] = LIGHT[x.state] || LIGHT.unknown;
+          L.marker([x.lat, x.lon], { pane: 'pins', title: `${x.name}: ${word}`, icon: L.divIcon({ className: '', iconSize: null, html: `<div style="transform:translate(-50%,-50%);display:flex;align-items:center;gap:6px;background:rgba(17,24,39,.88);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:13px;padding:3px 10px 3px 6px;font:600 12px Segoe UI,Arial,sans-serif;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.45);cursor:pointer"><span style="width:11px;height:11px;border-radius:50%;background:${c};box-shadow:0 0 7px ${c}"></span>${esc(x.name)}</div>` }) })
+            .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:200px"><b>${esc(x.name)}</b><br><span style="color:#666">${esc(x.area)}</span><br><span style="color:${c};font-weight:700">● ${word}</span>${x.state !== 'unknown' ? ` since ${esc(new Date(x.changed * 1000).toLocaleString())}` : ''}<br>Up: 24 h ${pct(x.up24)} · 7 days ${pct(x.up7)} · 30 days ${pct(x.up30)}<br><small style="color:#666">watched since ${esc(x.since)} · checked ${ago(r.at)}</small></div>`).addTo(pubLayer); });
+      } catch (e) { /* no public status here */ }
+    };
+    const pubTimer = setInterval(() => { if (!document.body.contains(box)) clearInterval(pubTimer); else { loadPublic(); if (api.loggedIn()) loadPins(); } }, 60000);
     map.createPane('pins'); map.getPane('pins').style.zIndex = 640;
     const loadPins = async () => { if (!api.loggedIn()) { lP.title = 'Log in to see your places'; lP.style.opacity = 0.55; return; }
-      try { pins = (await api.call({ do: 'map.pins' })).pins || []; lP.style.opacity = 1; drawPins(); } catch (e) { lP.title = e.message; lP.style.opacity = 0.55; } };
+      try { const r = await api.call({ do: 'map.pins' }); pins = r.pins || []; pinStatus = r.status || {}; lP.style.opacity = 1; drawPins(); } catch (e) { lP.title = e.message; lP.style.opacity = 0.55; } };
     map.on('contextmenu', (e) => {
       if (!api.loggedIn()) { api.toast('Log in to keep your own places'); return; }
       const n = prompt(`A pin at ${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}: its name`, 'My place'); if (!n) return;
@@ -135,9 +172,10 @@ CraftPlugins.define({
       if ((cS.checked || cK.checked) && z >= 3 && !states) loadUS().catch((e) => api.toast(e.message));
       showRoads(z);
       if (cP.checked && !map.hasLayer(pinLayer)) pinLayer.addTo(map); if (!cP.checked && map.hasLayer(pinLayer)) map.removeLayer(pinLayer);
+      if (cU.checked && !map.hasLayer(pubLayer)) pubLayer.addTo(map); if (!cU.checked && map.hasLayer(pubLayer)) map.removeLayer(pubLayer);
     };
     const restyle = () => [[countries, 'countries'], [states, 'states'], [counties, 'counties']].forEach(([l, k]) => l && l.setStyle(style(k)));
-    [cC, cS, cK, cR, cP].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties', 'roads', 'pins'][i], c.checked); show(); }));
+    [cC, cS, cK, cR, cP, cU].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties', 'roads', 'pins', 'status'][i], c.checked); show(); }));
     baseSel.addEventListener('change', setBase);
 
     // where the mouse is, and a kept point (click) that the coordinates box copies
@@ -150,7 +188,7 @@ CraftPlugins.define({
     map.on('zoomend', () => { show(); if (kept) coords.textContent = '📍 ' + fmt(kept) + ` · zoom ${map.getZoom()}`; });
     map.on('moveend', () => { const c = map.getCenter(); put('view', [c.lat, c.lng, map.getZoom()]); });
 
-    countries.addTo(map); setBase(); loadPins(); window.addEventListener('craft-account', loadPins);
+    countries.addTo(map); setBase(); loadPins(); loadPublic(); window.addEventListener('craft-account', loadPins);
     const v = get('view', null), m = String((input && input.value) || '').match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
     setTimeout(() => {   // the window has its size now
       map.invalidateSize();
