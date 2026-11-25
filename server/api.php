@@ -12,12 +12,12 @@ if (!in_array($who['role'] ?? '', ['owner', 'admin'], true)) out(403, ['error' =
 $do = (string) ($j['do'] ?? '');
 switch ($do) {
   case 'dynu.state': {
-    require_once __DIR__ . '/../tasks/dynu.php'; $s = dynu_settings();
+    require_once __DIR__ . '/dynu-lib.php'; $s = dynu_settings();
     out(200, ['settings' => ['hostnames' => $s['hostnames'], 'every' => $s['every'], 'ipv6' => $s['ipv6'], 'on' => $s['on'], 'hasPassword' => $s['hash'] !== ''],
       'state' => jread('dynu-state', null), 'log' => array_slice(jread('dynu-log', []), 0, 40), 'worker' => jread('tasks-beat', null), 'task' => (jread('tasks', [])['dynu'] ?? null), 'now' => time(), 'own6' => own_ipv6()]);
   }
   case 'dynu.save': {
-    require_once __DIR__ . '/../tasks/dynu.php'; $s = dynu_settings();
+    require_once __DIR__ . '/dynu-lib.php'; $s = dynu_settings();
     $hosts = array_values(array_unique(array_filter(array_map(fn ($h) => strtolower(trim((string) $h, " .\t")), (array) ($j['hostnames'] ?? [])), fn ($h) => (bool) preg_match('/^[a-z0-9.-]+\.[a-z]{2,}$/', $h))));
     $s['hostnames'] = array_slice($hosts, 0, 50); $s['every'] = max(120, min(86400, (int) ($j['every'] ?? 300))); $s['ipv6'] = !empty($j['ipv6']); $s['on'] = !empty($j['on']);
     if (isset($j['hash']) && $j['hash'] !== '') { if (!preg_match('/^[a-f0-9]{64}$/', (string) $j['hash'])) out(400, ['error' => 'The password’s SHA-256 is not right.']); $s['hash'] = (string) $j['hash']; }
@@ -25,6 +25,16 @@ switch ($do) {
     jwrite('dynu', $s); pc_log('dynu-log', ['settings' => 'changed by ' . ($who['name'] ?? '?'), 'hosts' => $s['hostnames'], 'ok' => true]);
     out(200, ['ok' => true]);
   }
-  case 'dynu.check': { require_once __DIR__ . '/../tasks/dynu.php'; @set_time_limit(90); out(200, dynu_task(!empty($j['force']))); }
+  case 'dynu.check': { require_once __DIR__ . '/dynu-lib.php'; @set_time_limit(90); out(200, dynu_task(!empty($j['force']))); }
+  case 'domains.state': { require_once __DIR__ . '/../tasks/domains.php'; $s = domains_settings();
+    out(200, ['settings' => $s, 'state' => jread('domains-state', null), 'log' => array_slice(jread('domains-log', []), 0, 80), 'task' => (jread('tasks', [])['domains'] ?? null), 'worker' => jread('tasks-beat', null), 'now' => time()]); }
+  case 'domains.save': { require_once __DIR__ . '/../tasks/domains.php'; $s = domains_settings();
+    $list = array_values(array_unique(array_filter(array_map(fn ($h) => strtolower(trim((string) $h, " .	")), (array) ($j['list'] ?? [])), fn ($h) => (bool) preg_match('/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/', $h))));
+    sort($list); $s['list'] = array_slice($list, 0, 300); $s['every'] = max(3600, min(604800, (int) ($j['every'] ?? 86400)));
+    jwrite('domains', $s); pc_log('domains-log', ['settings' => 'list changed by ' . ($who['name'] ?? '?') . ' (' . count($s['list']) . ' domains)'], 500); out(200, ['ok' => true]); }
+  case 'domains.refresh': { require_once __DIR__ . '/../tasks/domains.php'; @set_time_limit(900); ignore_user_abort(true);
+    if (!empty($j['domain'])) { $d = strtolower((string) $j['domain']); $st = jread('domains-state', ['at' => 0, 'own6' => own_ipv6(), 'domains' => []]); $r = domain_pull($d, own_ipv6(), dynu_settings()['hostnames']);
+      $st['domains'] = array_values(array_filter($st['domains'], fn ($x) => $x['domain'] !== $d)); $st['domains'][] = $r; usort($st['domains'], fn ($x, $y) => strcmp($x['domain'], $y['domain'])); jwrite('domains-state', $st); out(200, ['ok' => true, 'domain' => $r]); }
+    out(200, domains_task()); }
 }
 out(400, ['error' => 'No such call: ' . $do]);
