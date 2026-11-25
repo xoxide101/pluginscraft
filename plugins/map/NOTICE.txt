@@ -1,0 +1,6 @@
+The Map plugin ships with:
+- Leaflet 1.9.4 (lib/leaflet.js, lib/leaflet.css): BSD-2-Clause, (c) 2010-2023 Volodymyr Agafonkin, (c) 2010-2011 CloudMade
+- topojson-client 3.1.0 (lib/topojson-client.min.js): ISC, (c) Mike Bostock
+- world.js: countries from Natural Earth 1:50m (public domain) via world-atlas 2.0.2 (ISC, Mike Bostock)
+- us.js: US nation, states and counties from the US Census Bureau cartographic boundary files 1:10m via us-atlas 3.0.1 (ISC, Mike Bostock)
+Street map tiles are loaded from the web when chosen: OpenStreetMap (ODbL), CARTO, Esri World Imagery, each credited on the map.

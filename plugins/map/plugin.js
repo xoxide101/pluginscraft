@@ -1,0 +1,109 @@
+/* 🗺 Map: the world, zoomable to the USA, Colorado and down to the street. The base for maps of our things (what goes on it comes next).
+   A street map underneath (dark, light, street, satellite or none) and our own borders on top: countries everywhere, US states
+   from zoom 3, US counties from zoom 6. Hover names the place (World › United States › Colorado › Douglas County), a click zooms
+   to it, the coordinates under the mouse are shown and copied with a click. Everything it needs is in plugins/map/ (Leaflet 1.9.4,
+   BSD-2; borders from Natural Earth and the US Census via world-atlas / us-atlas, ISC); only the street map tiles come from the web. */
+CraftPlugins.define({
+  id: 'map',
+  async ui(el, input, api) {
+    const E = api.el, B = api.base + 'plugins/map/', KEY = 'craft-map-view';
+    const LOADS = (window.CraftMapLoads = window.CraftMapLoads || {});   // one promise per file: a second ask waits for the first
+    const load = (f) => LOADS[f] || (LOADS[f] = new Promise((ok, no) => { const s = document.createElement('script'); s.src = B + f; s.onload = ok; s.onerror = () => { delete LOADS[f]; no(new Error('Could not load ' + f)); }; document.head.append(s); }));
+    if (!document.querySelector('link[data-cmap]')) document.head.append(E('link', { rel: 'stylesheet', href: B + 'lib/leaflet.css', 'data-cmap': '1' }));
+    const win = el.closest('.cpl-win'); if (win) { win.style.width = 'min(1400px, 98vw)'; win.style.maxHeight = '96vh'; }
+    el.append(E('div', { class: 'cpl-dim' }, 'Loading the map…'));
+    await load('lib/leaflet.js'); await load('lib/topojson-client.min.js'); await load('world.js');
+    const L = window.L, T = window.topojson, D = window.CraftMapData;
+    const get = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY))[k] ?? d; } catch (e) { return d; } };
+    const put = (k, v) => { try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); o[k] = v; localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* private window */ } };
+
+    // the places we jump to (the USA as the lower 48: its real bounds run round the world through Alaska's islands)
+    const VIEWS = { world: [[-58, -170], [78, 190]], usa: [[24.4, -125], [49.5, -66.9]], colorado: [[36.99, -109.06], [41.0, -102.04]] };
+    const BASES = {
+      dark: ['Dark', 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', 'Esri, HERE, Garmin, © OpenStreetMap contributors', 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}'],
+      light: ['Light', 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', 'Esri, HERE, Garmin, © OpenStreetMap contributors', 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}'],
+      topo: ['Terrain (topographic)', 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', 'Esri, HERE, Garmin, USGS, © OpenStreetMap contributors'],
+      street: ['Street (OpenStreetMap)', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', '© OpenStreetMap contributors'],
+      satellite: ['Satellite', 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 'Imagery © Esri, Maxar, Earthstar Geographics'],
+      none: ['Borders only (no web)', null, ''],
+    };
+
+    const where = E('span', { class: 'cpl-dim', style: { minWidth: '260px' } }, ' ');
+    const coords = E('code', { class: 'cpl-mono', style: { cursor: 'copy' }, title: 'The point under the mouse (click the map to keep one, click here to copy it)' }, '');
+    const baseSel = E('select', { title: 'What is under the borders' }, Object.entries(BASES).map(([k, v]) => E('option', { value: k, selected: k === get('base', 'dark') }, v[0])));
+    const chk = (k, label, on) => { const c = E('input', { type: 'checkbox', checked: get(k, on) }); return [c, E('label', { style: { whiteSpace: 'nowrap' } }, c, ' ' + label)]; };
+    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true);
+    const box = E('div', { style: { height: 'min(74vh, 820px)', minHeight: '320px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--line,#3a3e4c)', background: '#1b1d24' } });
+    const jump = (k) => map.fitBounds(VIEWS[k], { animate: true });
+    el.replaceChildren(
+      E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: () => jump('world'), title: 'The whole world' }, '🌍 World'), E('button', { onclick: () => jump('usa'), title: 'The lower 48' }, '🇺🇸 USA'), E('button', { onclick: () => jump('colorado') }, '⛰ Colorado'),
+        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK),
+      box, E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, where, E('span', { style: { marginLeft: 'auto' } }, coords)));
+
+    const map = L.map(box, { preferCanvas: false, worldCopyJump: true, minZoom: 1, maxZoom: 19, zoomSnap: 0.25, wheelPxPerZoomLevel: 90 });
+    map.createPane('labels'); map.getPane('labels').style.zIndex = 450; map.getPane('labels').style.pointerEvents = 'none';
+    let tiles = null, labels = null;
+    const setBase = () => { if (tiles) map.removeLayer(tiles); if (labels) map.removeLayer(labels); tiles = labels = null; const b = BASES[baseSel.value]; put('base', baseSel.value); box.style.background = dark() ? '#1b1d24' : '#e8e4da';
+      if (b[1]) tiles = L.tileLayer(b[1], { attribution: b[2], maxZoom: 19, maxNativeZoom: baseSel.value === 'street' ? 19 : 16, crossOrigin: true }).addTo(map);
+      if (b[3]) labels = L.tileLayer(b[3], { maxZoom: 19, maxNativeZoom: 16, pane: 'labels', crossOrigin: true }).addTo(map); restyle(); };
+    const dark = () => !/light|street|topo/.test(baseSel.value);
+    const line = (kind) => ({ countries: dark() ? '#a5b4cc' : '#4b5563', states: dark() ? '#a78bfa' : '#6d28d9', counties: dark() ? '#8391aa' : '#9ca3af' })[kind];
+    const style = (kind) => (f) => ({ color: line(kind), weight: kind === 'counties' ? 0.6 : kind === 'states' ? 1.1 : 1, opacity: kind === 'counties' ? 0.8 : 0.9, fill: !(kind === 'states' && countiesOn) && !(kind === 'countries' && statesOn && f && f.id === '840'), fillColor: '#7c3aed', fillOpacity: 0 });
+
+    // the borders, with a name on hover and a zoom on click
+    let countiesOn = false, statesOn = false;   // a layer under a shown finer one keeps only its outline, so the finer one gets the mouse
+    const stateName = {}, trail = { countries: null, states: null, counties: null };
+    const tell = () => { where.textContent = ['World', trail.countries, trail.states, trail.counties].filter(Boolean).join(' › '); };
+    const layer = (kind, geo, nameOf, fit) => L.geoJSON(geo, { style: style(kind), onEachFeature: (f, l) => {
+      l.on('mouseover', () => { l.setStyle({ fillOpacity: 0.16, weight: kind === 'counties' ? 1.4 : 2 }); trail[kind] = nameOf(f); if (kind === 'countries') { trail.states = trail.counties = null; } if (kind === 'states') trail.counties = null; tell(); });
+      l.on('mouseout', () => { l.setStyle(style(kind)(f)); trail[kind] = null; tell(); });
+      l.on('click', (e) => { L.DomEvent.stopPropagation(e); keep(e.latlng); map.fitBounds(fit ? fit(f, l) : l.getBounds(), { padding: [20, 20] }); });
+    } });
+    const unwrap = (fc) => { fc.features.forEach((f) => { if (!f.geometry || f.id === '010') return;   // not Antarctica: it is meant to run round
+      const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates : [];
+      const east = polys.flat(2).filter((p) => p[0] > 90).length > polys.flat(2).filter((p) => p[0] < -90).length;   // which side most of it is on
+      polys.forEach((poly) => poly.forEach((ring) => { if (!ring.some((p, i) => i && Math.abs(p[0] - ring[i - 1][0]) > 180)) return; ring.forEach((p) => { if (east && p[0] < 0) p[0] += 360; if (!east && p[0] > 0) p[0] -= 360; }); }));
+    }); return fc; };
+    const countries = layer('countries', unwrap(T.feature(D.world, D.world.objects.countries)), (f) => f.properties.name === 'United States of America' ? 'United States' : f.properties.name, (f, l) => (f.id === '840' ? VIEWS.usa : l.getBounds()));
+    let states = null, counties = null;
+    let usP = null;
+    const loadUS = () => usP || (usP = (async () => {
+      await load('us.js'); const U = window.CraftMapData.us;
+      U.objects.states.geometries.forEach((g) => { stateName[g.id] = g.properties.name; });
+      states = layer('states', unwrap(T.feature(U, U.objects.states)), (f) => f.properties.name, (f, l) => (f.id === '02' ? [[51, -180], [71.5, -129]] : l.getBounds()));
+      counties = layer('counties', unwrap(T.feature(U, U.objects.counties)), (f) => f.properties.name + (/^(22)/.test(f.id) ? ' Parish' : /^(02)/.test(f.id) ? '' : ' County'));
+      states.on('mouseover', () => { trail.countries = 'United States'; tell(); }); counties.on('mouseover', (e) => { trail.countries = 'United States'; trail.states = stateName[String(e.layer.feature.id).slice(0, 2)]; tell(); });
+      show();
+    })().catch((e) => { usP = null; throw e; }));
+    // which borders show at this zoom (and as ticked)
+    const show = () => {
+      const z = map.getZoom();
+      const want = [[countries, cC.checked], [states, cS.checked && z >= 3], [counties, cK.checked && z >= 6]];
+      want.forEach(([l, on]) => { if (!l) return; if (on && !map.hasLayer(l)) l.addTo(map); if (!on && map.hasLayer(l)) map.removeLayer(l); });
+      const c2 = !!(counties && map.hasLayer(counties)), s2 = !!(states && map.hasLayer(states)); if (c2 !== countiesOn || s2 !== statesOn) { countiesOn = c2; statesOn = s2; restyle(); }
+      if (counties && map.hasLayer(counties)) counties.bringToFront(); if (states && map.hasLayer(states)) states.bringToFront();
+      if ((cS.checked || cK.checked) && z >= 3 && !states) loadUS().catch((e) => api.toast(e.message));
+    };
+    const restyle = () => [[countries, 'countries'], [states, 'states'], [counties, 'counties']].forEach(([l, k]) => l && l.setStyle(style(k)));
+    [cC, cS, cK].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties'][i], c.checked); show(); }));
+    baseSel.addEventListener('change', setBase);
+
+    // where the mouse is, and a kept point (click) that the coordinates box copies
+    let kept = null, mark = null;
+    const fmt = (ll) => `${ll.lat.toFixed(5)}, ${L.Util.wrapNum(ll.lng, [-180, 180], true).toFixed(5)}`;
+    const keep = (ll) => { kept = ll; if (mark) mark.setLatLng(ll); else mark = L.circleMarker(ll, { radius: 5, color: '#fbbf24', weight: 2, fillOpacity: 0.6, interactive: false }).addTo(map); coords.textContent = '📍 ' + fmt(ll) + ` · zoom ${map.getZoom()}`; };
+    map.on('mousemove', (e) => { if (!kept) coords.textContent = fmt(e.latlng) + ` · zoom ${map.getZoom()}`; });
+    map.on('click', (e) => keep(e.latlng));
+    coords.addEventListener('click', () => { const t = kept ? fmt(kept) : coords.textContent.split(' · ')[0]; api.copy(t).then((x) => api.toast(x ? 'Copied ' + t : 'Could not copy')); });
+    map.on('zoomend', () => { show(); if (kept) coords.textContent = '📍 ' + fmt(kept) + ` · zoom ${map.getZoom()}`; });
+    map.on('moveend', () => { const c = map.getCenter(); put('view', [c.lat, c.lng, map.getZoom()]); });
+
+    countries.addTo(map); setBase();
+    const v = get('view', null), m = String((input && input.value) || '').match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+    setTimeout(() => {   // the window has its size now
+      map.invalidateSize();
+      if (m) { map.setView([+m[1], +m[2]], 11); keep(L.latLng(+m[1], +m[2])); } else if (input && VIEWS[input.value]) jump(input.value); else if (v) map.setView([v[0], v[1]], v[2]); else jump('world');
+      show();
+    }, 30);
+  },
+});
