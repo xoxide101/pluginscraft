@@ -157,7 +157,12 @@ function routes_task(): string {
       unset($x); $prev = $ip; } } };
   $near();
   $geo = jread('route-geo', []); routes_geo(array_keys(array_filter($nodes, fn ($x) => empty($x['loc']))), $geo); jwrite('route-geo', $geo);
-  foreach ($nodes as &$x) if (empty($x['loc']) && !empty($geo[$x['ip']])) $x['loc'] = $geo[$x['ip']]; unset($x);
+  // a guess farther than the time allows is the company's head office, not the router (light in fiber: about 100 km per ms of round trip)
+  $home = null; foreach (jread('map-pins', []) as $pp) if (($pp['check'] ?? '') === 'self') $home = $pp;
+  $km = function (float $a1, float $o1, float $a2, float $o2): float { $r = M_PI / 180; return 6371 * acos(min(1, sin($a1 * $r) * sin($a2 * $r) + cos($a1 * $r) * cos($a2 * $r) * cos(($o2 - $o1) * $r))); };
+  foreach ($nodes as &$x) { $g = $geo[$x['ip']] ?? null; if (!empty($x['loc']) || !$g) continue;
+    if ($home && $x['ms'] !== null && $km($home['lat'], $home['lon'], $g['lat'], $g['lon']) > max(300, $x['ms'] * 100)) { $x['geoRejected'] = $g['place']; continue; }
+    $x['loc'] = $g; } unset($x);
   $near();
   $fromTrace = count(array_filter($routes, fn ($r) => !empty($r['at']) && empty($r['seed']))); $fromPc = count(array_filter($routes, fn ($r) => !empty($r['seed'])));
   $source = $fromTrace && $fromPc ? "craft-trace ($fromTrace), this PC ($fromPc)" : ($fromPc ? 'this PC' : 'craft-trace');
