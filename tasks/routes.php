@@ -65,6 +65,15 @@ const ROUTES_CITIES = [   // name piece (lower case) => [city, lat, lon]
   'okc' => ['Oklahoma City', 35.4676, -97.5164], 'houston' => ['Houston', 29.7604, -95.3698], 'hstntx' => ['Houston', 29.7604, -95.3698], 'paloalto' => ['Palo Alto', 37.4419, -122.143], 'plalca' => ['Palo Alto', 37.4419, -122.143],
   'sanfrancisco' => ['San Francisco', 37.7749, -122.4194], 'sfo' => ['San Francisco', 37.7749, -122.4194], 'sandiego' => ['San Diego', 32.7157, -117.1611], 'vancouver' => ['Vancouver', 49.2827, -123.1207], 'portland' => ['Portland', 45.5152, -122.6784], 'ptldor' => ['Portland', 45.5152, -122.6784],
   'minneapolis' => ['Minneapolis', 44.9778, -93.265], 'stlouis' => ['St. Louis', 38.627, -90.1994], 'boston' => ['Boston', 42.3601, -71.0589], 'philadelphia' => ['Philadelphia', 39.9526, -75.1652], 'toronto' => ['Toronto', 43.6532, -79.3832],
+  // airport codes routers carry (ord1, ewr-bb2, fra…)
+  'ord' => ['Chicago', 41.8781, -87.6298], 'ewr' => ['Newark', 40.7357, -74.1724], 'jfk' => ['New York', 40.7128, -74.006], 'lga' => ['New York', 40.7128, -74.006], 'dca' => ['Washington', 38.9072, -77.0369], 'was' => ['Washington', 38.9072, -77.0369],
+  'mci' => ['Kansas City', 39.0997, -94.5786], 'kcy' => ['Kansas City', 39.0997, -94.5786], 'msp' => ['Minneapolis', 44.9778, -93.265], 'stl' => ['St. Louis', 38.627, -90.1994], 'bos' => ['Boston', 42.3601, -71.0589], 'phl' => ['Philadelphia', 39.9526, -75.1652],
+  'hou' => ['Houston', 29.7604, -95.3698], 'iah' => ['Houston', 29.7604, -95.3698], 'sat' => ['San Antonio', 29.4241, -98.4936], 'aus' => ['Austin', 30.2672, -97.7431], 'las' => ['Las Vegas', 36.1699, -115.1398], 'pdx' => ['Portland', 45.5152, -122.6784],
+  'yyz' => ['Toronto', 43.6532, -79.3832], 'yvr' => ['Vancouver', 49.2827, -123.1207], 'ymq' => ['Montreal', 45.5017, -73.5673], 'mex' => ['Mexico City', 19.4326, -99.1332],
+  'lhr' => ['London', 51.5074, -0.1278], 'lon' => ['London', 51.5074, -0.1278], 'fra' => ['Frankfurt', 50.1109, 8.6821], 'ams' => ['Amsterdam', 52.3676, 4.9041], 'cdg' => ['Paris', 48.8566, 2.3522], 'par' => ['Paris', 48.8566, 2.3522],
+  'arn' => ['Stockholm', 59.3293, 18.0686], 'sto' => ['Stockholm', 59.3293, 18.0686], 'cph' => ['Copenhagen', 55.6761, 12.5683], 'hel' => ['Helsinki', 60.1699, 24.9384], 'osl' => ['Oslo', 59.9139, 10.7522], 'mad' => ['Madrid', 40.4168, -3.7038],
+  'mil' => ['Milan', 45.4642, 9.19], 'mxp' => ['Milan', 45.4642, 9.19], 'zrh' => ['Zurich', 47.3769, 8.5417], 'vie' => ['Vienna', 48.2082, 16.3738], 'prg' => ['Prague', 50.0755, 14.4378], 'waw' => ['Warsaw', 52.2297, 21.0122], 'mow' => ['Moscow', 55.7558, 37.6173],
+  'tlv' => ['Tel Aviv', 32.0853, 34.7818], 'nrt' => ['Tokyo', 35.6762, 139.6503], 'tyo' => ['Tokyo', 35.6762, 139.6503], 'hkg' => ['Hong Kong', 22.3193, 114.1694], 'sin' => ['Singapore', 1.3521, 103.8198], 'syd' => ['Sydney', -33.8688, 151.2093],
   'london' => ['London', 51.5074, -0.1278], 'frankfurt' => ['Frankfurt', 50.1109, 8.6821], 'amsterdam' => ['Amsterdam', 52.3676, 4.9041], 'paris' => ['Paris', 48.8566, 2.3522], 'stockholm' => ['Stockholm', 59.3293, 18.0686], 'moscow' => ['Moscow', 55.7558, 37.6173],
 ];
 function routes_place(string $name): ?array {
@@ -72,6 +81,16 @@ function routes_place(string $name): ?array {
   foreach (ROUTES_BUILDINGS as $k => $v) if (strpos($n, $k) !== false) return ['place' => $v[0], 'lat' => $v[1], 'lon' => $v[2], 'how' => 'building'];
   foreach (ROUTES_CITIES as $k => $v) if (preg_match('/(^|[^a-z])' . preg_quote(trim($k, '.'), '/') . '([^a-z]|\d|$)/', $n) || ($k[0] !== '.' && strlen($k) > 4 && strpos($n, $k) !== false)) return ['place' => $v[0], 'lat' => $v[1], 'lon' => $v[2], 'how' => 'name'];
   return null;
+}
+
+function routes_geo(array $ips, array &$cache): void {   // ip-api.com batch (100 a request, free): the city of a public address
+  $ask = array_values(array_filter(array_unique($ips), fn ($ip) => !isset($cache[$ip]) && preg_match('/^\d+\.\d+\.\d+\.\d+$/', $ip) && !preg_match('/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/', $ip)));
+  foreach (array_chunk(array_slice($ask, 0, 300), 100) as $chunk) {
+    $ctx = stream_context_create(['http' => ['method' => 'POST', 'timeout' => 12, 'ignore_errors' => true, 'header' => "Content-Type: application/json\r\nUser-Agent: PluginsCraft/1.0\r\n", 'content' => json_encode($chunk)]]);
+    $r = json_decode((string) @file_get_contents('http://ip-api.com/batch?fields=status,city,regionName,countryCode,lat,lon,query', false, $ctx), true);
+    if (!is_array($r)) break;
+    foreach ($r as $g) if (!empty($g['query'])) $cache[$g['query']] = ($g['status'] ?? '') === 'success' ? ['place' => trim(($g['city'] ?? '') . ', ' . (($g['countryCode'] ?? '') === 'US' ? ($g['regionName'] ?? '') : ($g['countryCode'] ?? '')), ', '), 'lat' => (float) $g['lat'], 'lon' => (float) $g['lon'], 'how' => 'IP lookup (city, a best guess)'] : null;
+  }
 }
 
 function routes_parse(string $txt): array {   // busybox / Linux traceroute -n → [[hop, ip|null, ms|null], …]
@@ -102,7 +121,7 @@ function routes_task(): string {
     if ($newNames >= 15 || preg_match('/^(10\.|192\.168\.)/', $ip)) return '';
     $newNames++; $h = @gethostbyaddr($ip); return $names[$ip] = ($h && $h !== $ip) ? $h : '';
   };
-  $nodes = []; $links = []; $routes = []; $source = 'craft-trace'; $asc = jread('route-asn', ['ip' => [], 'as' => []]); $asBudget = 40;
+  $nodes = []; $links = []; $routes = []; $source = 'craft-trace'; $asc = jread('route-asn', ['ip' => [], 'as' => []]); $asBudget = 120;
   foreach ($targets as [$ip, $label, $group, $main]) {
     $ans = in_array($group, ['dns', 'provider'], true) ? routes_dns_ok($ip) : null;
     $f = "$d/trace/$ip.txt";
@@ -132,10 +151,14 @@ function routes_task(): string {
     $routes[$ip] = ['label' => $label, 'group' => $group, 'main' => $main, 'answers' => $ans, 'at' => $at, 'path' => $path, 'seed' => $seed, 'reached' => $reached, 'ms' => $reached ? end($hops)[2] : null, 'lastHop' => $prev];
   }
   foreach ($nodes as &$x) { $x['routes'] = array_keys($x['routes']); $pl = routes_place($x['name'] ?? ''); if ($pl) $x['loc'] = $pl; } unset($x);
-  for ($pass = 0; $pass < 3; $pass++) foreach ($routes as $r) { $prev = null;   // unnamed hops: where the hop before is, when only a few ms further
+  $near = function () use (&$nodes, $routes) { for ($pass = 0; $pass < 3; $pass++) foreach ($routes as $r) { $prev = null;   // unnamed hops: where the hop before is, when only a few ms further
     foreach ($r['path'] ?? [] as $ip) { $x = &$nodes[$ip];
       if (empty($x['loc']) && $prev && !empty($nodes[$prev]['loc']) && ($x['ms'] === null || $nodes[$prev]['ms'] === null || $x['ms'] - $nodes[$prev]['ms'] < 6)) $x['loc'] = ['how' => 'near the hop before'] + $nodes[$prev]['loc'];
-      unset($x); $prev = $ip; } }
+      unset($x); $prev = $ip; } } };
+  $near();
+  $geo = jread('route-geo', []); routes_geo(array_keys(array_filter($nodes, fn ($x) => empty($x['loc']))), $geo); jwrite('route-geo', $geo);
+  foreach ($nodes as &$x) if (empty($x['loc']) && !empty($geo[$x['ip']])) $x['loc'] = $geo[$x['ip']]; unset($x);
+  $near();
   $fromTrace = count(array_filter($routes, fn ($r) => !empty($r['at']) && empty($r['seed']))); $fromPc = count(array_filter($routes, fn ($r) => !empty($r['seed'])));
   $source = $fromTrace && $fromPc ? "craft-trace ($fromTrace), this PC ($fromPc)" : ($fromPc ? 'this PC' : 'craft-trace');
   foreach ($links as &$x) { $x['routes'] = array_keys($x['routes']); } unset($x);
