@@ -39,12 +39,12 @@ CraftPlugins.define({
     const coords = E('code', { class: 'cpl-mono', style: { cursor: 'copy' }, title: 'The point under the mouse (click the map to keep one, click here to copy it)' }, '');
     const baseSel = E('select', { title: 'What is under the borders' }, Object.entries(BASES).map(([k, v]) => E('option', { value: k, selected: k === savedBase }, v[0])));
     const chk = (k, label, on) => { const c = E('input', { type: 'checkbox', checked: get(k, on) }); return [c, E('label', { style: { whiteSpace: 'nowrap' } }, c, ' ' + label)]; };
-    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true);
+    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cR, lR] = chk('roads', 'Freeways', true);
     const box = E('div', { style: { height: 'min(74vh, 820px)', minHeight: '320px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--line,#3a3e4c)', background: '#1b1d24' } });
     const jump = (k) => map.fitBounds(VIEWS[k], { animate: true });
     el.replaceChildren(
       E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: () => jump('world'), title: 'The whole world' }, '🌍 World'), E('button', { onclick: () => jump('usa'), title: 'The lower 48' }, '🇺🇸 USA'), E('button', { onclick: () => jump('colorado') }, '⛰ Colorado'),
-        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK),
+        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR),
       box, E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, where, E('span', { style: { marginLeft: 'auto' } }, coords)));
 
     const map = L.map(box, { preferCanvas: false, worldCopyJump: true, minZoom: 1, maxZoom: 19, zoomSnap: 0.25, wheelPxPerZoomLevel: 90 });
@@ -59,8 +59,8 @@ CraftPlugins.define({
 
     // the borders, with a name on hover and a zoom on click
     let countiesOn = false, statesOn = false;   // a layer under a shown finer one keeps only its outline, so the finer one gets the mouse
-    const stateName = {}, trail = { countries: null, states: null, counties: null };
-    const tell = () => { where.textContent = ['World', trail.countries, trail.states, trail.counties].filter(Boolean).join(' › '); };
+    const stateName = {}, trail = { countries: null, states: null, counties: null, road: null };
+    const tell = () => { where.textContent = ['World', trail.countries, trail.states, trail.counties].filter(Boolean).join(' › ') + (trail.road ? '  ·  🛣 ' + trail.road : ''); };
     const layer = (kind, geo, nameOf, fit) => L.geoJSON(geo, { style: style(kind), onEachFeature: (f, l) => {
       l.on('mouseover', () => { l.setStyle({ fillOpacity: 0.16, weight: kind === 'counties' ? 1.4 : 2 }); trail[kind] = nameOf(f); if (kind === 'countries') { trail.states = trail.counties = null; } if (kind === 'states') trail.counties = null; tell(); });
       l.on('mouseout', () => { l.setStyle(style(kind)(f)); trail[kind] = null; tell(); });
@@ -82,6 +82,29 @@ CraftPlugins.define({
       states.on('mouseover', () => { trail.countries = 'United States'; tell(); }); counties.on('mouseover', (e) => { trail.countries = 'United States'; trail.states = stateName[String(e.layer.feature.id).slice(0, 2)]; tell(); });
       show();
     })().catch((e) => { usP = null; throw e; }));
+    // US freeways (Census primary roads): interstates from zoom 4, US routes from 6, the other freeways from 7; shields spaced by zoom
+    const ROAD = { I: ['#dc2626', 2.6, 4], U: ['#2563eb', 1.9, 6], O: ['#d97706', 1.4, 7] };   // colour, width, from zoom
+    const shieldIcon = (t, n) => L.divIcon({ className: '', iconSize: null, html: t === 'I'
+      ? `<div style="transform:translate(-50%,-50%);background:#1d4ed8;color:#fff;border:1.5px solid #fff;border-top:4px solid #dc2626;border-radius:3px 3px 9px 9px;font:700 10.5px/1 Segoe UI,Arial,sans-serif;padding:2px 4px 3px;box-shadow:0 1px 3px rgba(0,0,0,.45);white-space:nowrap">${n}</div>`
+      : `<div style="transform:translate(-50%,-50%);background:#fff;color:#111;border:1.5px solid #111;border-radius:3px;font:700 10px/1 Segoe UI,Arial,sans-serif;padding:2px 4px;box-shadow:0 1px 3px rgba(0,0,0,.35);white-space:nowrap">${n}</div>` });
+    let roads = null, roadP = null; const roadSets = {}, shieldSets = {};
+    const loadRoads = () => roadP || (roadP = (async () => {
+      await load('roads-us.js'); const R = window.CraftMapData.roads;   // SVG like the borders: only the line itself takes the mouse
+      'OUI'.split('').forEach((k) => { roadSets[k] = L.geoJSON({ type: 'FeatureCollection', features: R.features.filter((f) => f.properties.t === k) }, { smoothFactor: 1.5,
+        style: () => ({ color: ROAD[k][0], weight: ROAD[k][1], opacity: 0.85 }),
+        onEachFeature: (f, l) => { l.on('mouseover', () => { l.setStyle({ weight: ROAD[k][1] + 2.5, opacity: 1 }); trail.road = f.properties.n; tell(); }); l.on('mouseout', () => { l.setStyle({ weight: ROAD[k][1], opacity: 0.85 }); trail.road = null; tell(); }); } }); });
+      R.shields.forEach(([lat, lon, k, n, rank]) => { const g = (shieldSets[k + rank] = shieldSets[k + rank] || L.layerGroup()); L.marker([lat, lon], { icon: shieldIcon(k, n), interactive: false, keyboard: false, pane: 'shields' }).addTo(g); });
+      roads = true; show();
+    })().catch((e) => { roadP = null; throw e; }));
+    map.createPane('shields'); map.getPane('shields').style.zIndex = 620; map.getPane('shields').style.pointerEvents = 'none';
+    const showRoads = (z) => {
+      if (!cR.checked || z < 4) { Object.values(roadSets).concat(Object.values(shieldSets)).forEach((l) => map.hasLayer(l) && map.removeLayer(l)); return; }
+      if (!roads) { loadRoads().catch((e) => api.toast(e.message)); return; }
+      Object.entries(roadSets).forEach(([k, l]) => { const on = z >= ROAD[k][2]; if (on && !map.hasLayer(l)) l.addTo(map); if (!on && map.hasLayer(l)) map.removeLayer(l); });
+      Object.entries(shieldSets).forEach(([key, l]) => { const k = key[0], rank = +key[1];
+        const on = k === 'I' ? (z >= 5 && rank === 0) || (z >= 6.5 && rank <= 1) || z >= 8 : (z >= 7 && rank === 0) || (z >= 8.5 && rank <= 1) || z >= 10;
+        if (on && !map.hasLayer(l)) l.addTo(map); if (!on && map.hasLayer(l)) map.removeLayer(l); });
+    };
     // which borders show at this zoom (and as ticked)
     const show = () => {
       const z = map.getZoom();
@@ -90,9 +113,10 @@ CraftPlugins.define({
       const c2 = !!(counties && map.hasLayer(counties)), s2 = !!(states && map.hasLayer(states)); if (c2 !== countiesOn || s2 !== statesOn) { countiesOn = c2; statesOn = s2; restyle(); }
       if (counties && map.hasLayer(counties)) counties.bringToFront(); if (states && map.hasLayer(states)) states.bringToFront();
       if ((cS.checked || cK.checked) && z >= 3 && !states) loadUS().catch((e) => api.toast(e.message));
+      showRoads(z);
     };
     const restyle = () => [[countries, 'countries'], [states, 'states'], [counties, 'counties']].forEach(([l, k]) => l && l.setStyle(style(k)));
-    [cC, cS, cK].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties'][i], c.checked); show(); }));
+    [cC, cS, cK, cR].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties', 'roads'][i], c.checked); show(); }));
     baseSel.addEventListener('change', setBase);
 
     // where the mouse is, and a kept point (click) that the coordinates box copies
