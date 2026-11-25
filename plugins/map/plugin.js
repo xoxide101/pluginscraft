@@ -1,6 +1,6 @@
 /* 🗺 Map: the world, zoomable to the USA, Colorado and down to the street. The base for maps of our things (what goes on it comes next).
    A street map underneath (dark, light, street, satellite or none) and our own borders on top: countries everywhere, US states
-   from zoom 3, US counties from zoom 6. Hover names the place (World › United States › Colorado › Douglas County), a click zooms
+   from zoom 3, US counties from zoom 6. A click names the place (World › United States › Colorado › Douglas County) and zooms
    to it, the coordinates under the mouse are shown and copied with a click. Everything it needs is in plugins/map/ (Leaflet 1.9.4,
    BSD-2; borders from Natural Earth and the US Census via world-atlas / us-atlas, ISC); only the street map tiles come from the web. */
 CraftPlugins.define({
@@ -9,7 +9,12 @@ CraftPlugins.define({
     const E = api.el, B = api.base + 'plugins/map/', KEY = 'craft-map-view';
     const LOADS = (window.CraftMapLoads = window.CraftMapLoads || {});   // one promise per file: a second ask waits for the first
     const load = (f) => LOADS[f] || (LOADS[f] = new Promise((ok, no) => { const s = document.createElement('script'); s.src = B + f; s.onload = ok; s.onerror = () => { delete LOADS[f]; no(new Error('Could not load ' + f)); }; document.head.append(s); }));
-    if (!document.querySelector('link[data-cmap]')) document.head.append(E('link', { rel: 'stylesheet', href: B + 'lib/leaflet.css', 'data-cmap': '1' }));
+    if (!document.querySelector('link[data-cmap]')) document.head.append(E('link', { rel: 'stylesheet', href: B + 'lib/leaflet.css', 'data-cmap': '1' }),
+      // popups dark like the tool's window (its buttons and boxes are dark: on Leaflet's white they came out black)
+      E('style', { 'data-cmap': '2' }, '.cmap .leaflet-popup-content-wrapper,.cmap .leaflet-popup-tip{background:var(--panel,#1f2129);color:var(--text,#e8e9ee);border:1px solid var(--line,#3a3e4c);box-shadow:0 4px 16px rgba(0,0,0,.5)}'
+        + '.cmap .leaflet-popup-content{margin:10px 14px}.cmap .leaflet-popup-content a{color:#93c5fd}.cmap a.leaflet-popup-close-button{color:#9aa0b0}'
+        + '.cmap input[type=text],.cmap select{background:var(--panel-2,#2a2d38);color:inherit;border:1px solid var(--line,#3a3e4c);border-radius:5px;padding:2px 6px;font:inherit}'
+        + '.cmap .leaflet-popup-content button{background:var(--panel-2,#2a2d38);color:var(--text,#e8e9ee);border:1px solid var(--line,#3a3e4c);border-radius:6px;padding:3px 9px;cursor:pointer;font:12.5px Segoe UI,sans-serif}.cmap .leaflet-popup-content button:hover{border-color:#7c3aed}'));
     const win = el.closest('.cpl-win'); if (win) { win.style.width = 'min(1400px, 98vw)'; win.style.maxHeight = '96vh'; }
     el.append(E('div', { class: 'cpl-dim' }, 'Loading the map…'));
     await load('lib/leaflet.js'); await load('lib/topojson-client.min.js'); await load('world.js'); await load('keys.local.js').catch(() => null);   // keys.local.js: this server's map keys (not in git)
@@ -40,7 +45,7 @@ CraftPlugins.define({
     const baseSel = E('select', { title: 'What is under the borders' }, Object.entries(BASES).map(([k, v]) => E('option', { value: k, selected: k === savedBase }, v[0])));
     const chk = (k, label, on) => { const c = E('input', { type: 'checkbox', checked: get(k, on) }); return [c, E('label', { style: { whiteSpace: 'nowrap' } }, c, ' ' + label)]; };
     const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cR, lR] = chk('roads', 'Freeways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true);
-    const box = E('div', { style: { height: 'min(74vh, 820px)', minHeight: '320px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--line,#3a3e4c)', background: '#1b1d24' } });
+    const box = E('div', { class: 'cmap', style: { height: 'min(74vh, 820px)', minHeight: '320px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--line,#3a3e4c)', background: '#1b1d24' } });
     const jump = (k) => map.fitBounds(VIEWS[k], { animate: true });
     el.replaceChildren(
       E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: () => jump('world'), title: 'The whole world' }, '🌍 World'), E('button', { onclick: () => jump('usa'), title: 'The lower 48' }, '🇺🇸 USA'), E('button', { onclick: () => jump('colorado') }, '⛰ Colorado'),
@@ -50,21 +55,28 @@ CraftPlugins.define({
     const map = L.map(box, { preferCanvas: false, worldCopyJump: true, minZoom: 1, maxZoom: 19, zoomSnap: 0.25, wheelPxPerZoomLevel: 90 });
     map.createPane('labels'); map.getPane('labels').style.zIndex = 450; map.getPane('labels').style.pointerEvents = 'none';
     let tiles = null, labels = null;
-    const setBase = () => { if (tiles) map.removeLayer(tiles); if (labels) map.removeLayer(labels); tiles = labels = null; const b = BASES[baseSel.value]; put('base', baseSel.value); box.style.background = dark() ? '#1b1d24' : '#e8e4da';
+    const setBase = () => { setTimeout(() => typeof drawHome === 'function' && drawHome()); if (tiles) map.removeLayer(tiles); if (labels) map.removeLayer(labels); tiles = labels = null; const b = BASES[baseSel.value]; put('base', baseSel.value); box.style.background = dark() ? '#1b1d24' : '#e8e4da';
       if (b[1]) tiles = L.tileLayer(b[1], { attribution: b[2], maxZoom: 19, maxNativeZoom: /street|voyager|^c/.test(baseSel.value) ? 19 : 16, detectRetina: false, crossOrigin: true }).addTo(map);
       if (b[3]) labels = L.tileLayer(b[3], { maxZoom: 19, maxNativeZoom: 16, pane: 'labels', crossOrigin: true }).addTo(map); restyle(); };
     const dark = () => !/light|street|topo|voyager/.test(baseSel.value);
     const line = (kind) => ({ countries: dark() ? '#a5b4cc' : '#4b5563', states: dark() ? '#a78bfa' : '#6d28d9', counties: dark() ? '#8391aa' : '#9ca3af' })[kind];
     const style = (kind) => (f) => ({ color: line(kind), weight: kind === 'counties' ? 0.6 : kind === 'states' ? 1.1 : 1, opacity: kind === 'counties' ? 0.8 : 0.9, fill: !(kind === 'states' && countiesOn) && !(kind === 'countries' && statesOn && f && f.id === '840'), fillColor: '#7c3aed', fillOpacity: 0 });
 
-    // the borders, with a name on hover and a zoom on click
+    // the borders: nothing happens on hover (light and fast); a click selects a place (lit, named below the map) and zooms to it
     let countiesOn = false, statesOn = false;   // a layer under a shown finer one keeps only its outline, so the finer one gets the mouse
     const stateName = {}, trail = { countries: null, states: null, counties: null, road: null };
+    let picked = null;
+    const select = (l, kind, f, name) => {
+      if (picked && picked.l !== l) picked.l.setStyle(style(picked.kind)(picked.f)); picked = { l, kind, f };
+      l.setStyle({ fillOpacity: 0.14, weight: kind === 'counties' ? 1.6 : 2.2 });
+      if (kind === 'countries') { trail.countries = name; trail.states = trail.counties = null; }
+      if (kind === 'states') { trail.countries = 'United States'; trail.states = name; trail.counties = null; }
+      if (kind === 'counties') { trail.countries = 'United States'; trail.states = stateName[String(f.id).slice(0, 2)]; trail.counties = name; }
+      trail.road = null; tell();
+    };
     const tell = () => { where.textContent = ['World', trail.countries, trail.states, trail.counties].filter(Boolean).join(' › ') + (trail.road ? '  ·  🛣 ' + trail.road : ''); };
     const layer = (kind, geo, nameOf, fit) => L.geoJSON(geo, { style: style(kind), onEachFeature: (f, l) => {
-      l.on('mouseover', () => { l.setStyle({ fillOpacity: 0.16, weight: kind === 'counties' ? 1.4 : 2 }); trail[kind] = nameOf(f); if (kind === 'countries') { trail.states = trail.counties = null; } if (kind === 'states') trail.counties = null; tell(); });
-      l.on('mouseout', () => { l.setStyle(style(kind)(f)); trail[kind] = null; tell(); });
-      l.on('click', (e) => { L.DomEvent.stopPropagation(e); keep(e.latlng); map.fitBounds(fit ? fit(f, l) : l.getBounds(), { padding: [20, 20] }); });
+      l.on('click', (e) => { L.DomEvent.stopPropagation(e); select(l, kind, f, nameOf(f)); keep(e.latlng); map.fitBounds(fit ? fit(f, l) : l.getBounds(), { padding: [20, 20] }); });
     } });
     const unwrap = (fc) => { fc.features.forEach((f) => { if (!f.geometry || f.id === '010') return;   // not Antarctica: it is meant to run round
       const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates : [];
@@ -72,14 +84,16 @@ CraftPlugins.define({
       polys.forEach((poly) => poly.forEach((ring) => { if (!ring.some((p, i) => i && Math.abs(p[0] - ring[i - 1][0]) > 180)) return; ring.forEach((p) => { if (east && p[0] < 0) p[0] += 360; if (!east && p[0] > 0) p[0] -= 360; }); }));
     }); return fc; };
     const countries = layer('countries', unwrap(T.feature(D.world, D.world.objects.countries)), (f) => f.properties.name === 'United States of America' ? 'United States' : f.properties.name, (f, l) => (f.id === '840' ? VIEWS.usa : l.getBounds()));
-    let states = null, counties = null;
+    let states = null, counties = null; const countyFeats = {}, countyLayers = {};
+    const countyName = (f) => f.properties.name + (/^(22)/.test(f.id) ? ' Parish' : /^(02)/.test(f.id) ? '' : ' County');
+    const countyLayer = (fips) => countyLayers[fips] || (countyLayers[fips] = layer('counties', { type: 'FeatureCollection', features: countyFeats[fips] || [] }, countyName));
     let usP = null;
     const loadUS = () => usP || (usP = (async () => {
       await load('us.js'); const U = window.CraftMapData.us;
       U.objects.states.geometries.forEach((g) => { stateName[g.id] = g.properties.name; });
       states = layer('states', unwrap(T.feature(U, U.objects.states)), (f) => f.properties.name, (f, l) => (f.id === '02' ? [[51, -180], [71.5, -129]] : l.getBounds()));
-      counties = layer('counties', unwrap(T.feature(U, U.objects.counties)), (f) => f.properties.name + (/^(22)/.test(f.id) ? ' Parish' : /^(02)/.test(f.id) ? '' : ' County'));
-      states.on('mouseover', () => { trail.countries = 'United States'; tell(); }); counties.on('mouseover', (e) => { trail.countries = 'United States'; trail.states = stateName[String(e.layer.feature.id).slice(0, 2)]; tell(); });
+      unwrap(T.feature(U, U.objects.counties)).features.forEach((f) => (countyFeats[String(f.id).slice(0, 2)] = countyFeats[String(f.id).slice(0, 2)] || []).push(f));
+      counties = L.featureGroup();
       show();
     })().catch((e) => { usP = null; throw e; }));
     // US freeways (Census primary roads): interstates from zoom 4, US routes from 6, the other freeways from 7; shields spaced by zoom
@@ -93,7 +107,7 @@ CraftPlugins.define({
       await load('roads-us.js'); const R = window.CraftMapData.roads;   // SVG like the borders: only the line itself takes the mouse
       'OUI'.split('').forEach((k) => { roadSets[k] = L.geoJSON({ type: 'FeatureCollection', features: R.features.filter((f) => f.properties.t === k) }, { smoothFactor: 1.5,
         style: () => ({ color: ROAD[k][0], weight: rw(k), opacity: 0.85 }),
-        onEachFeature: (f, l) => { l.on('mouseover', () => { l.setStyle({ weight: rw(k) + 2.5, opacity: 1 }); trail.road = f.properties.n; tell(); }); l.on('mouseout', () => { l.setStyle({ weight: rw(k), opacity: 0.85 }); trail.road = null; tell(); }); } }); });
+        onEachFeature: (f, l) => { l.on('click', (e) => { L.DomEvent.stopPropagation(e); trail.road = f.properties.n; tell(); keep(e.latlng); }); } }); });
       shieldAll = R.shields.map(([lat, lon, k, n, rank]) => ({ ll: L.latLng(lat, lon), k, n, rank })).sort((a, b) => a.rank - b.rank || (a.k === 'I' ? -1 : 1) - (b.k === 'I' ? -1 : 1));
       map.on('moveend', placeShields);
       roads = true; show();
@@ -123,16 +137,29 @@ CraftPlugins.define({
     const pinIcon = (p) => L.divIcon({ className: '', iconSize: null, html: `<div style="transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;pointer-events:auto;cursor:pointer"><div style="background:#7c3aed;color:#fff;border:2px solid #fff;border-radius:14px;padding:2px 8px 2px 6px;font:600 12px/1.3 Segoe UI,Arial,sans-serif;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.45)">${p.icon || '📍'} ${String(p.name).replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'))}${p.check === 'self' && home ? ` <span style="background:${home.up === home.total ? '#16a34a' : '#dc2626'};border-radius:8px;padding:0 6px;margin-left:3px">🏠 ${home.up}/${home.total}</span>` : ''}</div><div style="width:2px;height:10px;background:#7c3aed"></div><div style="width:8px;height:8px;margin-top:-4px;border-radius:50%;background:#fff;border:2px solid #7c3aed"></div></div>` });
     const savePins = async () => { const r = await api.call({ do: 'map.pins.save', pins }); pins = r.pins; drawPins(); };
     let pinStatus = {}, home = null;
-    // 🏠 the home services (Dashy's list, checked every minute on the server): folded by Dashy's sections, what is down first
-    const homeList = () => {
+    // 🏠 Home at a glance: a corner button (🏠 up/total) that opens a compact grid like Dashy's, by its sections, what is down first
+    let homeBox = null;
+    const HomeCtl = L.Control.extend({ options: { position: 'topright' }, onAdd() { const d = L.DomUtil.create('div'); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); homeBox = d; drawHome(); return d; } });
+    const drawHome = () => {
+      if (!homeBox) return; homeBox.replaceChildren(); if (!home) { homeBox.style.display = 'none'; return; } homeBox.style.display = '';
+      const open = get('homeOpen', false), allUp = home.up === home.total, dk = dark();
+      const card = { background: dk ? 'rgba(24,26,33,.94)' : 'rgba(255,255,255,.96)', color: dk ? '#e8e9ee' : '#111', border: '1px solid ' + (dk ? '#3a3e4c' : '#ccc'), borderRadius: '8px', boxShadow: '0 2px 10px rgba(0,0,0,.35)', font: '12px Segoe UI, Arial, sans-serif' };
+      const btn = E('button', { title: open ? 'Fold it away' : 'Home: every server and service', onclick: () => { put('homeOpen', !open); drawHome(); },
+        style: { ...card, cursor: 'pointer', padding: '4px 10px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px', marginLeft: 'auto' } },
+        E('span', { style: { width: '10px', height: '10px', borderRadius: '50%', background: allUp ? '#16a34a' : '#dc2626', boxShadow: `0 0 6px ${allUp ? '#16a34a' : '#dc2626'}` } }), `🏠 ${home.up}/${home.total} up`, open ? ' ▴' : ' ▾');
+      homeBox.append(btn); if (!open) return;
       const by = {}; Object.values(home.items).forEach((i) => (by[i.group] = by[i.group] || []).push(i));
-      return E('details', { style: { marginTop: '4px' } }, E('summary', { style: { cursor: 'pointer' } }, `🏠 Home: ${home.up} of ${home.total} up` + (home.dashy && home.dashy.stale ? ' (Dashy did not answer: its last list)' : '')),
-        E('div', { style: { maxHeight: '260px', overflow: 'auto', fontSize: '12.5px' } },
-          ...Object.entries(by).map(([g, list]) => { const dn = list.filter((i) => !i.ok).length;
-            return E('details', { open: dn > 0 }, E('summary', { style: { cursor: 'pointer', fontWeight: 600 } }, `${g} ${dn ? `(${dn} down)` : `✓ ${list.length}`}`),
-              ...list.sort((a, b) => a.ok - b.ok || a.title.localeCompare(b.title)).map((i) => E('div', { style: { display: 'flex', gap: '6px', alignItems: 'center', padding: '1px 0 1px 10px' }, title: `${i.local}\n${i.ok ? 'answered ' + (i.code || 'on its port') + ' in ' + i.ms + ' ms' : i.err}\nup ${pct(i.up24)} of the last day` },
-                E('span', { style: { color: i.ok ? '#16a34a' : '#dc2626' } }, '●'), E('a', { href: i.local, target: '_blank', rel: 'noopener', style: { color: 'inherit' } }, i.title), E('span', { style: { color: '#888', marginLeft: 'auto' } }, i.ok ? i.ms + ' ms' : 'down')))); }),
-          ...(home.bad || []).map((b) => E('div', { style: { color: '#b45309', marginTop: '4px' } }, '⚠ In Dashy: ' + b))));
+      const groups = Object.entries(by).sort((a, b) => b[1].filter((i) => !i.ok).length - a[1].filter((i) => !i.ok).length);
+      homeBox.append(E('div', { style: { ...card, marginTop: '4px', padding: '6px 8px', width: 'min(400px, 60vw)', maxHeight: Math.round(box.clientHeight * 0.72) + 'px', overflow: 'auto' } },
+        E('div', { style: { color: '#888', fontSize: '11px', marginBottom: '2px' } }, `checked ${ago(home.at)} · from Dashy` + (home.dashy && home.dashy.stale ? ' (its last list: Dashy did not answer)' : '')),
+        ...groups.map(([g, list]) => { const dn = list.filter((i) => !i.ok).length;
+          return E('div', { style: { margin: '5px 0 2px' } }, E('div', { style: { fontWeight: 700, fontSize: '11.5px', margin: '0 0 3px' } }, g, E('span', { style: { color: dn ? '#dc2626' : '#16a34a', fontWeight: 400, marginLeft: '6px' } }, dn ? `${dn} down` : `all ${list.length} up`)),
+            E('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '3px' } }, ...list.sort((a, b) => a.ok - b.ok || a.title.localeCompare(b.title)).map((i) =>
+              E('a', { href: i.local, target: '_blank', rel: 'noopener', title: `${i.title}\n${i.local}\n${i.ok ? 'answered in ' + i.ms + ' ms' : 'down: ' + i.err}${i.up24 != null ? '\nup ' + pct(i.up24) + ' of the last day' : ''}`,
+                style: { display: 'flex', alignItems: 'center', gap: '4px', maxWidth: '118px', padding: '1px 6px 1px 4px', borderRadius: '4px', textDecoration: 'none', color: 'inherit', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                  background: i.ok ? (dk ? 'rgba(22,163,74,.16)' : 'rgba(22,163,74,.12)') : 'rgba(220,38,38,.22)', border: '1px solid ' + (i.ok ? 'rgba(22,163,74,.35)' : 'rgba(220,38,38,.6)') } },
+                E('span', { style: { color: i.ok ? '#16a34a' : '#dc2626', fontSize: '9px' } }, '●'), E('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis' } }, i.title))))); }),
+        ...(home.bad || []).map((b) => E('div', { style: { color: '#d97706', marginTop: '5px', fontSize: '11.5px' } }, '⚠ In Dashy: ' + b))));
     };
     const esc = (s) => String(s ?? '').replace(/[<&>"]/g, (c) => ({ '<': '&lt;', '&': '&amp;', '>': '&gt;', '"': '&quot;' })[c]);
     const pct = (v) => (v == null ? '—' : (v >= 99.995 ? '100' : v.toFixed(v >= 99 ? 2 : 1)) + '%');
@@ -154,7 +181,7 @@ CraftPlugins.define({
       const pname = E('input', { type: 'text', value: pv.name || (p.check === 'self' ? 'Craft server' : p.name), style: { width: '130px' } });
       const pop = E('div', { style: { font: '13px Segoe UI, sans-serif', minWidth: '250px' } }, E('b', null, `${p.icon} ${p.name}`), E('div', { style: { fontFamily: 'Consolas, monospace', fontSize: '12px', margin: '4px 0' } }, ll),
         s ? E('div', { style: { margin: '4px 0' } }, `${s.ok ? '🟢 Up' : '🔴 Down'} (checked ${ago(s.at)}${s.changed ? ', since ' + new Date(s.changed * 1000).toLocaleString() : ''})`, E('br'),
-          `Up: 24 h ${pct(s.up24)} · 7 days ${pct(s.up7)} · 30 days ${pct(s.up30)}`, E('br'), E('small', { style: { color: '#666' } }, `web answered ${s.detail.web || 'nothing'}, internet ${s.detail.internet === 200 ? 'reached' : 'not reached'}; watched since ${new Date(s.since * 1000).toLocaleDateString()}`)) : null,
+          `Up: 24 h ${pct(s.up24)} · 7 days ${pct(s.up7)} · 30 days ${pct(s.up30)}`, E('br'), E('small', { style: { color: '#9aa0b0' } }, `web answered ${s.detail.web || 'nothing'}, internet ${s.detail.internet === 200 ? 'reached' : 'not reached'}; watched since ${new Date(s.since * 1000).toLocaleDateString()}`)) : null,
         E('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', margin: '4px 0' } },
           E('button', { onclick: () => api.copy(ll).then(() => api.toast('Copied ' + ll)) }, '⧉ Copy'),
           E('button', { onclick: () => { const n = prompt('Name', p.name); if (n) { p.name = n.trim(); savePins().catch((e) => api.toast(e.message)); } } }, '✎ Rename'),
@@ -162,12 +189,11 @@ CraftPlugins.define({
         E('details', { style: { marginTop: '4px' }, open: !s && p.check !== 'self' ? undefined : undefined }, E('summary', { style: { cursor: 'pointer' } }, '🟢 Watching and the public'),
           E('label', { style: { display: 'block', margin: '4px 0' } }, watch, ' Watch it: this is the server (checked every minute)'),
           E('div', { style: { margin: '4px 0' } }, 'Anyone sees: ', lvl), E('div', { style: { margin: '4px 0' } }, 'as ', pname),
-          E('div', { style: { fontSize: '11.5px', color: '#666', margin: '2px 0 6px' } }, 'The public gets only that name, the area’s middle point, the light and the uptime: never this pin, an address, hostnames, IPs or ports.'),
+          E('div', { style: { fontSize: '11.5px', color: '#9aa0b0', margin: '2px 0 6px' } }, 'The public gets only that name, the area’s middle point, the light and the uptime: never this pin, an address, hostnames, IPs or ports.'),
           E('button', { onclick: async (ev) => { ev.target.disabled = true;
             try { p.check = watch.checked ? 'self' : ''; p.pub = lvl.value === 'hidden' ? { level: 'hidden' } : { level: lvl.value, name: pname.value.trim() || 'Server', ...(await areaOf(p, lvl.value)) };
               await savePins(); api.toast(lvl.value === 'hidden' ? 'Saved (not shown to the public)' : 'Saved: the public sees “' + p.pub.name + '” in ' + p.pub.label); setTimeout(loadPublic, 1500); }
             catch (e) { api.toast(e.message); ev.target.disabled = false; } } }, 'Save')));
-      if (p.check === 'self' && home) pop.append(homeList());
       L.marker([p.lat, p.lon], { icon: pinIcon(p), pane: 'pins', title: p.name }).bindPopup(pop, { offset: [0, -30], maxWidth: 360 }).addTo(pinLayer); }); };
     // 🟢 Status, for anyone: the public summary (server/public.php), refreshed every minute while the map is open
     const pubLayer = L.layerGroup(), LIGHT = { up: ['#16a34a', 'Up'], down: ['#dc2626', 'Down'], unknown: ['#9ca3af', 'Not known (the checks stopped)'] };
@@ -175,13 +201,13 @@ CraftPlugins.define({
       try { const r = await (await fetch(api.base + 'server/public.php', { cache: 'no-store' })).json(); pubLayer.clearLayers();
         (r.places || []).forEach((x) => { const [c, word] = LIGHT[x.state] || LIGHT.unknown;
           L.marker([x.lat, x.lon], { pane: 'pins', title: `${x.name}: ${word}`, icon: L.divIcon({ className: '', iconSize: null, html: `<div style="transform:translate(-50%,-50%);display:flex;align-items:center;gap:6px;background:rgba(17,24,39,.88);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:13px;padding:3px 10px 3px 6px;font:600 12px Segoe UI,Arial,sans-serif;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.45);cursor:pointer"><span style="width:11px;height:11px;border-radius:50%;background:${c};box-shadow:0 0 7px ${c}"></span>${esc(x.name)}</div>` }) })
-            .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:200px"><b>${esc(x.name)}</b><br><span style="color:#666">${esc(x.area)}</span><br><span style="color:${c};font-weight:700">● ${word}</span>${x.state !== 'unknown' ? ` since ${esc(new Date(x.changed * 1000).toLocaleString())}` : ''}<br>Up: 24 h ${pct(x.up24)} · 7 days ${pct(x.up7)} · 30 days ${pct(x.up30)}<br><small style="color:#666">watched since ${esc(x.since)} · checked ${ago(r.at)}</small></div>`).addTo(pubLayer); });
+            .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:200px"><b>${esc(x.name)}</b><br><span style="color:#9aa0b0">${esc(x.area)}</span><br><span style="color:${c};font-weight:700">● ${word}</span>${x.state !== 'unknown' ? ` since ${esc(new Date(x.changed * 1000).toLocaleString())}` : ''}<br>Up: 24 h ${pct(x.up24)} · 7 days ${pct(x.up7)} · 30 days ${pct(x.up30)}<br><small style="color:#9aa0b0">watched since ${esc(x.since)} · checked ${ago(r.at)}</small></div>`).addTo(pubLayer); });
       } catch (e) { /* no public status here */ }
     };
     const pubTimer = setInterval(() => { if (!document.body.contains(box)) clearInterval(pubTimer); else { loadPublic(); if (api.loggedIn()) loadPins(); } }, 60000);
     map.createPane('pins'); map.getPane('pins').style.zIndex = 640;
     const loadPins = async () => { if (!api.loggedIn()) { lP.title = 'Log in to see your places'; lP.style.opacity = 0.55; return; }
-      try { const r = await api.call({ do: 'map.pins' }); pins = r.pins || []; pinStatus = r.status || {}; home = r.home || null; lP.style.opacity = 1; drawPins(); } catch (e) { lP.title = e.message; lP.style.opacity = 0.55; } };
+      try { const r = await api.call({ do: 'map.pins' }); pins = r.pins || []; pinStatus = r.status || {}; home = r.home || null; if (home && !homeBox) new HomeCtl().addTo(map); drawHome(); lP.style.opacity = 1; drawPins(); } catch (e) { lP.title = e.message; lP.style.opacity = 0.55; } };
     map.on('contextmenu', (e) => {
       if (!api.loggedIn()) { api.toast('Log in to keep your own places'); return; }
       const n = prompt(`A pin at ${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}: its name`, 'My place'); if (!n) return;
@@ -191,6 +217,8 @@ CraftPlugins.define({
     const show = () => {
       const z = map.getZoom();
       const want = [[countries, cC.checked], [states, cS.checked && z >= 3], [counties, cK.checked && z >= 6]];
+      if (counties) { const view = map.getBounds(), on = cK.checked && z >= 6 ? new Set(states.getLayers().filter((l) => view.intersects(l.getBounds())).map((l) => l.feature.id)) : new Set();
+        Object.keys(countyFeats).forEach((fips) => { const has = countyLayers[fips] && counties.hasLayer(countyLayers[fips]); if (on.has(fips) && !has) counties.addLayer(countyLayer(fips)); if (!on.has(fips) && has) counties.removeLayer(countyLayers[fips]); }); }
       want.forEach(([l, on]) => { if (!l) return; if (on && !map.hasLayer(l)) l.addTo(map); if (!on && map.hasLayer(l)) map.removeLayer(l); });
       const c2 = !!(counties && map.hasLayer(counties)), s2 = !!(states && map.hasLayer(states)); if (c2 !== countiesOn || s2 !== statesOn) { countiesOn = c2; statesOn = s2; restyle(); }
       if (counties && map.hasLayer(counties)) counties.bringToFront(); if (states && map.hasLayer(states)) states.bringToFront();
@@ -199,7 +227,7 @@ CraftPlugins.define({
       if (cP.checked && !map.hasLayer(pinLayer)) pinLayer.addTo(map); if (!cP.checked && map.hasLayer(pinLayer)) map.removeLayer(pinLayer);
       if (cU.checked && !map.hasLayer(pubLayer)) pubLayer.addTo(map); if (!cU.checked && map.hasLayer(pubLayer)) map.removeLayer(pubLayer);
     };
-    const restyle = () => [[countries, 'countries'], [states, 'states'], [counties, 'counties']].forEach(([l, k]) => l && l.setStyle(style(k)));
+    const restyle = () => { [[countries, 'countries'], [states, 'states']].forEach(([l, k]) => l && l.setStyle(style(k))); Object.values(countyLayers).forEach((l) => l.setStyle(style('counties'))); if (picked) picked.l.setStyle({ fillOpacity: 0.14 }); };
     [cC, cS, cK, cR, cP, cU].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties', 'roads', 'pins', 'status'][i], c.checked); show(); }));
     baseSel.addEventListener('change', setBase);
 
@@ -210,6 +238,7 @@ CraftPlugins.define({
     map.on('mousemove', (e) => { if (!kept) coords.textContent = fmt(e.latlng) + ` · zoom ${map.getZoom()}`; });
     map.on('click', (e) => keep(e.latlng));
     coords.addEventListener('click', () => { const t = kept ? fmt(kept) : coords.textContent.split(' · ')[0]; api.copy(t).then((x) => api.toast(x ? 'Copied ' + t : 'Could not copy')); });
+    map.on('moveend', () => { if (counties) show(); });
     map.on('zoomend', () => { show(); if (kept) coords.textContent = '📍 ' + fmt(kept) + ` · zoom ${map.getZoom()}`; });
     map.on('moveend', () => { const c = map.getCenter(); put('view', [c.lat, c.lng, map.getZoom()]); });
 

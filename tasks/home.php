@@ -42,9 +42,10 @@ function home_check(array $targets): array {
     foreach ($targets as $k => $t) { $h = curl_init($t['url']);
       curl_setopt_array($h, [CURLOPT_NOBODY => false, CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_TIMEOUT => 6, CURLOPT_FOLLOWLOCATION => false, CURLOPT_SSL_VERIFYPEER => false, CURLOPT_SSL_VERIFYHOST => 0, CURLOPT_RANGE => '0-0', CURLOPT_USERAGENT => 'PluginsCraft-Home/1.0']);
       curl_multi_add_handle($mh, $h); $hs[$k] = $h; }
-    do { curl_multi_exec($mh, $run); if ($run) curl_multi_select($mh, 0.5); } while ($run);
-    foreach ($hs as $k => $h) { $code = (int) curl_getinfo($h, CURLINFO_HTTP_CODE); $err = curl_errno($h);
-      $out[$k] = ['ok' => $code > 0, 'code' => $code, 'ms' => (int) round(curl_getinfo($h, CURLINFO_TOTAL_TIME) * 1000), 'err' => $code ? '' : (curl_error($h) ?: "error $err")];
+    $why = [];
+    do { curl_multi_exec($mh, $run); while ($m = curl_multi_info_read($mh)) $why[(int) $m['handle']] = (int) $m['result']; if ($run) curl_multi_select($mh, 0.5); } while ($run);
+    foreach ($hs as $k => $h) { $code = (int) curl_getinfo($h, CURLINFO_HTTP_CODE); $err = $why[(int) $h] ?? curl_errno($h);
+      $out[$k] = ['ok' => $code > 0, 'code' => $code, 'ms' => (int) round(curl_getinfo($h, CURLINFO_TOTAL_TIME) * 1000), 'err' => $code ? '' : ([7 => 'refused (nothing on that port)', 28 => 'no answer (timed out)', 6 => 'no such host', 52 => 'answered nothing', 35 => 'TLS failed', 56 => 'connection dropped'][$err] ?? (curl_strerror($err) ?: 'no answer'))];
       curl_multi_remove_handle($mh, $h); curl_close($h); }
     curl_multi_close($mh); return $out;
   }

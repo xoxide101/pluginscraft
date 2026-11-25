@@ -24,7 +24,7 @@ window.CraftPluginCatalog = [
     about: 'Your internet IPv4 and IPv6, and your local address as your own server sees you',
     takes: [], gives: ['ip'] },
   { id: 'map', name: 'Map', icon: '🗺', group: 'Planning', example: '🌍 → 🇺🇸 → ⛰ Colorado',
-    about: 'The world, zoomable to the USA, Colorado and the street: countries, states and counties named on hover, coordinates under the mouse',
+    about: 'The world, zoomable to the USA, Colorado and the street: countries, states, counties and freeways named on a click, your server and home at a glance (logged in)',
     takes: ['place', 'coordinates'], gives: ['coordinates'], verbs: { coordinates: 'Show it on the map', place: 'Show it on the map' } },
   { id: 'weather', login: true, name: 'Weather outlook', icon: '🌦', group: 'Planning',
     about: '30 days ahead for your places, for scheduling: NWS, models, ensemble and 30 years of history blended, with confidence and flags',
