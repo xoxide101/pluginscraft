@@ -44,14 +44,14 @@ CraftPlugins.define({
     const coords = E('code', { class: 'cpl-mono', style: { cursor: 'copy' }, title: 'The point under the mouse (click the map to keep one, click here to copy it)' }, '');
     const baseSel = E('select', { title: 'What is under the borders' }, Object.entries(BASES).map(([k, v]) => E('option', { value: k, selected: k === savedBase }, v[0])));
     const chk = (k, label, on) => { const c = E('input', { type: 'checkbox', checked: get(k, on) }); return [c, E('label', { style: { whiteSpace: 'nowrap' } }, c, ' ' + label)]; };
-    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cR, lR] = chk('roads', 'Freeways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true), [cE, lE] = chk('exchanges', '🔗 Exchanges', true), [cB, lB] = chk('backbone', '🛤 Backbone', true);
+    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cR, lR] = chk('roads', 'Freeways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true), [cE, lE] = chk('exchanges', '🔗 Exchanges', true), [cB, lB] = chk('backbone', '🛤 Backbone', true), [cA, lA] = chk('probes', '📶 Probes', true);
     const rMode = E('select', { title: 'Routes on the real map (hops at their buildings and cities), or as rings round home', style: { marginLeft: '2px' }, onchange: (e) => { put('routesMode', e.target.value); typeof drawRoutes === 'function' && drawRoutes(); } },
       E('option', { value: 'map', selected: get('routesMode', 'map') === 'map' }, 'on the map'), E('option', { value: 'rings', selected: get('routesMode', 'map') === 'rings' }, 'as rings'));
     const box = E('div', { class: 'cmap', style: { height: 'min(74vh, 820px)', minHeight: '320px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--line,#3a3e4c)', background: '#1b1d24' } });
     const jump = (k) => map.fitBounds(VIEWS[k], { animate: true });
     el.replaceChildren(
       E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: () => jump('world'), title: 'The whole world' }, '🌍 World'), E('button', { onclick: () => jump('usa'), title: 'The lower 48' }, '🇺🇸 USA'), E('button', { onclick: () => jump('colorado') }, '⛰ Colorado'),
-        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR, lB, lX, lE, lU, lP, lT, rMode),
+        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR, lB, lA, lX, lE, lU, lP, lT, rMode),
       box, E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, where, E('span', { style: { marginLeft: 'auto' } }, coords)));
 
     const map = L.map(box, { preferCanvas: false, worldCopyJump: true, minZoom: 1, maxZoom: 19, zoomSnap: 0.25, wheelPxPerZoomLevel: 90 });
@@ -206,7 +206,7 @@ CraftPlugins.define({
             .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:200px"><b>${esc(x.name)}</b><br><span style="color:#9aa0b0">${esc(x.area)}</span><br><span style="color:${c};font-weight:700">● ${word}</span>${x.state !== 'unknown' ? ` since ${esc(new Date(x.changed * 1000).toLocaleString())}` : ''}<br>Up: 24 h ${pct(x.up24)} · 7 days ${pct(x.up7)} · 30 days ${pct(x.up30)}<br><small style="color:#9aa0b0">watched since ${esc(x.since)} · checked ${ago(r.at)}</small></div>`).addTo(pubLayer); });
       } catch (e) { /* no public status here */ }
     };
-    const pubTimer = setInterval(() => { if (!document.body.contains(box)) clearInterval(pubTimer); else { loadPublic(); if (api.loggedIn()) loadPins(); } }, 60000);
+    const pubTimer = setInterval(() => { if (!document.body.contains(box)) clearInterval(pubTimer); else { loadPublic(); if (api.loggedIn()) { loadPins(); if (anP) loadProbes(); } } }, 60000);
     map.createPane('pins'); map.getPane('pins').style.zIndex = 640;
     const loadPins = async () => { if (!api.loggedIn()) { lP.title = 'Log in to see your places'; lP.style.opacity = 0.55; return; }
       try { const r = await api.call({ do: 'map.pins' }); pins = r.pins || []; pinStatus = r.status || {}; home = r.home || null; if (home && !homeBox) new HomeCtl().addTo(map); drawHome(); loadRoutes(); lP.style.opacity = 1; drawPins(); } catch (e) { lP.title = e.message; lP.style.opacity = 0.55; } };
@@ -327,6 +327,23 @@ CraftPlugins.define({
         icon: L.divIcon({ className: '', iconSize: null, html: `<div style="transform:translate(9px,-50%);font:600 ${m[4] >= 200 ? 12 : 10.5}px Segoe UI,sans-serif;color:#e0f2fe;white-space:nowrap;text-shadow:0 0 3px #000,0 0 3px #000,0 0 6px #0369a1">${esc(m[0])}</div>` }) }).addTo(bbLabels));
     }
     map.on('moveend', () => cB.checked && bbP && drawBbLabels());
+    // 📶 Probes: RIPE Atlas anchors (servers meant to be measured) worldwide as small dots; the ones pinged from home each round bigger,
+    // coloured by how they answer (logged in); each hub city a ring in its worst colour
+    let anP = null, probes = null; const anLayer = L.layerGroup();
+    const PF = { ok: ['#22c55e', 'fine'], slow: ['#f59e0b', 'slower than its normal'], losing: ['#f97316', 'losing pings'], down: ['#ef4444', 'not answering'], 'not yet': ['#9aa0b0', 'not pinged yet'] };
+    const loadAnchors = () => anP || (anP = load('anchors.js').then(() => { loadProbes(); drawProbes(); }).catch((e) => { anP = null; api.toast(e.message); }));
+    const loadProbes = async () => { if (!api.loggedIn()) return; try { probes = (await api.call({ do: 'map.probes' })).probes; drawProbes(); } catch (e) { /* not allowed */ } };
+    function drawProbes() {
+      anLayer.clearLayers(); const AN = (window.CraftMapData || {}).anchors; if (!AN || !cA.checked) return;
+      const z = map.getZoom(), view = map.getBounds().pad(0.1), P = (probes && probes.probes) || {};
+      AN.filter((a) => (a.probe || z >= 4) && view.contains([a.lat, a.lon])).forEach((a) => { const r = P[a.ip], f = r ? PF[r.flag] || PF['not yet'] : null;
+        L.circleMarker([a.lat, a.lon], { radius: a.probe ? 4.5 : 2.5, color: '#fff', weight: a.probe ? 1.2 : 0.6, fillColor: f ? f[0] : '#2dd4bf', fillOpacity: a.probe ? 0.95 : 0.6, pane: 'shields' })
+          .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:230px"><b>📶 ${esc(a.city)}, ${esc(a.cc)}</b><br><code>${esc(a.host)}</code><br>${esc(a.org)} (AS${a.asn})${r ? `<br><b style="color:${f[0]}">● ${f[1]}</b>${r.ms != null ? ` · ${r.ms} ms` : ''}${r.normal != null ? ` (normal ${r.normal} ms)` : ''}${r.loss ? ` · ${r.loss}% lost` : ''}<br><small style="color:#9aa0b0">pinged ${ago(r.at)}</small>` : a.probe ? '<br><small style="color:#9aa0b0">pinged from home each round (log in to see how it answers)</small>' : ''}<br><small style="color:#9aa0b0">a RIPE Atlas anchor: a server placed to be measured</small></div>`).addTo(anLayer); });
+      ((probes && probes.cities) || []).filter((c) => view.contains([c.lat, c.lon])).forEach((c) => { const f = PF[c.worst] || PF.ok;
+        L.circleMarker([c.lat, c.lon], { radius: 13, color: f[0], weight: 2.5, fill: false, opacity: 0.9, pane: 'shields', interactive: true })
+          .bindTooltip(`${esc(c.metro)}: ${c.ok} of ${c.n} probes fine`, { direction: 'top', className: 'cmap-tip' }).addTo(anLayer); });
+    }
+    map.on('moveend', () => cA.checked && anP && drawProbes());
     // which borders show at this zoom (and as ticked)
     const show = () => {
       const z = map.getZoom();
@@ -340,13 +357,14 @@ CraftPlugins.define({
       showRoads(z);
       if (cP.checked && !map.hasLayer(pinLayer)) pinLayer.addTo(map); if (!cP.checked && map.hasLayer(pinLayer)) map.removeLayer(pinLayer);
       if (cT.checked && !map.hasLayer(routeLayer)) { routeLayer.addTo(map); drawRoutes(); } if (!cT.checked && map.hasLayer(routeLayer)) map.removeLayer(routeLayer);
+      if (cA.checked) { if (!map.hasLayer(anLayer)) anLayer.addTo(map); loadAnchors(); } else if (map.hasLayer(anLayer)) map.removeLayer(anLayer);
       if (cB.checked) { [bbLayer, bbLabels].forEach((l) => !map.hasLayer(l) && l.addTo(map)); loadBb(); } else [bbLayer, bbLabels].forEach((l) => map.hasLayer(l) && map.removeLayer(l));
       if (cE.checked) { if (!map.hasLayer(exLayer)) exLayer.addTo(map); loadEx(); } else if (map.hasLayer(exLayer)) map.removeLayer(exLayer);
       if (cX.checked) { loadProvider(); if (!map.hasLayer(provLayer)) provLayer.addTo(map); } else if (map.hasLayer(provLayer)) map.removeLayer(provLayer);
       if (cU.checked && !map.hasLayer(pubLayer)) pubLayer.addTo(map); if (!cU.checked && map.hasLayer(pubLayer)) map.removeLayer(pubLayer);
     };
     const restyle = () => { [[countries, 'countries'], [states, 'states']].forEach(([l, k]) => l && l.setStyle(style(k))); Object.values(countyLayers).forEach((l) => l.setStyle(style('counties'))); if (picked) picked.l.setStyle({ fillOpacity: 0.14 }); };
-    [cC, cS, cK, cR, cP, cU, cT, cX, cE, cB].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties', 'roads', 'pins', 'status', 'routes', 'provider', 'exchanges', 'backbone'][i], c.checked); show(); if (i === 8) drawEx(); if (i === 9) drawBbLabels(); }));
+    [cC, cS, cK, cR, cP, cU, cT, cX, cE, cB, cA].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties', 'roads', 'pins', 'status', 'routes', 'provider', 'exchanges', 'backbone', 'probes'][i], c.checked); show(); if (i === 8) drawEx(); if (i === 9) drawBbLabels(); if (i === 10) drawProbes(); }));
     baseSel.addEventListener('change', setBase);
 
     // where the mouse is, and a kept point (click) that the coordinates box copies

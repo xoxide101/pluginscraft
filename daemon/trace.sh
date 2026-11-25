@@ -1,13 +1,19 @@
 #!/bin/sh
 # craft-trace: traces the routes PluginsCraft asks for (data/trace-targets.txt, one address per line, written by the routes task)
-# every 5 minutes into data/trace/<address>.txt. It runs as root in its own small container: tracing needs raw sockets.
+# every 5 minutes into data/trace/<address>.txt, and pings the probes (data/ping-targets.txt, written by the probes task: RIPE Atlas
+# anchors, servers meant to be measured) into data/ping/<address>.txt. It runs as root in its own small container: tracing and ping need raw sockets.
 # ICMP probes (-I, like Windows tracert): many networks drop the UDP ones at their edge.
-# One at a time: busybox traceroute copies running together use the same ports and mix up each other's answers.
+# Traces one at a time: busybox traceroute copies running together use the same ports and mix up each other's answers.
+# Pings 16 at a time (each ping has its own id, so they do not mix).
 # New code copied in: it starts itself again (no container restart needed).
 D=/app/data
 ME="$0"; SUM=$(md5sum "$ME" | cut -c1-32)
-mkdir -p "$D/trace"
+mkdir -p "$D/trace" "$D/ping"
 while true; do
+  if [ -f "$D/ping-targets.txt" ]; then
+    grep -Eo '^[0-9.]+' "$D/ping-targets.txt" | xargs -P 16 -n 1 sh -c 'ping -c 3 -W 2 -q "$1" > "/app/data/ping/$1.tmp" 2>&1; mv "/app/data/ping/$1.tmp" "/app/data/ping/$1.txt"; chmod 644 "/app/data/ping/$1.txt"' _
+    date +%s > "$D/ping/.beat"
+  fi
   if [ -f "$D/trace-targets.txt" ]; then
     for ip in $(grep -Eo '^[0-9a-fA-F.:]+' "$D/trace-targets.txt"); do
       traceroute -I -n -m 18 -w 1 -q 1 "$ip" > "$D/trace/$ip.tmp" 2>&1
