@@ -12,7 +12,7 @@ CraftPlugins.define({
     if (!document.querySelector('link[data-cmap]')) document.head.append(E('link', { rel: 'stylesheet', href: B + 'lib/leaflet.css', 'data-cmap': '1' }));
     const win = el.closest('.cpl-win'); if (win) { win.style.width = 'min(1400px, 98vw)'; win.style.maxHeight = '96vh'; }
     el.append(E('div', { class: 'cpl-dim' }, 'Loading the map…'));
-    await load('lib/leaflet.js'); await load('lib/topojson-client.min.js'); await load('world.js');
+    await load('lib/leaflet.js'); await load('lib/topojson-client.min.js'); await load('world.js'); await load('keys.local.js').catch(() => null);   // keys.local.js: this server's map keys (not in git)
     const L = window.L, T = window.topojson, D = window.CraftMapData;
     const get = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY))[k] ?? d; } catch (e) { return d; } };
     const put = (k, v) => { try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); o[k] = v; localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* private window */ } };
@@ -27,10 +27,17 @@ CraftPlugins.define({
       satellite: ['Satellite', 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 'Imagery © Esri, Maxar, Earthstar Geographics'],
       none: ['Borders only (no web)', null, ''],
     };
+    // CARTO's maps when this server has a key for them (first in the list)
+    const CK = (window.CraftMapKeys || {}).carto;
+    if (CK) { const c = (n, label) => [label, `https://basemaps.cartocdn.com/rastertiles/${n}/{z}/{x}/{y}{r}.png?key=${CK}`, '© OpenStreetMap contributors © CARTO'];
+      const old = { ...BASES }; Object.keys(BASES).forEach((k) => delete BASES[k]);
+      Object.assign(BASES, { voyager: c('voyager', 'Voyager (CARTO)'), cdark: c('dark_all', 'Dark (CARTO)'), clight: c('light_all', 'Light (CARTO)'), voyager0: c('voyager_nolabels', 'Voyager, no names (CARTO)'), cdark0: c('dark_nolabels', 'Dark, no names (CARTO)') }, old);
+      old.dark[0] = 'Dark (Esri)'; old.light[0] = 'Light (Esri)'; }
+    const firstBase = CK ? 'voyager' : 'dark', savedBase = BASES[get('base', '')] ? get('base', '') : firstBase;
 
     const where = E('span', { class: 'cpl-dim', style: { minWidth: '260px' } }, ' ');
     const coords = E('code', { class: 'cpl-mono', style: { cursor: 'copy' }, title: 'The point under the mouse (click the map to keep one, click here to copy it)' }, '');
-    const baseSel = E('select', { title: 'What is under the borders' }, Object.entries(BASES).map(([k, v]) => E('option', { value: k, selected: k === get('base', 'dark') }, v[0])));
+    const baseSel = E('select', { title: 'What is under the borders' }, Object.entries(BASES).map(([k, v]) => E('option', { value: k, selected: k === savedBase }, v[0])));
     const chk = (k, label, on) => { const c = E('input', { type: 'checkbox', checked: get(k, on) }); return [c, E('label', { style: { whiteSpace: 'nowrap' } }, c, ' ' + label)]; };
     const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true);
     const box = E('div', { style: { height: 'min(74vh, 820px)', minHeight: '320px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--line,#3a3e4c)', background: '#1b1d24' } });
@@ -44,9 +51,9 @@ CraftPlugins.define({
     map.createPane('labels'); map.getPane('labels').style.zIndex = 450; map.getPane('labels').style.pointerEvents = 'none';
     let tiles = null, labels = null;
     const setBase = () => { if (tiles) map.removeLayer(tiles); if (labels) map.removeLayer(labels); tiles = labels = null; const b = BASES[baseSel.value]; put('base', baseSel.value); box.style.background = dark() ? '#1b1d24' : '#e8e4da';
-      if (b[1]) tiles = L.tileLayer(b[1], { attribution: b[2], maxZoom: 19, maxNativeZoom: baseSel.value === 'street' ? 19 : 16, crossOrigin: true }).addTo(map);
+      if (b[1]) tiles = L.tileLayer(b[1], { attribution: b[2], maxZoom: 19, maxNativeZoom: /street|voyager|^c/.test(baseSel.value) ? 19 : 16, detectRetina: false, crossOrigin: true }).addTo(map);
       if (b[3]) labels = L.tileLayer(b[3], { maxZoom: 19, maxNativeZoom: 16, pane: 'labels', crossOrigin: true }).addTo(map); restyle(); };
-    const dark = () => !/light|street|topo/.test(baseSel.value);
+    const dark = () => !/light|street|topo|voyager/.test(baseSel.value);
     const line = (kind) => ({ countries: dark() ? '#a5b4cc' : '#4b5563', states: dark() ? '#a78bfa' : '#6d28d9', counties: dark() ? '#8391aa' : '#9ca3af' })[kind];
     const style = (kind) => (f) => ({ color: line(kind), weight: kind === 'counties' ? 0.6 : kind === 'states' ? 1.1 : 1, opacity: kind === 'counties' ? 0.8 : 0.9, fill: !(kind === 'states' && countiesOn) && !(kind === 'countries' && statesOn && f && f.id === '840'), fillColor: '#7c3aed', fillOpacity: 0 });
 
