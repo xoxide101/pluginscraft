@@ -49,7 +49,7 @@ CraftPlugins.define({
     const jump = (k) => map.fitBounds(VIEWS[k], { animate: true });
     el.replaceChildren(
       E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: () => jump('world'), title: 'The whole world' }, '🌍 World'), E('button', { onclick: () => jump('usa'), title: 'The lower 48' }, '🇺🇸 USA'), E('button', { onclick: () => jump('colorado') }, '⛰ Colorado'),
-        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR, lX, lU, lP, lT),
+        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR, lX, lU, lP, lT, rMode),
       box, E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, where, E('span', { style: { marginLeft: 'auto' } }, coords)));
 
     const map = L.map(box, { preferCanvas: false, worldCopyJump: true, minZoom: 1, maxZoom: 19, zoomSnap: 0.25, wheelPxPerZoomLevel: 90 });
@@ -216,6 +216,8 @@ CraftPlugins.define({
     // 🔀 Routes (login): home in the middle, each hop one step further out, the routes fanning out to where they end. Drawn in screen space round
     // the home pin (the real hops are mostly in one city), so it reads the same at every zoom. Thicker = more routes share it; colour = time to that hop.
     let routes = null; const routeLayer = L.layerGroup();
+    const rMode = E('select', { title: 'Routes on the real map (hops at their buildings and cities), or as rings round home', style: { marginLeft: '2px' }, onchange: (e) => { put('routesMode', e.target.value); drawRoutes(); } },
+      E('option', { value: 'map', selected: get('routesMode', 'map') === 'map' }, 'on the map'), E('option', { value: 'rings', selected: get('routesMode', 'map') === 'rings' }, 'as rings'));
     const KIND = { home: ['#a78bfa', 'Home network'], 'provider-local': ['#38bdf8', 'Xfinity: your local node'], provider: ['#0ea5e9', 'Xfinity / Comcast'], carrier: ['#f59e0b', 'Another carrier'], destination: ['#22c55e', 'Where it ends'] };
     const msColor = (ms) => (ms == null ? '#9aa0b0' : ms < 30 ? '#22c55e' : ms < 80 ? '#f59e0b' : '#ef4444');
     const loadRoutes = async () => { if (!api.loggedIn()) { lT.style.opacity = 0.55; lT.title = 'Log in to see the routes'; return; }
@@ -224,6 +226,7 @@ CraftPlugins.define({
       if (!hp || !list.length) return ''; const here = L.latLng(hp.lat, hp.lon), d = list.reduce((a, b) => (here.distanceTo([a.lat, a.lon]) <= here.distanceTo([b.lat, b.lon]) ? a : b));
       return here.distanceTo([d.lat, d.lon]) < 150000 ? `${d.name} (${d.market})` : ''; };
     function drawRoutes() {
+      if (rMode.value === 'map') return drawRoutesMap();
       routeLayer.clearLayers(); const hp = pins.find((p) => p.check === 'self'); if (!routes || !hp || !cT.checked) return;
       const H = map.latLngToContainerPoint([hp.lat, hp.lon]), STEP = Math.max(34, Math.min(70, box.clientHeight / 13));
       const list = Object.values(routes.routes), n = list.length || 1;
@@ -251,6 +254,28 @@ CraftPlugins.define({
           .bindPopup(`<b>${esc(r.label)}</b><br>${r.answers ? (ok ? '✓ answers DNS in ' + r.answers.ms + ' ms' : '✗ ' + esc(r.answers.why || 'no answer')) : ''}<br><small style="color:#9aa0b0">no route traced yet</small>`);
         if (r.main !== false) mk.bindTooltip(esc(r.label), { permanent: true, direction: 'right', className: 'cmap-tip', offset: [7, 0] }); mk.addTo(routeLayer); });
       L.circleMarker(ll(H), { radius: 8, color: '#fff', weight: 2, fillColor: '#7c3aed', fillOpacity: 1, pane: 'pins' }).bindPopup(`<b>Home</b><br>${Object.values(routes.routes).filter((r) => r.reached).length} of ${Object.keys(routes.routes).length} routes reach the end${(routes.carriers || []).length ? '<br><b>Carriers past Comcast</b><br>' + routes.carriers.slice(0, 8).map((c) => `${esc(c.as)} (AS${c.asn})${c.upstream ? ' ⬆' : ''}: ${c.routes} route${c.routes === 1 ? '' : 's'}`).join('<br>') : ''}<br><small style="color:#9aa0b0">traced ${ago(Math.max(...Object.values(routes.routes).map((r) => r.at || 0)))} · from ${esc(routes.source)}</small>`).addTo(routeLayer);
+    }
+    // the routes on the real map: each hop at its anchor (a building or city from its name; unnamed ones where the hop before is),
+    // hops at one place spread round it so each can be clicked; anchors named when zoomed in
+    function drawRoutesMap() {
+      routeLayer.clearLayers(); const hp = pins.find((p) => p.check === 'self'); if (!routes || !hp || !cT.checked) return;
+      const z = map.getZoom(), groups = {}, pos = {}, byIp = Object.fromEntries(routes.nodes.map((x) => [x.ip, x]));
+      pos.home = L.latLng(hp.lat, hp.lon);
+      routes.nodes.forEach((x) => { const loc = x.kind === 'home' || x.kind === 'provider-local' ? { lat: hp.lat, lon: hp.lon, place: x.kind === 'home' ? 'Home' : 'Xfinity: your local node' } : x.loc; if (!loc) return;
+        const k = loc.lat.toFixed(3) + ',' + loc.lon.toFixed(3); (groups[k] = groups[k] || { loc, list: [] }).list.push(x); });
+      Object.values(groups).forEach((g) => { const c = map.latLngToContainerPoint([g.loc.lat, g.loc.lon]); g.list.sort((a, b) => a.hop - b.hop);
+        g.list.forEach((x, i) => { const r = i ? 9 + 7 * Math.sqrt(i) : 0, a = i * 2.39996; pos[x.ip] = map.containerPointToLatLng(L.point(c.x + r * Math.cos(a), c.y + r * Math.sin(a))); });
+        if (z >= 10 || (g.loc.how !== 'building' && z >= 5)) L.marker([g.loc.lat, g.loc.lon], { pane: 'shields', interactive: false, icon: L.divIcon({ className: '', iconSize: null, html: `<div style="transform:translate(-50%,calc(-100% - ${12 + 7 * Math.sqrt(g.list.length)}px));font:600 10.5px Segoe UI,sans-serif;color:#c4b5fd;white-space:nowrap;text-shadow:0 0 3px #000,0 0 3px #000">${esc(g.loc.place)}</div>` }) }).addTo(routeLayer); });
+      const maxR = Math.max(1, ...routes.links.map((l) => l.routes.length));
+      routes.links.forEach((l) => { const a = pos[l.from], b = pos[l.to]; if (!a || !b) return; const to = byIp[l.to];
+        L.polyline([a, b], { color: msColor(to && to.ms), weight: 1.2 + 3.8 * (l.routes.length / maxR), opacity: 0.8, dashArray: l.gap ? '5 5' : null, pane: 'shields', interactive: false }).addTo(routeLayer); });
+      routes.nodes.forEach((x) => { if (!pos[x.ip]) return; const [c, kindName] = KIND[x.kind] || KIND.carrier, choke = routes.choke.includes(x.ip), dead = x.kind === 'destination' && x.answers && !x.answers.ok;
+        const mk = L.circleMarker(pos[x.ip], { radius: x.kind === 'destination' || choke ? 6 : 4.5, color: choke ? '#fff' : dead ? '#ef4444' : c, weight: choke ? 2.5 : 1.5, fillColor: dead ? '#ef4444' : c, fillOpacity: 0.95, pane: 'pins' });
+        mk.bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:230px"><b>${esc(x.label || x.name || x.ip)}</b><br><code>${esc(x.ip)}</code>${x.name && x.label ? `<br><small>${esc(x.name)}</small>` : ''}${x.loc ? `<br>📍 ${esc(x.loc.place)} <small style="color:#9aa0b0">(${esc(x.loc.how)})</small>` : ''}${x.asn ? `<br>🌐 ${esc(x.as)} (AS${x.asn})${x.upstream ? ` · <b>Comcast upstream</b> (#${x.upstream})` : ''}` : ''}${x.answers ? `<br>DNS: ${x.answers.ok ? '✓ answers in ' + x.answers.ms + ' ms' : '✗ ' + esc(x.answers.why || 'no answer')}` : ''}<br>${kindName} · hop ${x.hop} · ${x.ms == null ? 'no time' : x.ms + ' ms'}${choke ? '<br><b style="color:#f59e0b">⚠ every route passes here</b>' : ''}<br><small style="color:#9aa0b0">${x.routes.length} route${x.routes.length === 1 ? '' : 's'}: ${esc(x.routes.join(', '))}</small></div>`);
+        if (x.kind === 'destination' && x.main !== false && z >= 6) mk.bindTooltip(`${esc(x.label)}${x.ms != null ? ' ' + x.ms + ' ms' : ''}`, { permanent: true, direction: 'right', className: 'cmap-tip', offset: [7, 0] });
+        mk.addTo(routeLayer); });
+      const unplaced = routes.nodes.filter((x) => !pos[x.ip]).length;
+      L.circleMarker(pos.home, { radius: 7, color: '#fff', weight: 2, fillColor: '#7c3aed', fillOpacity: 1, pane: 'pins' }).bindPopup(`<b>Home</b><br>${Object.values(routes.routes).filter((r) => r.reached).length} of ${Object.keys(routes.routes).length} routes reach the end${unplaced ? `<br><small style="color:#9aa0b0">${unplaced} hops not placed yet (no name or nearby hop to go by)</small>` : ''}<br><small style="color:#9aa0b0">traced from ${esc(routes.source)}</small>`).addTo(routeLayer);
     }
     map.on('zoomend moveend', () => routes && drawRoutes());
     // 📡 Xfinity: Comcast's own data centers (big tags, dashed while planned) and the ones its network is in (dots); public business addresses

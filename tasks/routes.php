@@ -47,6 +47,33 @@ function routes_asn(string $ip, array &$cache, int &$budget): ?array {
   return $cache['as'][$asn] + ['asn' => $asn];
 }
 
+// where a hop is: buildings and cities from the names routers carry (Comcast: littleton.co / 910fifteenth.co, Lumen: Denver1, NTT: dnvrco04…)
+const ROUTES_BUILDINGS = [   // name piece => [place, lat, lon]
+  '910fifteenth' => ['910 15th St, Denver (CoreSite DE1)', 39.74781, -104.99645], 'core-910' => ['910 15th St, Denver (CoreSite DE1)', 39.74781, -104.99645],
+  '1601milehigh' => ['Comcast backbone, Denver', 39.74394, -105.02012], 'core-1850' => ['1850 Pearl St, Denver (FRGP)', 39.74606, -104.98064],
+  '350ecermak' => ['350 E Cermak Rd, Chicago', 41.85359, -87.61876], 'littleton.co' => ['Littleton, CO (Xfinity node)', 39.61332, -105.01665],
+  'highfield.co' => ['Comcast DNS, Denver area', 39.5887, -104.8314],
+];
+const ROUTES_CITIES = [   // name piece (lower case) => [city, lat, lon]
+  'denver' => ['Denver', 39.7392, -104.9903], 'dnvrco' => ['Denver', 39.7392, -104.9903], 'den1' => ['Denver', 39.7392, -104.9903], '.den.' => ['Denver', 39.7392, -104.9903], 'frgp.net' => ['Denver', 39.7392, -104.9903],
+  'phoenix' => ['Phoenix', 33.4484, -112.074], 'phx' => ['Phoenix', 33.4484, -112.074], 'snjsca' => ['San Jose', 37.3382, -121.8863], 'sanjose' => ['San Jose', 37.3382, -121.8863], 'sjc' => ['San Jose', 37.3382, -121.8863],
+  'kanc' => ['Kansas City', 39.0997, -94.5786], 'kansascity' => ['Kansas City', 39.0997, -94.5786], 'atl' => ['Atlanta', 33.749, -84.388], 'chicago' => ['Chicago', 41.8781, -87.6298], 'chcgil' => ['Chicago', 41.8781, -87.6298], 'chi' => ['Chicago', 41.8781, -87.6298],
+  'dallas' => ['Dallas', 32.7767, -96.797], 'dllstx' => ['Dallas', 32.7767, -96.797], 'dfw' => ['Dallas', 32.7767, -96.797], 'losangeles' => ['Los Angeles', 34.0522, -118.2437], 'lsanca' => ['Los Angeles', 34.0522, -118.2437], 'lax' => ['Los Angeles', 34.0522, -118.2437],
+  'seattle' => ['Seattle', 47.6062, -122.3321], 'sttlwa' => ['Seattle', 47.6062, -122.3321], 'sea' => ['Seattle', 47.6062, -122.3321], 'saltlake' => ['Salt Lake City', 40.7608, -111.891], 'slkcut' => ['Salt Lake City', 40.7608, -111.891], 'slc' => ['Salt Lake City', 40.7608, -111.891],
+  'albuquerque' => ['Albuquerque', 35.0844, -106.6504], 'abq' => ['Albuquerque', 35.0844, -106.6504], 'newyork' => ['New York', 40.7128, -74.006], 'nycmny' => ['New York', 40.7128, -74.006], 'nyc' => ['New York', 40.7128, -74.006],
+  'ashburn' => ['Ashburn', 39.0438, -77.4874], 'asbnva' => ['Ashburn', 39.0438, -77.4874], 'iad' => ['Ashburn', 39.0438, -77.4874], 'miami' => ['Miami', 25.7617, -80.1918], 'mia' => ['Miami', 25.7617, -80.1918],
+  'okc' => ['Oklahoma City', 35.4676, -97.5164], 'houston' => ['Houston', 29.7604, -95.3698], 'hstntx' => ['Houston', 29.7604, -95.3698], 'paloalto' => ['Palo Alto', 37.4419, -122.143], 'plalca' => ['Palo Alto', 37.4419, -122.143],
+  'sanfrancisco' => ['San Francisco', 37.7749, -122.4194], 'sfo' => ['San Francisco', 37.7749, -122.4194], 'sandiego' => ['San Diego', 32.7157, -117.1611], 'vancouver' => ['Vancouver', 49.2827, -123.1207], 'portland' => ['Portland', 45.5152, -122.6784], 'ptldor' => ['Portland', 45.5152, -122.6784],
+  'minneapolis' => ['Minneapolis', 44.9778, -93.265], 'stlouis' => ['St. Louis', 38.627, -90.1994], 'boston' => ['Boston', 42.3601, -71.0589], 'philadelphia' => ['Philadelphia', 39.9526, -75.1652], 'toronto' => ['Toronto', 43.6532, -79.3832],
+  'london' => ['London', 51.5074, -0.1278], 'frankfurt' => ['Frankfurt', 50.1109, 8.6821], 'amsterdam' => ['Amsterdam', 52.3676, 4.9041], 'paris' => ['Paris', 48.8566, 2.3522], 'stockholm' => ['Stockholm', 59.3293, 18.0686], 'moscow' => ['Moscow', 55.7558, 37.6173],
+];
+function routes_place(string $name): ?array {
+  $n = strtolower($name); if ($n === '') return null;
+  foreach (ROUTES_BUILDINGS as $k => $v) if (strpos($n, $k) !== false) return ['place' => $v[0], 'lat' => $v[1], 'lon' => $v[2], 'how' => 'building'];
+  foreach (ROUTES_CITIES as $k => $v) if (preg_match('/(^|[^a-z])' . preg_quote(trim($k, '.'), '/') . '([^a-z]|\d|$)/', $n) || ($k[0] !== '.' && strlen($k) > 4 && strpos($n, $k) !== false)) return ['place' => $v[0], 'lat' => $v[1], 'lon' => $v[2], 'how' => 'name'];
+  return null;
+}
+
 function routes_parse(string $txt): array {   // busybox / Linux traceroute -n → [[hop, ip|null, ms|null], …]
   $hops = [];
   foreach (preg_split('/\r?\n/', $txt) as $l) {
@@ -84,7 +111,7 @@ function routes_task(): string {
       $mixed =strpos($txt, " $ip ") === false && (bool) array_filter($targets, fn ($o) => $o[0] !== $ip && strpos($txt, " {$o[0]} ") !== false);
       if ($mixed) $f = '';
     }
-    if (!is_file($f)) { $f = "$d/trace-seed/$ip.txt"; $source = 'this PC (until craft-trace runs)'; }
+    $seed = false; if (!is_file($f)) { $f = "$d/trace-seed/$ip.txt"; $seed = true; }
     if (!is_file($f)) { $routes[$ip] = ['label' => $label, 'group' => $group, 'main' => $main, 'answers' => $ans, 'at' => 0, 'hops' => [], 'reached' => false]; continue; }
     $hops = routes_parse((string) file_get_contents($f)); $at = filemtime($f);
     $reached = false; foreach ($hops as $h) if ($h[1] === $ip) $reached = true;
@@ -102,9 +129,15 @@ function routes_task(): string {
       $lk = "$prev>$k"; if (!isset($links[$lk])) $links[$lk] = ['from' => $prev, 'to' => $k, 'routes' => [], 'gap' => $gap, 'ms' => $ms]; $links[$lk]['routes'][$label] = true;
       $path[] = $k; $prev = $k; $gap = false;
     }
-    $routes[$ip] = ['label' => $label, 'group' => $group, 'main' => $main, 'answers' => $ans, 'at' => $at, 'path' => $path, 'reached' => $reached, 'ms' => $reached ? end($hops)[2] : null, 'lastHop' => $prev];
+    $routes[$ip] = ['label' => $label, 'group' => $group, 'main' => $main, 'answers' => $ans, 'at' => $at, 'path' => $path, 'seed' => $seed, 'reached' => $reached, 'ms' => $reached ? end($hops)[2] : null, 'lastHop' => $prev];
   }
-  foreach ($nodes as &$x) { $x['routes'] = array_keys($x['routes']); } unset($x);
+  foreach ($nodes as &$x) { $x['routes'] = array_keys($x['routes']); $pl = routes_place($x['name'] ?? ''); if ($pl) $x['loc'] = $pl; } unset($x);
+  for ($pass = 0; $pass < 3; $pass++) foreach ($routes as $r) { $prev = null;   // unnamed hops: where the hop before is, when only a few ms further
+    foreach ($r['path'] ?? [] as $ip) { $x = &$nodes[$ip];
+      if (empty($x['loc']) && $prev && !empty($nodes[$prev]['loc']) && ($x['ms'] === null || $nodes[$prev]['ms'] === null || $x['ms'] - $nodes[$prev]['ms'] < 6)) $x['loc'] = ['how' => 'near the hop before'] + $nodes[$prev]['loc'];
+      unset($x); $prev = $ip; } }
+  $fromTrace = count(array_filter($routes, fn ($r) => !empty($r['at']) && empty($r['seed']))); $fromPc = count(array_filter($routes, fn ($r) => !empty($r['seed'])));
+  $source = $fromTrace && $fromPc ? "craft-trace ($fromTrace), this PC ($fromPc)" : ($fromPc ? 'this PC' : 'craft-trace');
   foreach ($links as &$x) { $x['routes'] = array_keys($x['routes']); } unset($x);
   // the shared links: the ones most routes pass through (the choke points)
   $all = count(array_filter($routes, fn ($r) => !empty($r['path'])));
