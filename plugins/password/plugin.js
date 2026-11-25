@@ -63,6 +63,10 @@ CraftPlugins.define({
     const t = {}; const sets = E('span', null, [['a', 'abc'], ['A', 'ABC'], ['1', '123'], ['#', '!@#']].map(([k, l]) => E('label', null, (t[k] = E('input', { type: 'checkbox', checked: true, onchange: () => go() })), ' ' + l + ' ')));
     const list = E('div', { style: { display: 'grid', gap: '4px', margin: '6px 0' } }), bits = E('span', { class: 'cpl-dim' });
     let last = [];
+    const fmt = E('select', { title: 'How the list is copied or saved' }, E('option', { value: 'lines' }, 'one a line'), E('option', { value: 'numbered' }, 'numbered (1. …)'), E('option', { value: 'comma' }, 'comma-separated'));
+    const asText = () => (fmt.value === 'numbered' ? last.map((v, i) => `${i + 1}. ${v}`).join('\n') : fmt.value === 'comma' ? last.join(', ') : last.join('\n'));
+    const copyAll = () => api.copy(asText()).then((x) => api.toast(x ? `Copied ${last.length}` : 'Could not copy'));
+    const saveAll = () => { const a = E('a', { href: URL.createObjectURL(new Blob([asText() + '\r\n'], { type: 'text/plain' })), download: `passwords-${last.length}.txt` }); a.click(); };
     const go = () => {
       try {
         const r = this.run({ kind: kind.value, length: +len.value, words: +words.value, count: +count.value, start: start.value, end: end.value, sets: Object.keys(t).filter((k) => t[k].checked).join('') });
@@ -75,8 +79,8 @@ CraftPlugins.define({
     const show = () => { const p = kind.value === 'phrase'; len.parentNode.style.display = p ? 'none' : ''; sets.style.display = p ? 'none' : ''; words.parentNode.style.display = p ? '' : 'none'; go(); };
     [len, words, count, kind, start, end].forEach((x) => x.addEventListener('input', show));
     el.append(E('div', { class: 'cpl-row' }, kind, E('label', null, 'Length ', len), E('label', null, 'Words ', words), E('label', null, 'How many ', count), sets),
-      E('div', { class: 'cpl-row' }, E('label', null, 'Starts with ', start), E('label', null, 'Ends with ', end)), list,
-      E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: go }, '↻ Others'), E('button', { onclick: () => api.copy(last.join('\n')).then((x) => api.toast(x ? `Copied ${last.length}` : 'Could not copy')) }, '⧉ Copy all'), bits),
+      E('div', { class: 'cpl-row' }, E('label', null, 'Starts with ', start), E('label', null, 'Ends with ', end), E('span', { style: { marginLeft: 'auto' } }, E('button', { class: 'main', onclick: copyAll, title: 'Copy every one, in the format chosen' }, '⧉ Copy all'), ' ', fmt)), list,
+      E('div', { class: 'cpl-row' }, E('button', { onclick: go }, '↻ Others'), E('button', { onclick: copyAll }, '⧉ Copy all'), E('button', { onclick: saveAll, title: 'Save the list as a text file' }, '⤓ Save as .txt'), bits),
       E('p', { class: 'cpl-dim' }, 'Made in this browser with its cryptographic random numbers: nothing is sent or kept. Starts / ends with: for systems with rules (a letter first, no symbol at the end…); a fixed kind at an end costs a little strength.'));
     show();
   },
