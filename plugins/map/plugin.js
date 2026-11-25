@@ -12,7 +12,7 @@ CraftPlugins.define({
     if (!document.querySelector('link[data-cmap]')) document.head.append(E('link', { rel: 'stylesheet', href: B + 'lib/leaflet.css', 'data-cmap': '1' }),
       // popups dark like the tool's window (its buttons and boxes are dark: on Leaflet's white they came out black)
       E('style', { 'data-cmap': '2' }, '.cmap .leaflet-popup-content-wrapper,.cmap .leaflet-popup-tip{background:var(--panel,#1f2129);color:var(--text,#e8e9ee);border:1px solid var(--line,#3a3e4c);box-shadow:0 4px 16px rgba(0,0,0,.5)}'
-        + '.cmap .leaflet-popup-content{margin:10px 14px}.cmap .leaflet-popup-content a{color:#93c5fd}.cmap a.leaflet-popup-close-button{color:#9aa0b0}'
+        + '.cmap .cmap-tip{background:rgba(17,24,39,.85);color:#fff;border:0;box-shadow:none;font:600 11px Segoe UI,sans-serif;padding:1px 6px}.cmap .cmap-tip:before{display:none}.cmap .leaflet-popup-content{margin:10px 14px}.cmap .leaflet-popup-content a{color:#93c5fd}.cmap a.leaflet-popup-close-button{color:#9aa0b0}'
         + '.cmap input[type=text],.cmap select{background:var(--panel-2,#2a2d38);color:inherit;border:1px solid var(--line,#3a3e4c);border-radius:5px;padding:2px 6px;font:inherit}'
         + '.cmap .leaflet-popup-content button{background:var(--panel-2,#2a2d38);color:var(--text,#e8e9ee);border:1px solid var(--line,#3a3e4c);border-radius:6px;padding:3px 9px;cursor:pointer;font:12.5px Segoe UI,sans-serif}.cmap .leaflet-popup-content button:hover{border-color:#7c3aed}'));
     const win = el.closest('.cpl-win'); if (win) { win.style.width = 'min(1400px, 98vw)'; win.style.maxHeight = '96vh'; }
@@ -44,12 +44,12 @@ CraftPlugins.define({
     const coords = E('code', { class: 'cpl-mono', style: { cursor: 'copy' }, title: 'The point under the mouse (click the map to keep one, click here to copy it)' }, '');
     const baseSel = E('select', { title: 'What is under the borders' }, Object.entries(BASES).map(([k, v]) => E('option', { value: k, selected: k === savedBase }, v[0])));
     const chk = (k, label, on) => { const c = E('input', { type: 'checkbox', checked: get(k, on) }); return [c, E('label', { style: { whiteSpace: 'nowrap' } }, c, ' ' + label)]; };
-    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cR, lR] = chk('roads', 'Freeways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true);
+    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cR, lR] = chk('roads', 'Freeways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true);
     const box = E('div', { class: 'cmap', style: { height: 'min(74vh, 820px)', minHeight: '320px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--line,#3a3e4c)', background: '#1b1d24' } });
     const jump = (k) => map.fitBounds(VIEWS[k], { animate: true });
     el.replaceChildren(
       E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: () => jump('world'), title: 'The whole world' }, '🌍 World'), E('button', { onclick: () => jump('usa'), title: 'The lower 48' }, '🇺🇸 USA'), E('button', { onclick: () => jump('colorado') }, '⛰ Colorado'),
-        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR, lU, lP),
+        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR, lU, lP, lT),
       box, E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, where, E('span', { style: { marginLeft: 'auto' } }, coords)));
 
     const map = L.map(box, { preferCanvas: false, worldCopyJump: true, minZoom: 1, maxZoom: 19, zoomSnap: 0.25, wheelPxPerZoomLevel: 90 });
@@ -207,12 +207,44 @@ CraftPlugins.define({
     const pubTimer = setInterval(() => { if (!document.body.contains(box)) clearInterval(pubTimer); else { loadPublic(); if (api.loggedIn()) loadPins(); } }, 60000);
     map.createPane('pins'); map.getPane('pins').style.zIndex = 640;
     const loadPins = async () => { if (!api.loggedIn()) { lP.title = 'Log in to see your places'; lP.style.opacity = 0.55; return; }
-      try { const r = await api.call({ do: 'map.pins' }); pins = r.pins || []; pinStatus = r.status || {}; home = r.home || null; if (home && !homeBox) new HomeCtl().addTo(map); drawHome(); lP.style.opacity = 1; drawPins(); } catch (e) { lP.title = e.message; lP.style.opacity = 0.55; } };
+      try { const r = await api.call({ do: 'map.pins' }); pins = r.pins || []; pinStatus = r.status || {}; home = r.home || null; if (home && !homeBox) new HomeCtl().addTo(map); drawHome(); loadRoutes(); lP.style.opacity = 1; drawPins(); } catch (e) { lP.title = e.message; lP.style.opacity = 0.55; } };
     map.on('contextmenu', (e) => {
       if (!api.loggedIn()) { api.toast('Log in to keep your own places'); return; }
       const n = prompt(`A pin at ${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}: its name`, 'My place'); if (!n) return;
       pins.push({ name: n.trim(), icon: '📍', lat: e.latlng.lat, lon: L.Util.wrapNum(e.latlng.lng, [-180, 180], true) }); savePins().then(() => api.toast('Pinned: ' + n)).catch((e2) => api.toast(e2.message));
     });
+    // 🔀 Routes (login): home in the middle, each hop one step further out, the routes fanning out to where they end. Drawn in screen space round
+    // the home pin (the real hops are mostly in one city), so it reads the same at every zoom. Thicker = more routes share it; colour = time to that hop.
+    let routes = null; const routeLayer = L.layerGroup();
+    const KIND = { home: ['#a78bfa', 'Home network'], 'provider-local': ['#38bdf8', 'Xfinity: your local node'], provider: ['#0ea5e9', 'Xfinity / Comcast'], carrier: ['#f59e0b', 'Another carrier'], destination: ['#22c55e', 'Where it ends'] };
+    const msColor = (ms) => (ms == null ? '#9aa0b0' : ms < 30 ? '#22c55e' : ms < 80 ? '#f59e0b' : '#ef4444');
+    const loadRoutes = async () => { if (!api.loggedIn()) { lT.style.opacity = 0.55; lT.title = 'Log in to see the routes'; return; }
+      try { routes = (await api.call({ do: 'map.routes' })).routes; lT.style.opacity = 1; drawRoutes(); } catch (e) { lT.title = e.message; } };
+    function drawRoutes() {
+      routeLayer.clearLayers(); const hp = pins.find((p) => p.check === 'self'); if (!routes || !hp || !cT.checked) return;
+      const H = map.latLngToContainerPoint([hp.lat, hp.lon]), STEP = Math.max(34, Math.min(70, box.clientHeight / 13));
+      const list = Object.values(routes.routes).filter((r) => r.path && r.path.length), n = list.length || 1;
+      const ang = {}; list.forEach((r, i) => { ang[r.label] = -Math.PI / 2 + (2 * Math.PI * (i + 0.5)) / n; });   // each route its own direction
+      const pos = { home: H }, byIp = Object.fromEntries(routes.nodes.map((x) => [x.ip, x]));
+      routes.nodes.forEach((x) => {   // a node shared by routes sits between their directions; one shared by all goes straight up (the trunk)
+        let sx = 0, sy = 0; x.routes.forEach((r) => { sx += Math.cos(ang[r] ?? 0); sy += Math.sin(ang[r] ?? 0); });
+        const m = Math.hypot(sx, sy) / Math.max(1, x.routes.length), a = m < 0.35 ? -Math.PI / 2 : Math.atan2(sy, sx);
+        const depth = x.kind === 'destination' ? Math.max(x.hop, 7) : x.hop, rad = STEP * (m < 0.35 ? 0.7 * depth : depth);
+        pos[x.ip] = L.point(H.x + rad * Math.cos(a), H.y + rad * Math.sin(a));
+      });
+      const ll = (pt) => map.containerPointToLatLng(pt), maxR = Math.max(1, ...routes.links.map((l) => l.routes.length));
+      for (let r = 1; r <= 8; r++) L.circleMarker(ll(H), { radius: r * STEP, color: '#7c3aed', weight: 0.6, opacity: 0.18, fill: false, interactive: false, pane: 'shields' }).addTo(routeLayer);
+      routes.links.forEach((l) => { if (!pos[l.from] || !pos[l.to]) return; const to = byIp[l.to];
+        L.polyline([ll(pos[l.from]), ll(pos[l.to])], { color: msColor(to && to.ms), weight: 1.5 + 4.5 * (l.routes.length / maxR), opacity: 0.85, dashArray: l.gap ? '5 5' : null, pane: 'shields', interactive: false }).addTo(routeLayer); });
+      Object.values(routes.routes).filter((r) => r.path && r.path.length && !r.reached).forEach((r) => { const p = pos[r.lastHop]; if (p) L.circleMarker(ll(p), { radius: 11, color: '#ef4444', weight: 2, fill: false, pane: 'shields', interactive: false }).addTo(routeLayer); });
+      routes.nodes.forEach((x) => { const [c, kindName] = KIND[x.kind] || KIND.carrier, choke = routes.choke.includes(x.ip);
+        const mk = L.circleMarker(ll(pos[x.ip]), { radius: x.kind === 'destination' ? 7 : choke ? 7 : 5, color: choke ? '#fff' : c, weight: choke ? 2.5 : 1.5, fillColor: c, fillOpacity: 0.95, pane: 'pins' });
+        mk.bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:220px"><b>${esc(x.label || x.name || x.ip)}</b><br><code>${esc(x.ip)}</code>${x.name && x.label ? `<br><small>${esc(x.name)}</small>` : ''}<br>${kindName} · hop ${x.hop} · ${x.ms == null ? 'no time' : x.ms + ' ms'}${choke ? '<br><b style="color:#f59e0b">⚠ every route passes here</b>' : ''}<br><small style="color:#9aa0b0">${x.routes.length} route${x.routes.length === 1 ? '' : 's'}: ${esc(x.routes.join(', '))}</small></div>`);
+        if (x.kind === 'destination') mk.bindTooltip(`${esc(x.label)} ${x.ms != null ? x.ms + ' ms' : ''}`, { permanent: true, direction: 'right', className: 'cmap-tip', offset: [8, 0] });
+        mk.addTo(routeLayer); });
+      L.circleMarker(ll(H), { radius: 8, color: '#fff', weight: 2, fillColor: '#7c3aed', fillOpacity: 1, pane: 'pins' }).bindPopup(`<b>Home</b><br>${Object.values(routes.routes).filter((r) => r.reached).length} of ${Object.keys(routes.routes).length} routes reach the end<br><small style="color:#9aa0b0">traced ${ago(Math.max(...Object.values(routes.routes).map((r) => r.at || 0)))} · from ${esc(routes.source)}</small>`).addTo(routeLayer);
+    }
+    map.on('zoomend moveend', () => routes && drawRoutes());
     // which borders show at this zoom (and as ticked)
     const show = () => {
       const z = map.getZoom();
@@ -225,10 +257,11 @@ CraftPlugins.define({
       if ((cS.checked || cK.checked) && z >= 3 && !states) loadUS().catch((e) => api.toast(e.message));
       showRoads(z);
       if (cP.checked && !map.hasLayer(pinLayer)) pinLayer.addTo(map); if (!cP.checked && map.hasLayer(pinLayer)) map.removeLayer(pinLayer);
+      if (cT.checked && !map.hasLayer(routeLayer)) { routeLayer.addTo(map); drawRoutes(); } if (!cT.checked && map.hasLayer(routeLayer)) map.removeLayer(routeLayer);
       if (cU.checked && !map.hasLayer(pubLayer)) pubLayer.addTo(map); if (!cU.checked && map.hasLayer(pubLayer)) map.removeLayer(pubLayer);
     };
     const restyle = () => { [[countries, 'countries'], [states, 'states']].forEach(([l, k]) => l && l.setStyle(style(k))); Object.values(countyLayers).forEach((l) => l.setStyle(style('counties'))); if (picked) picked.l.setStyle({ fillOpacity: 0.14 }); };
-    [cC, cS, cK, cR, cP, cU].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties', 'roads', 'pins', 'status'][i], c.checked); show(); }));
+    [cC, cS, cK, cR, cP, cU, cT].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties', 'roads', 'pins', 'status', 'routes'][i], c.checked); show(); }));
     baseSel.addEventListener('change', setBase);
 
     // where the mouse is, and a kept point (click) that the coordinates box copies

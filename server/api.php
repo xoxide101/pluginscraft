@@ -14,6 +14,7 @@ switch ($do) {
   // 🗺 Map: your own pins (the server, home, sites…), kept private in data/ and seen only when logged in
   case 'map.pins': out(200, ['pins' => jread('map-pins', []), 'status' => (jread('status', ['pins' => []])['pins'] ?? []), 'worker' => jread('tasks-beat', null),
     'home' => (function () { $h = jread('home-status', null); if (!$h) return null; foreach ($h['items'] as &$i) unset($i['recent'], $i['lastMin']); unset($i); return $h; })()]);
+  case 'map.routes': out(200, ['routes' => jread('routes', null)]);
   case 'map.pins.save': {
     $pins = [];
     foreach (array_slice((array) ($j['pins'] ?? []), 0, 500) as $p) { $lat = (float) ($p['lat'] ?? 0); $lon = (float) ($p['lon'] ?? 0); if (abs($lat) > 90 || abs($lon) > 180) continue;

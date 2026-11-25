@@ -1,4 +1,4 @@
-# craft-tasks: PluginsCraft's scheduled worker (the Dynu updater; the weather collector later).
+# craft-tasks: PluginsCraft's scheduled worker (Dynu updater, domains, weather, status, home, routes) and craft-trace (route traces).
 # Container Station › Applications › + Create › name it pluginscraft › paste this › Validate › Create.
 #   - network_mode: host, so its IPv6 is this server's own (the Dynu updater publishes it for the websites)
 #   - user 99:0 = the web server's user (it writes PluginsCraft's data folder, like the web side)
@@ -14,6 +14,20 @@ services:
     command: ["php", "server/tasks.php"]
     volumes:
       - /share/CACHEDEV1_DATA/Web/craft/pluginscraft:/app    # the pluginscraft folder on the QNAP
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "3" }
+
+  # craft-trace: traces the routes for the 🗺 Map (root, because tracing needs raw sockets; it only runs traceroute and writes data/trace/)
+  craft-trace:
+    image: alpine:3.20
+    container_name: craft-trace
+    restart: unless-stopped
+    network_mode: host
+    working_dir: /app
+    command: ["sh", "daemon/trace.sh"]
+    volumes:
+      - /share/CACHEDEV1_DATA/Web/craft/pluginscraft:/app
     logging:
       driver: json-file
       options: { max-size: "1m", max-file: "3" }
