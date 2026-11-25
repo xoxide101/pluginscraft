@@ -399,7 +399,22 @@ CraftPlugins.define({
       });
     }
     // ⚠ Outages (IODA, the last day; public): affected countries and US states as red circles sized by how bad; a corner list, our carriers first
-    let outages = null, outBox = null; const outLayer = L.layerGroup();
+    let outages = null, outBox = null, radar = undefined; const outLayer = L.layerGroup();
+    const loadRadar = async () => { if (!api.loggedIn()) return; try { radar = await api.call({ do: 'radar.state' }); drawOutBox(); } catch (e) { radar = null; } };
+    // 📊 Cloudflare Radar in the outage panel (logged in): the token box, the Internet Quality Index, Radar's outage reports with causes
+    const radarPart = () => {
+      if (!api.loggedIn()) return null; if (radar === undefined) { loadRadar(); return null; } if (!radar) return null;
+      const tok = E('input', { type: 'password', placeholder: 'Cloudflare API token (Radar › Read)', style: { width: '200px', fontSize: '11.5px' }, autocomplete: 'off' });
+      const save = async (v) => { try { await api.call({ do: 'radar.save', token: v }); api.toast(v ? 'Saved: Radar data within a few minutes' : 'Token removed'); radar = undefined; drawOutBox(); } catch (e) { api.toast(e.message); } };
+      const R = radar.radar, p50 = (x) => (x && (x.p50 ?? x.p50Value) != null ? Math.round(+(x.p50 ?? x.p50Value)) : '—');
+      const iqi = R && R.iqi ? Object.entries(R.iqi).map(([who, m]) => E('div', null, `${who}: latency ${p50(m.latency)} ms · DNS ${p50(m.dns)} ms · bandwidth ${p50(m.bandwidth)} Mbps`, E('small', { style: { color: '#888' } }, ' (median, last day)'))) : [];
+      const rep = R && R.outages ? R.outages.slice(0, 8).map((o) => E('div', { style: { margin: '2px 0' } }, E('b', null, (o.where.join(', ') || o.asns.join(', ') || '?')), ` · ${o.cause || o.type || 'cause not given'}`, E('small', { style: { color: '#888' } }, ` (${String(o.start).slice(0, 10)}${o.end ? '' : ', still on'})`))) : [];
+      return E('div', { style: { marginTop: '8px', borderTop: '1px solid rgba(127,127,127,.3)', paddingTop: '6px' } }, E('div', { style: { fontWeight: 700, marginBottom: '3px' } }, '📊 Cloudflare Radar'),
+        radar.hasToken ? E('div', null, ...(iqi.length ? iqi : [E('div', { style: { color: '#888' } }, 'Token saved: the first data comes within a few minutes.')]),
+          rep.length ? E('div', { style: { fontWeight: 600, margin: '5px 0 2px' } }, 'Outage reports (with causes, this week)') : null, ...rep,
+          E('button', { style: { marginTop: '4px', fontSize: '11px' }, onclick: () => confirm('Remove the Cloudflare Radar token?') && save('') }, 'Remove the token'))
+          : E('div', null, E('div', { style: { color: '#888', marginBottom: '3px' } }, 'Internet Quality Index (stability), traffic (use) and outage causes: paste a free Cloudflare API token with Radar › Read.'), tok, ' ', E('button', { onclick: () => tok.value.trim() && save(tok.value.trim()) }, 'Save')));
+    };
     const loadOutages = async () => { try { outages = await (await fetch(api.base + 'server/outages.php', { cache: 'no-store' })).json(); if (outages.regions.some((r) => r.cc === 'US')) await loadUS().catch(() => null); drawOutages(); } catch (e) { /* none yet */ } };
     const OutCtl = L.Control.extend({ options: { position: 'topright' }, onAdd() { const d = L.DomUtil.create('div'); d.style.marginTop = '6px'; L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); outBox = d; drawOutBox(); return d; } });
     const outR = (s) => Math.min(22, 4 + 2.2 * Math.log10(1 + s));
@@ -433,6 +448,7 @@ CraftPlugins.define({
           E('span', { style: { marginLeft: 'auto', color: '#888' } }, c.events.length ? `${c.events.length} event${c.events.length === 1 ? '' : 's'}` : c.ok ? 'none' : 'not known'))),
         E('div', { style: { fontWeight: 700, margin: '6px 0 3px' } }, 'Regions (worst first)'), ...top('regions', true),
         E('div', { style: { fontWeight: 700, margin: '6px 0 3px' } }, 'Countries (worst first)'), ...top('countries', false),
+        radarPart(),
         E('div', { style: { color: '#888', marginTop: '6px', fontSize: '11px' } }, `IODA, the last day · checked ${ago(outages.at)} · look further: `,
           E('a', { href: 'https://www.thousandeyes.com/outages/', target: '_blank', rel: 'noopener', style: { color: '#93c5fd' } }, 'ThousandEyes'), ' · ',
           E('a', { href: 'https://downdetector.com/', target: '_blank', rel: 'noopener', style: { color: '#93c5fd' } }, 'Downdetector'), ' · ',

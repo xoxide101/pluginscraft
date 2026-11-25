@@ -14,6 +14,10 @@ switch ($do) {
   // 🗺 Map: your own pins (the server, home, sites…), kept private in data/ and seen only when logged in
   case 'map.pins': out(200, ['pins' => jread('map-pins', []), 'status' => (jread('status', ['pins' => []])['pins'] ?? []), 'worker' => jread('tasks-beat', null),
     'home' => (function () { $h = jread('home-status', null); if (!$h) return null; foreach ($h['items'] as &$i) unset($i['recent'], $i['lastMin']); unset($i); return $h; })()]);
+  // Cloudflare Radar: the owner's token (kept in data/radar.json; never sent back, only whether one is there)
+  case 'radar.state': out(200, ['hasToken' => (jread('radar', [])['token'] ?? '') !== '', 'radar' => jread('radar-data', null)]);
+  case 'radar.save': { $tok = trim((string) ($j['token'] ?? '')); if ($tok !== '' && !preg_match('/^[A-Za-z0-9_-]{20,80}$/', $tok)) out(400, ['error' => 'That does not look like a Cloudflare API token.']);
+    jwrite('radar', ['token' => $tok, 'by' => $who['name'] ?? '?', 'at' => time()]); out(200, ['ok' => true, 'hasToken' => $tok !== '']); }
   case 'map.probes': out(200, ['probes' => (function () { $p = jread('probes', null); if ($p) foreach ($p['probes'] as &$x) unset($x['hist']); return $p; })()]);
   case 'map.routes': out(200, ['routes' => jread('routes', null)]);
   case 'map.pins.save': {
