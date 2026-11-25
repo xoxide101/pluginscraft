@@ -44,7 +44,7 @@ CraftPlugins.define({
     const coords = E('code', { class: 'cpl-mono', style: { cursor: 'copy' }, title: 'The point under the mouse (click the map to keep one, click here to copy it)' }, '');
     const baseSel = E('select', { title: 'What is under the borders' }, Object.entries(BASES).map(([k, v]) => E('option', { value: k, selected: k === savedBase }, v[0])));
     const chk = (k, label, on) => { const c = E('input', { type: 'checkbox', checked: get(k, on) }); return [c, E('label', { style: { whiteSpace: 'nowrap' } }, c, ' ' + label)]; };
-    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cY, lY] = chk('cities', '🏙 Cities', true), [cG, lG] = chk('power', '⚡ Power', false), [cI, lI] = chk('interstates', 'Interstates', true), [cR, lR] = chk('roads', 'Highways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true), [cE, lE] = chk('exchanges', '🔗 Exchanges', true), [cB, lB] = chk('backbone', '🛤 Backbone', true), [cA, lA] = chk('probes', '📶 Probes', true), [cO, lO] = chk('outages', '⚠ Outages', true), [cW, lW] = chk('cables', '🌊 Cables', true), [cH, lH] = chk('hazards', '🌪 Hazards', true);
+    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cY, lY] = chk('cities', '🏙 Cities', true), [cG, lG] = chk('power', '⚡ Power', false), [cD, lD] = chk('defense', '🛡 Defense & nuclear', false), [cI, lI] = chk('interstates', 'Interstates', true), [cR, lR] = chk('roads', 'Highways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true), [cE, lE] = chk('exchanges', '🔗 Exchanges', true), [cB, lB] = chk('backbone', '🛤 Backbone', true), [cA, lA] = chk('probes', '📶 Probes', true), [cO, lO] = chk('outages', '⚠ Outages', true), [cW, lW] = chk('cables', '🌊 Cables', true), [cH, lH] = chk('hazards', '🌪 Hazards', true);
     const [gP, lgP] = chk('g-plates', 'Plates', true), [gL, lgL] = chk('g-large', 'Large', true), [gM, lgM] = chk('g-medium', 'Medium', true), [gN, lgN] = chk('g-minor', 'Minor (zoomed in)', false),
       [gV, lgV] = chk('g-volc', '🌋 Volcanoes', true), [gS, lgS] = chk('g-super', '⬢ Supervolcanoes', true);
     const geoRow = E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, E('span', { class: 'cpl-dim' }, '⛰ Geology:'), lgP, E('span', { class: 'cpl-dim' }, 'Faults:'), lgL, lgM, lgN, lgV, lgS);
@@ -60,7 +60,7 @@ CraftPlugins.define({
     let netPicked = get('nets', [7922, 3356]);
     el.replaceChildren(
       E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: () => jump('world'), title: 'The whole world' }, '🌍 World'), E('button', { onclick: () => jump('usa'), title: 'The lower 48' }, '🇺🇸 USA'), E('button', { onclick: () => jump('colorado') }, '⛰ Colorado'),
-        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lY, lI, lR, lG, lH, lW, lB, lA, lO, lX, lE, lU, lP, lT, rMode),
+        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lY, lI, lR, lG, lD, lH, lW, lB, lA, lO, lX, lE, lU, lP, lT, rMode),
       netRow, geoRow, box, E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, where, E('span', { style: { marginLeft: 'auto' } }, coords)));
 
     const map = L.map(box, { preferCanvas: false, worldCopyJump: true, minZoom: 1, maxZoom: 19, zoomSnap: 0.25, wheelPxPerZoomLevel: 90 });
@@ -481,7 +481,7 @@ CraftPlugins.define({
     const loadHazards = async () => { try { hazards = await (await fetch(api.base + 'server/hazards.php', { cache: 'no-store' })).json(); drawHazards(); if (typeof drawVolcanoes === 'function' && geoP) drawVolcanoes(); } catch (e) { /* none yet */ } };
     // the places we know, for the impact check (loaded when first asked)
     let placesP = null;
-    const places = () => placesP || (placesP = Promise.all(['cables.js', 'backbone.js', 'exchanges.js', 'anchors.js', 'provider-us.js', 'power-us.js'].map((f) => load(f).catch(() => null))).then(() => {
+    const places = () => placesP || (placesP = Promise.all(['cables.js', 'backbone.js', 'exchanges.js', 'anchors.js', 'provider-us.js', 'power-us.js', 'defense.js'].map((f) => load(f).catch(() => null))).then(() => {
       const D2 = window.CraftMapData, P = [];
       (D2.cables ? D2.cables.landings : []).forEach((l) => P.push({ kind: 'cable landing', name: l.name, lat: l.lat, lon: l.lon, w: 3 }));
       (D2.backbone ? D2.backbone.metros : []).forEach((m) => P.push({ kind: 'hub city', name: `${m[0]} (${m[4]} networks)`, lat: m[2], lon: m[3], w: 4 }));
@@ -490,6 +490,8 @@ CraftPlugins.define({
       (D2.anchors || []).filter((a) => a.probe).forEach((a) => P.push({ kind: 'probe', name: `${a.city} (${a.host})`, lat: a.lat, lon: a.lon, w: 1 }));
       (D2.provider || []).forEach((d) => d.lat != null && P.push({ kind: 'Comcast site', name: d.name, lat: d.lat, lon: d.lon, w: 3 }));
       XF_HUBS.forEach(([st, city, lat, lon]) => P.push({ kind: 'Xfinity hub', name: `${city}, ${st}`, lat, lon, w: 3 }));
+      ((D2.defense || {}).nuclear || []).filter((n) => n[3] !== 'closed').forEach(([nm, lat, lon]) => P.push({ kind: 'nuclear plant', name: nm, lat, lon, w: 4 }));
+      ((D2.defense || {}).mil || []).forEach(([nm, lat, lon]) => P.push({ kind: 'military installation', name: nm, lat, lon, w: 2 }));
       ((D2.power || {}).subs || []).filter((s) => s[3] >= 345).forEach(([nm, lon, lat, kv]) => P.push({ kind: 'power substation', name: `${nm} (${kv} kV)`, lat, lon, w: 2 }));
       return P;
     }));
@@ -617,6 +619,25 @@ CraftPlugins.define({
       [[pwBig, on], [pw230, on && z >= 6], [pwSubs, on]].forEach(([l, v]) => { if (v && !map.hasLayer(l)) l.addTo(map); if (!v && map.hasLayer(l)) map.removeLayer(l); }); if (on) { if (!pwP) loadPower(); drawSubs(); } };
     map.on('zoomend moveend', () => cG.checked && pwP && showPower());
     cG.addEventListener('change', () => { put('power', cG.checked); showPower(); });
+    // 🛡 Defense & nuclear (reference only, public data): US military installations (Census) as outlines, named closer in; nuclear power plants (Wikidata)
+    let dfP = null; const dfLayer = L.layerGroup(), dfLabels = L.layerGroup();
+    const loadDefense = () => dfP || (dfP = load('defense.js').then(() => {
+      const DF = window.CraftMapData.defense, note = '<br><small style="color:#9aa0b0">public reference data for emergency planning</small>';
+      DF.mil.forEach(([nm, lat, lon, km2, rings]) => L.polygon(rings.map((r) => r.map(([x, y]) => [y, x])), { color: '#65a30d', weight: 1.2, fillColor: '#4d7c0f', fillOpacity: 0.22, pane: 'overlayPane' })
+        .bindTooltip(esc(nm), { sticky: true, className: 'cmap-tip' }).bindPopup(`<div style="font:13px Segoe UI,sans-serif"><b>🛡 ${esc(nm)}</b><br>military installation · about ${km2.toLocaleString()} km²${note}<br><small style="color:#9aa0b0">US Census TIGER</small></div>`).addTo(dfLayer));
+      DF.nuclear.forEach(([nm, lat, lon, st, mw]) => L.marker([lat, lon], { pane: 'pins', icon: L.divIcon({ className: '', iconSize: null, html: `<div style="transform:translate(-50%,-50%);font-size:${st === 'closed' ? 13 : 17}px;${st === 'closed' ? 'opacity:.55;filter:grayscale(1)' : 'filter:drop-shadow(0 0 3px #facc15)'}">☢️</div>` }) })
+        .bindTooltip(`${esc(nm)}${st === 'closed' ? ' (closed)' : ''}`, { direction: 'top', className: 'cmap-tip' })
+        .bindPopup(`<div style="font:13px Segoe UI,sans-serif"><b>☢ ${esc(nm)}</b><br>nuclear power plant · <b>${esc(st)}</b>${mw ? ' · ' + mw.toLocaleString() + ' MW' : ''}${note}<br><small style="color:#9aa0b0">Wikidata</small></div>`).addTo(dfLayer));
+      showDefense();
+    }).catch((e) => { dfP = null; api.toast(e.message); }));
+    function showDefense() {
+      const on = cD.checked; [dfLayer, dfLabels].forEach((l) => { if (on && !map.hasLayer(l)) l.addTo(map); if (!on && map.hasLayer(l)) map.removeLayer(l); });
+      dfLabels.clearLayers(); const DF = (window.CraftMapData || {}).defense; if (!on) return; if (!DF) { loadDefense(); return; }
+      const z = map.getZoom(), view = map.getBounds(); if (z < 7) return;
+      DF.mil.filter((m) => view.contains([m[1], m[2]]) && (z >= 9 || m[3] >= 5)).slice(0, 150).forEach(([nm, lat, lon]) => L.marker([lat, lon], { pane: 'shields', interactive: false, icon: L.divIcon({ className: '', iconSize: null, html: `<div style="transform:translate(-50%,-50%);font:600 10.5px Segoe UI,sans-serif;color:#d9f99d;white-space:nowrap;text-shadow:0 0 3px #000,0 0 3px #000">🛡 ${esc(nm)}</div>` }) }).addTo(dfLabels));
+    }
+    map.on('moveend', () => cD.checked && dfP && showDefense());
+    cD.addEventListener('change', () => { put('defense', cD.checked); showDefense(); });
     // which borders show at this zoom (and as ticked)
     const show = () => {
       const z = map.getZoom();
@@ -630,7 +651,7 @@ CraftPlugins.define({
       showRoads(z);
       if (cP.checked && !map.hasLayer(pinLayer)) pinLayer.addTo(map); if (!cP.checked && map.hasLayer(pinLayer)) map.removeLayer(pinLayer);
       if (cT.checked && !map.hasLayer(routeLayer)) { routeLayer.addTo(map); drawRoutes(); } if (!cT.checked && map.hasLayer(routeLayer)) map.removeLayer(routeLayer);
-      showGeo(); showPower();
+      showGeo(); showPower(); if (cD.checked) showDefense();
       if (cY.checked) { if (!map.hasLayer(cityLayer)) cityLayer.addTo(map); loadCities(); } else if (map.hasLayer(cityLayer)) map.removeLayer(cityLayer);
       if (cH.checked) { if (!map.hasLayer(hzLayer)) hzLayer.addTo(map); if (!hazards) loadHazards(); } else if (map.hasLayer(hzLayer)) map.removeLayer(hzLayer);
       if (cW.checked) { if (!map.hasLayer(cbLayer)) cbLayer.addTo(map); loadCables(); } else if (map.hasLayer(cbLayer)) map.removeLayer(cbLayer);

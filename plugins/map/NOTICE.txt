@@ -17,3 +17,4 @@ Street map tiles are loaded from the web when chosen: OpenStreetMap (ODbL), CART
 - faults.js: USGS Quaternary Fault and Fold Database (public domain)
 - cities-us.js: US cities from GeoNames (https://www.geonames.org, CC BY 4.0)
 - power-us.js: US transmission lines 220 kV+ and their substations, from HIFLD (Homeland Infrastructure Foundation-Level Data, public)
+- defense.js: US military installations from US Census TIGER 2024 (public domain); US nuclear power plants from Wikidata (CC0). Reference data for emergency planning.
