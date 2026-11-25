@@ -21,7 +21,7 @@ CraftPlugins.define({
       case 'punycode': return v.split(/\s+/).filter(Boolean).map((d) => { try { return dec ? d.split('.').map((l) => (/^xn--/i.test(l) ? this.puny(l.slice(4)) : l)).join('.') : new URL('http://' + d).hostname; } catch (e) { return d + ' (not a domain)'; } }).join('\n');
       case 'jwt': { const p = v.trim().split('.'); if (p.length < 2) throw new Error('A JWT has parts separated by dots.'); const part = (s) => JSON.stringify(JSON.parse(b64d(s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '='))), null, 2); const body = JSON.parse(part(p[1])); const when = (t) => (t ? new Date(t * 1000).toLocaleString() : ''); return `Header:\n${part(p[0])}\n\nPayload:\n${part(p[1])}${body.exp ? `\n\nExpires: ${when(body.exp)}${body.exp * 1000 < Date.now() ? ' (expired)' : ''}` : ''}${body.iat ? `\nIssued: ${when(body.iat)}` : ''}\n\n(The signature is not checked here.)`; }
       case 'unix': { const t = v.trim(); if (/^-?\d{9,13}$/.test(t)) { const ms = t.length > 11 ? +t : +t * 1000, d = new Date(ms); return `${d.toLocaleString()}\n${d.toISOString()} (UTC)`; } const d = t ? new Date(t) : new Date(); if (isNaN(d)) throw new Error('A Unix time (seconds or milliseconds) or a date, please.'); return `${Math.floor(d.getTime() / 1000)} (seconds)\n${d.getTime()} (milliseconds)\n${d.toISOString()} (UTC)`; }
-      case 'uuid': return Array.from({ length: Math.max(1, Math.min(50, parseInt(v, 10) || 1)) }, () => crypto.randomUUID()).join('\n');
+      case 'uuid': return Array.from({ length: Math.max(1, Math.min(50, parseInt(v, 10) || 1)) }, () => CraftPlugins.api.uuid()).join('\n');
     }
     throw new Error('No such encoding: ' + mode);
   },

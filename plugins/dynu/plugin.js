@@ -25,7 +25,7 @@ CraftPlugins.define({
       const v6 = E('input', { type: 'checkbox', checked: s.ipv6 }), on = E('input', { type: 'checkbox', checked: s.on }), msg = E('span', { class: 'cpl-dim' });
       const save = async (extra = {}) => {
         try {
-          let hash = ''; if (pass.value) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pass.value)); hash = [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join(''); }
+          let hash = ''; if (pass.value) { hash = api.hex(await api.digest('SHA-256', pass.value)); }
           await this.call(api, { do: 'dynu.save', hostnames: hosts.value.split(/[\s,;]+/), every: +every.value, ipv6: v6.checked, on: on.checked, hash, ...extra }); pass.value = ''; api.toast('Saved'); draw();
         } catch (e) { msg.textContent = e.message; msg.className = 'cpl-bad'; }
       };

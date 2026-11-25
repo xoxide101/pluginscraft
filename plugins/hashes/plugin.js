@@ -19,10 +19,10 @@ CraftPlugins.define({
     return [a0, b0, c0, d0].map((v) => [0, 8, 16, 24].map((s) => ((v >>> s) & 255).toString(16).padStart(2, '0')).join('')).join('');
   },
   crc32(buf) { let c, crc = 0xffffffff; const b = new Uint8Array(buf); for (const x of b) { c = (crc ^ x) & 255; for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1; crc = (crc >>> 8) ^ c; } return ((crc ^ 0xffffffff) >>> 0).toString(16).padStart(8, '0'); },
-  async run(input) {
+  async run(input, api) {
     let v = input && (input.value ?? input); if (v instanceof Blob) v = await v.arrayBuffer(); else if (!(v instanceof ArrayBuffer)) v = new TextEncoder().encode(String(v ?? '')).buffer;
     const hex = (ab) => [...new Uint8Array(ab)].map((x) => x.toString(16).padStart(2, '0')).join('');
-    const [s1, s256, s384, s512] = await Promise.all(['SHA-1', 'SHA-256', 'SHA-384', 'SHA-512'].map((a) => crypto.subtle.digest(a, v)));
+    const [s1, s256, s384, s512] = await Promise.all(['SHA-1', 'SHA-256', 'SHA-384', 'SHA-512'].map((a) => api.digest(a, v)));
     return { bytes: v.byteLength, md5: this.md5(v), sha1: hex(s1), sha256: hex(s256), sha384: hex(s384), sha512: hex(s512), crc32: this.crc32(v) };
   },
   ui(el, input, api) {
@@ -30,7 +30,7 @@ CraftPlugins.define({
     let file = null;
     const go = async () => {
       try {
-        const r = await this.run({ value: file || src.value }); what.textContent = file ? `File: ${file.name} (${r.bytes.toLocaleString()} bytes)` : `Text: ${r.bytes.toLocaleString()} bytes (UTF-8)`;
+        const r = await this.run({ value: file || src.value }, api); what.textContent = file ? `File: ${file.name} (${r.bytes.toLocaleString()} bytes)` : `Text: ${r.bytes.toLocaleString()} bytes (UTF-8)`;
         res.replaceChildren(E('table', { class: 'cpl-table' }, ['md5', 'sha1', 'sha256', 'sha384', 'sha512', 'crc32'].map((k) => E('tr', null, E('th', null, k.toUpperCase()), E('td', { class: 'cpl-mono' }, r[k]), E('td', null, E('button', { onclick: () => api.copy(r[k]).then((x) => api.toast(x ? 'Copied' : 'Could not copy')) }, '⧉'))))));
       } catch (e) { res.replaceChildren(E('div', { class: 'cpl-bad' }, e.message)); }
     };
