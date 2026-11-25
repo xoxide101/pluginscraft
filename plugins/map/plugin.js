@@ -44,12 +44,12 @@ CraftPlugins.define({
     const coords = E('code', { class: 'cpl-mono', style: { cursor: 'copy' }, title: 'The point under the mouse (click the map to keep one, click here to copy it)' }, '');
     const baseSel = E('select', { title: 'What is under the borders' }, Object.entries(BASES).map(([k, v]) => E('option', { value: k, selected: k === savedBase }, v[0])));
     const chk = (k, label, on) => { const c = E('input', { type: 'checkbox', checked: get(k, on) }); return [c, E('label', { style: { whiteSpace: 'nowrap' } }, c, ' ' + label)]; };
-    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cR, lR] = chk('roads', 'Freeways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true);
+    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cR, lR] = chk('roads', 'Freeways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true), [cE, lE] = chk('exchanges', '🔗 Exchanges', true);
     const box = E('div', { class: 'cmap', style: { height: 'min(74vh, 820px)', minHeight: '320px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--line,#3a3e4c)', background: '#1b1d24' } });
     const jump = (k) => map.fitBounds(VIEWS[k], { animate: true });
     el.replaceChildren(
       E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: () => jump('world'), title: 'The whole world' }, '🌍 World'), E('button', { onclick: () => jump('usa'), title: 'The lower 48' }, '🇺🇸 USA'), E('button', { onclick: () => jump('colorado') }, '⛰ Colorado'),
-        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR, lX, lU, lP, lT, rMode),
+        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR, lX, lE, lU, lP, lT, rMode),
       box, E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, where, E('span', { style: { marginLeft: 'auto' } }, coords)));
 
     const map = L.map(box, { preferCanvas: false, worldCopyJump: true, minZoom: 1, maxZoom: 19, zoomSnap: 0.25, wheelPxPerZoomLevel: 90 });
@@ -289,6 +289,24 @@ CraftPlugins.define({
         L.marker([d.lat, d.lon], { icon, pane: 'shields', title: d.name }).bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:210px"><b>${esc(d.name)}</b><br>${esc(d.addr)}${d.market ? `<br>Market: ${esc(d.market)}` : ''}<br>${own ? 'Comcast’s own data center' : d.kind === 'peering' ? `🔗 Comcast (AS7922) peers here: ${d.nets} networks, ${d.ixs} internet exchange${d.ixs === 1 ? '' : 's'} in this building<br><a href="https://www.peeringdb.com/fac/${d.pdb}" target="_blank" rel="noopener">PeeringDB</a>` : 'Comcast’s network is present here'}${planned ? ' · <b style="color:#f59e0b">planned</b>' : ''}${d.placed === 'town' ? '<br><small style="color:#9aa0b0">placed by its town</small>' : ''}</div>`).addTo(provLayer);
       });
     }).catch((e) => { provP = null; api.toast(e.message); }));
+    // 🔗 Exchanges and data centers worldwide (PeeringDB): exchanges as violet circles sized by their networks (the big ones when zoomed out),
+    // the buildings from zoom 6; only what is on screen is drawn (re-drawn as the map moves)
+    let exP = null, exIx = null; const exLayer = L.layerGroup();
+    const loadEx = () => exP || (exP = load('exchanges.js').then(() => { exIx = Object.fromEntries(window.CraftMapData.exchanges.ix.map((x) => [x[0], x])); drawEx(); }).catch((e) => { exP = null; api.toast(e.message); }));
+    function drawEx() {
+      exLayer.clearLayers(); const E2 = (window.CraftMapData || {}).exchanges; if (!E2 || !cE.checked) return;
+      const z = map.getZoom(), view = map.getBounds().pad(0.1), min = z < 3 ? 150 : z < 4 ? 60 : z < 5 ? 25 : z < 6 ? 8 : 0;
+      const facById = {};
+      if (z >= 6) E2.fac.filter((f) => view.contains([f[5], f[6]])).sort((a, b) => b[7] - a[7]).slice(0, 700).forEach((f) => { facById[f[0]] = f;
+        L.circleMarker([f[5], f[6]], { radius: 2.5 + Math.min(5, Math.sqrt(f[7]) / 4), color: '#cbd5e1', weight: 1, fillColor: '#64748b', fillOpacity: 0.85, pane: 'shields' })
+          .bindTooltip(esc(f[1]), { direction: 'top', className: 'cmap-tip' })
+          .bindPopup(() => `<div style="font:13px Segoe UI,sans-serif;min-width:230px"><b>🏢 ${esc(f[1])}</b><br>${esc(f[2])}<br>${esc(f[3])}, ${esc(f[4])}<br>${f[7]} networks · ${f[8]} exchange${f[8] === 1 ? '' : 's'}${f[9].length ? '<br><small>' + f[9].map((i) => exIx[i] ? esc(exIx[i][1]) : '').filter(Boolean).slice(0, 12).join(', ') + '</small>' : ''}<br><a href="https://www.peeringdb.com/fac/${f[0]}" target="_blank" rel="noopener">PeeringDB</a></div>`).addTo(exLayer); });
+      E2.ix.filter((x) => x[5] >= min && view.contains([x[6], x[7]])).sort((a, b) => a[5] - b[5]).forEach((x) => {
+        L.circleMarker([x[6], x[7]], { radius: 3 + Math.min(13, Math.sqrt(x[5]) / 2), color: '#fff', weight: 1, fillColor: '#a855f7', fillOpacity: 0.55, pane: 'shields' })
+          .bindTooltip(`${esc(x[1])} · ${x[5]} networks`, { direction: 'top', className: 'cmap-tip' })
+          .bindPopup(() => `<div style="font:13px Segoe UI,sans-serif;min-width:230px"><b>🔗 ${esc(x[1])}</b>${x[2] && x[2] !== x[1] ? `<br><small>${esc(x[2])}</small>` : ''}<br>${esc(x[3])}, ${esc(x[4])}<br>${x[5]} networks meet here · ${x[8].length} building${x[8].length === 1 ? '' : 's'}${x[8].length ? '<br><small>' + x[8].slice(0, 8).map((i) => { const f = E2.fac.find((ff) => ff[0] === i); return f ? esc(f[1]) : ''; }).filter(Boolean).join('<br>') + '</small>' : ''}<br><a href="https://www.peeringdb.com/ix/${x[0]}" target="_blank" rel="noopener">PeeringDB</a></div>`).addTo(exLayer); });
+    }
+    map.on('moveend', () => cE.checked && exIx && drawEx());
     // which borders show at this zoom (and as ticked)
     const show = () => {
       const z = map.getZoom();
@@ -302,11 +320,12 @@ CraftPlugins.define({
       showRoads(z);
       if (cP.checked && !map.hasLayer(pinLayer)) pinLayer.addTo(map); if (!cP.checked && map.hasLayer(pinLayer)) map.removeLayer(pinLayer);
       if (cT.checked && !map.hasLayer(routeLayer)) { routeLayer.addTo(map); drawRoutes(); } if (!cT.checked && map.hasLayer(routeLayer)) map.removeLayer(routeLayer);
+      if (cE.checked) { if (!map.hasLayer(exLayer)) exLayer.addTo(map); loadEx(); } else if (map.hasLayer(exLayer)) map.removeLayer(exLayer);
       if (cX.checked) { loadProvider(); if (!map.hasLayer(provLayer)) provLayer.addTo(map); } else if (map.hasLayer(provLayer)) map.removeLayer(provLayer);
       if (cU.checked && !map.hasLayer(pubLayer)) pubLayer.addTo(map); if (!cU.checked && map.hasLayer(pubLayer)) map.removeLayer(pubLayer);
     };
     const restyle = () => { [[countries, 'countries'], [states, 'states']].forEach(([l, k]) => l && l.setStyle(style(k))); Object.values(countyLayers).forEach((l) => l.setStyle(style('counties'))); if (picked) picked.l.setStyle({ fillOpacity: 0.14 }); };
-    [cC, cS, cK, cR, cP, cU, cT, cX].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties', 'roads', 'pins', 'status', 'routes', 'provider'][i], c.checked); show(); }));
+    [cC, cS, cK, cR, cP, cU, cT, cX, cE].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties', 'roads', 'pins', 'status', 'routes', 'provider', 'exchanges'][i], c.checked); show(); if (i === 8) drawEx(); }));
     baseSel.addEventListener('change', setBase);
 
     // where the mouse is, and a kept point (click) that the coordinates box copies
