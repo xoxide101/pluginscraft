@@ -45,6 +45,8 @@ CraftPlugins.define({
     const baseSel = E('select', { title: 'What is under the borders' }, Object.entries(BASES).map(([k, v]) => E('option', { value: k, selected: k === savedBase }, v[0])));
     const chk = (k, label, on) => { const c = E('input', { type: 'checkbox', checked: get(k, on) }); return [c, E('label', { style: { whiteSpace: 'nowrap' } }, c, ' ' + label)]; };
     const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cR, lR] = chk('roads', 'Freeways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true), [cE, lE] = chk('exchanges', '🔗 Exchanges', true);
+    const rMode = E('select', { title: 'Routes on the real map (hops at their buildings and cities), or as rings round home', style: { marginLeft: '2px' }, onchange: (e) => { put('routesMode', e.target.value); typeof drawRoutes === 'function' && drawRoutes(); } },
+      E('option', { value: 'map', selected: get('routesMode', 'map') === 'map' }, 'on the map'), E('option', { value: 'rings', selected: get('routesMode', 'map') === 'rings' }, 'as rings'));
     const box = E('div', { class: 'cmap', style: { height: 'min(74vh, 820px)', minHeight: '320px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--line,#3a3e4c)', background: '#1b1d24' } });
     const jump = (k) => map.fitBounds(VIEWS[k], { animate: true });
     el.replaceChildren(
@@ -216,8 +218,6 @@ CraftPlugins.define({
     // 🔀 Routes (login): home in the middle, each hop one step further out, the routes fanning out to where they end. Drawn in screen space round
     // the home pin (the real hops are mostly in one city), so it reads the same at every zoom. Thicker = more routes share it; colour = time to that hop.
     let routes = null; const routeLayer = L.layerGroup();
-    const rMode = E('select', { title: 'Routes on the real map (hops at their buildings and cities), or as rings round home', style: { marginLeft: '2px' }, onchange: (e) => { put('routesMode', e.target.value); drawRoutes(); } },
-      E('option', { value: 'map', selected: get('routesMode', 'map') === 'map' }, 'on the map'), E('option', { value: 'rings', selected: get('routesMode', 'map') === 'rings' }, 'as rings'));
     const KIND = { home: ['#a78bfa', 'Home network'], 'provider-local': ['#38bdf8', 'Xfinity: your local node'], provider: ['#0ea5e9', 'Xfinity / Comcast'], carrier: ['#f59e0b', 'Another carrier'], destination: ['#22c55e', 'Where it ends'] };
     const msColor = (ms) => (ms == null ? '#9aa0b0' : ms < 30 ? '#22c55e' : ms < 80 ? '#f59e0b' : '#ef4444');
     const loadRoutes = async () => { if (!api.loggedIn()) { lT.style.opacity = 0.55; lT.title = 'Log in to see the routes'; return; }
