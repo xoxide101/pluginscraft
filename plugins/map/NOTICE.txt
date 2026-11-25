@@ -6,3 +6,4 @@ The Map plugin ships with:
 Street map tiles are loaded from the web when chosen: OpenStreetMap (ODbL), CARTO, Esri World Imagery, each credited on the map.
 - roads-us.js: US freeways from the US Census Bureau TIGER/Line 2024 primary roads (public domain), merged per route and simplified
 - provider-us.js: Comcast / Xfinity data centers (public business addresses, list from datacentermap.com), placed by the US Census geocoder
+- provider-us.js (peering): buildings where Comcast AS7922 peers, from PeeringDB (https://www.peeringdb.com/net/822)
