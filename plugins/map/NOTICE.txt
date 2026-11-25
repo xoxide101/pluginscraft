@@ -10,3 +10,4 @@ Street map tiles are loaded from the web when chosen: OpenStreetMap (ODbL), CART
 - exchanges.js: internet exchanges and data centers worldwide from PeeringDB (https://www.peeringdb.com), November 2026
 - backbone.js: metro backbone worked out from PeeringDB exchange memberships (a best guess), US links routed along the interstates (roads-us.js)
 - anchors.js / tasks/probes-list.json: RIPE Atlas anchors (https://atlas.ripe.net), servers placed to be measured
+- networks.js: where each network is (buildings and exchanges), from PeeringDB

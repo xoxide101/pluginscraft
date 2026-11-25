@@ -49,10 +49,16 @@ CraftPlugins.define({
       E('option', { value: 'map', selected: get('routesMode', 'map') === 'map' }, 'on the map'), E('option', { value: 'rings', selected: get('routesMode', 'map') === 'rings' }, 'as rings'));
     const box = E('div', { class: 'cmap', style: { height: 'min(74vh, 820px)', minHeight: '320px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--line,#3a3e4c)', background: '#1b1d24' } });
     const jump = (k) => map.fitBounds(VIEWS[k], { animate: true });
+    // 🕸 one network's likely backbone: a network found at several buildings and exchanges most likely links them itself (PeeringDB)
+    const NET_COLORS = ['#f43f5e', '#22d3ee', '#a3e635', '#fbbf24'], netQ = E('input', { type: 'search', placeholder: 'A network: Yahoo, Comcast, AS3356…', style: { width: '230px' } });
+    const netHits = E('span'), netChips = E('span', { style: { display: 'inline-flex', gap: '4px', flexWrap: 'wrap' } });
+    const netRow = E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, E('span', { class: 'cpl-dim' }, '🕸 Networks:'), netQ, netHits, netChips,
+      E('span', { class: 'cpl-dim', title: 'Where a network is (its buildings and exchanges, from PeeringDB) joined into its likely backbone: the shortest set of links joining them all, plus a link to each place’s next nearest for the second paths networks keep' }, 'ⓘ'));
+    let netPicked = get('nets', [7922, 3356]);
     el.replaceChildren(
       E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: () => jump('world'), title: 'The whole world' }, '🌍 World'), E('button', { onclick: () => jump('usa'), title: 'The lower 48' }, '🇺🇸 USA'), E('button', { onclick: () => jump('colorado') }, '⛰ Colorado'),
         E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR, lB, lA, lX, lE, lU, lP, lT, rMode),
-      box, E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, where, E('span', { style: { marginLeft: 'auto' } }, coords)));
+      netRow, box, E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, where, E('span', { style: { marginLeft: 'auto' } }, coords)));
 
     const map = L.map(box, { preferCanvas: false, worldCopyJump: true, minZoom: 1, maxZoom: 19, zoomSnap: 0.25, wheelPxPerZoomLevel: 90 });
     map.createPane('labels'); map.getPane('labels').style.zIndex = 450; map.getPane('labels').style.pointerEvents = 'none';
@@ -344,6 +350,34 @@ CraftPlugins.define({
           .bindTooltip(`${esc(c.metro)}: ${c.ok} of ${c.n} probes fine`, { direction: 'top', className: 'cmap-tip' }).addTo(anLayer); });
     }
     map.on('moveend', () => cA.checked && anP && drawProbes());
+    let netsP = null; const netLayer = L.layerGroup();
+    const loadNets = () => netsP || (netsP = Promise.all([load('exchanges.js'), load('networks.js')]).then(() => { drawNets(); quick(); }).catch((e) => { netsP = null; api.toast(e.message); }));
+    const findNet = (asn) => window.CraftMapData.networks.find((n) => n[0] === asn);
+    const quick = () => { netHits.replaceChildren(...[7922, 3356, 1299, 174, 6939, 6461, 10310, 15169, 13335].filter((a) => !netPicked.includes(a)).slice(0, 6).map((a) => { const n = findNet(a); return n ? E('button', { style: { padding: '1px 7px', fontSize: '11.5px' }, onclick: () => pick(a) }, n[1].split(/[ ,]/)[0]) : null; })); };
+    const pick = (asn) => { netPicked = netPicked.includes(asn) ? netPicked.filter((a) => a !== asn) : [...netPicked, asn].slice(-4); put('nets', netPicked); netQ.value = ''; drawNets(); quick(); };
+    netQ.addEventListener('input', () => { const N = (window.CraftMapData || {}).networks; if (!N) { loadNets(); return; } const q = netQ.value.trim().toLowerCase().replace(/^as/, ''); if (!q) { quick(); return; }
+      netHits.replaceChildren(...N.filter((n) => String(n[0]) === q || n[1].toLowerCase().includes(q)).slice(0, 6).map((n) => E('button', { style: { padding: '1px 7px', fontSize: '11.5px' }, title: `AS${n[0]} · ${n[3].length} buildings, ${n[4].length} exchanges`, onclick: () => pick(n[0]) }, `${n[1]} (${n[3].length + n[4].length})`))); });
+    function drawNets() {
+      netLayer.clearLayers(); const N = (window.CraftMapData || {}).networks, EX = (window.CraftMapData || {}).exchanges; if (!N || !EX) return;
+      const fac = Object.fromEntries(EX.fac.map((f) => [f[0], f])), ixm = Object.fromEntries(EX.ix.map((x) => [x[0], x]));
+      netChips.replaceChildren(...netPicked.map((asn, k) => { const n = findNet(asn); if (!n) return null;
+        return E('button', { title: 'Hide it', style: { padding: '1px 7px', fontSize: '11.5px', borderColor: NET_COLORS[k], color: NET_COLORS[k] }, onclick: () => pick(asn) }, `● ${n[1]} ✕`); }));
+      netPicked.forEach((asn, k) => { const n = findNet(asn); if (!n) return; const col = NET_COLORS[k];
+        // its places (buildings and exchanges), one point per ~5 km
+        const pts = [], seen = {};
+        n[3].forEach((id) => { const f = fac[id]; if (f) { const key = f[5].toFixed(2) + ',' + f[6].toFixed(2); if (!seen[key]) { seen[key] = pts.length; pts.push({ lat: f[5], lon: f[6], names: [f[1]], city: f[3] }); } else pts[seen[key]].names.push(f[1]); } });
+        n[4].forEach((id) => { const x = ixm[id]; if (x) { const key = x[6].toFixed(2) + ',' + x[7].toFixed(2); if (!seen[key]) { seen[key] = pts.length; pts.push({ lat: x[6], lon: x[7], names: [x[1]], city: x[3], ix: true }); } else pts[seen[key]].names.push(x[1]); } });
+        const d = (a, b) => L.latLng(a.lat, a.lon).distanceTo([b.lat, b.lon]);
+        // the shortest set of links joining all (Prim), plus each place's next nearest (networks keep second paths)
+        const inT = new Set([0]), best = pts.map((p, i) => (i ? [d(pts[0], p), 0] : [0, 0])), edges = new Set();
+        while (inT.size < pts.length) { let j = -1; best.forEach((b, i) => { if (!inT.has(i) && (j < 0 || b[0] < best[j][0])) j = i; }); inT.add(j); edges.add(Math.min(j, best[j][1]) + '-' + Math.max(j, best[j][1]));
+          pts.forEach((p, i) => { if (!inT.has(i)) { const v = d(pts[j], p); if (v < best[i][0]) best[i] = [v, j]; } }); }
+        if (pts.length <= 400) pts.forEach((p, i) => { const near = pts.map((q, m) => [d(p, q), m]).filter(([, m]) => m !== i).sort((a, b) => a[0] - b[0]).slice(0, 2); near.forEach(([, m]) => edges.add(Math.min(i, m) + '-' + Math.max(i, m))); });
+        edges.forEach((e) => { const [a, b] = e.split('-').map(Number); L.polyline([[pts[a].lat, pts[a].lon], [pts[b].lat, pts[b].lon]], { color: col, weight: 1.6, opacity: 0.75, pane: 'shields', interactive: false }).addTo(netLayer); });
+        pts.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: p.ix ? 4 : 3, color: '#fff', weight: 0.8, fillColor: col, fillOpacity: 0.95, pane: 'shields' })
+          .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:220px"><b style="color:${col}">● ${esc(n[1])}</b> (AS${n[0]})<br>${esc(p.city)}<br><small>${p.names.slice(0, 6).map(esc).join('<br>')}</small><br><small style="color:#9aa0b0">${n[3].length} buildings, ${n[4].length} exchanges worldwide (PeeringDB); lines: its likely backbone</small></div>`).addTo(netLayer));
+      });
+    }
     // which borders show at this zoom (and as ticked)
     const show = () => {
       const z = map.getZoom();
@@ -358,6 +392,7 @@ CraftPlugins.define({
       if (cP.checked && !map.hasLayer(pinLayer)) pinLayer.addTo(map); if (!cP.checked && map.hasLayer(pinLayer)) map.removeLayer(pinLayer);
       if (cT.checked && !map.hasLayer(routeLayer)) { routeLayer.addTo(map); drawRoutes(); } if (!cT.checked && map.hasLayer(routeLayer)) map.removeLayer(routeLayer);
       if (cA.checked) { if (!map.hasLayer(anLayer)) anLayer.addTo(map); loadAnchors(); } else if (map.hasLayer(anLayer)) map.removeLayer(anLayer);
+      if (!map.hasLayer(netLayer)) netLayer.addTo(map); if (netPicked.length) loadNets();
       if (cB.checked) { [bbLayer, bbLabels].forEach((l) => !map.hasLayer(l) && l.addTo(map)); loadBb(); } else [bbLayer, bbLabels].forEach((l) => map.hasLayer(l) && map.removeLayer(l));
       if (cE.checked) { if (!map.hasLayer(exLayer)) exLayer.addTo(map); loadEx(); } else if (map.hasLayer(exLayer)) map.removeLayer(exLayer);
       if (cX.checked) { loadProvider(); if (!map.hasLayer(provLayer)) provLayer.addTo(map); } else if (map.hasLayer(provLayer)) map.removeLayer(provLayer);
