@@ -1,0 +1,54 @@
+<?php
+/* 🌪 Hazards: what could hit the internet's places, every 10 minutes into data/hazards.json (public data; served by server/hazards.php):
+   GDACS (UN/EU Global Disaster Alert and Coordination System: earthquakes, cyclones, floods, volcanoes, droughts, fires worldwide, with an alert level),
+   USGS earthquakes (the last day, M2.5+), National Weather Service severe and extreme alerts (their areas), NIFC wildfires (US, 100+ acres),
+   the National Hurricane Center's active storms, and NOAA space weather (the G/R/S scales, Kp, its latest alerts: CMEs, geomagnetic storms). */
+declare(strict_types=1);
+require_once __DIR__ . '/../server/common.php';
+
+function hz_json(string $url, int $t = 40): ?array {
+  $ctx = stream_context_create(['http' => ['timeout' => $t, 'ignore_errors' => true, 'header' => "User-Agent: PluginsCraft/1.0 (hazards map)\r\nAccept: application/geo+json, application/json\r\n"]]);
+  $j = json_decode((string) @file_get_contents($url, false, $ctx), true); return is_array($j) ? $j : null;
+}
+function hz_round($c) { return is_array($c) ? array_map('hz_round', $c) : round((float) $c, 3); }
+
+function hazards_task(): string {
+  $old = jread('hazards', []); $out = ['at' => time(), 'events' => [], 'areas' => [], 'space' => $old['space'] ?? null]; $got = [];
+  // GDACS: every current event (green / orange / red)
+  if ($g = hz_json('https://www.gdacs.org/gdacsapi/api/Events/geteventlist/EVENTS4APP')) { $got[] = 'GDACS';
+    $T = ['EQ' => 'earthquake', 'TC' => 'tropical cyclone', 'FL' => 'flood', 'VO' => 'volcano', 'DR' => 'drought', 'WF' => 'wildfire', 'TS' => 'tsunami'];
+    foreach ($g['features'] ?? [] as $f) { $p = $f['properties'] ?? []; $c = $f['geometry']['coordinates'] ?? null; if (!$c) continue;
+      $out['events'][] = ['src' => 'GDACS', 'kind' => $T[$p['eventtype'] ?? ''] ?? strtolower((string) ($p['eventtype'] ?? '')), 'level' => strtolower((string) ($p['alertlevel'] ?? '')), 'name' => (string) ($p['name'] ?? ''),
+        'lat' => round((float) $c[1], 3), 'lon' => round((float) $c[0], 3), 'when' => (string) ($p['fromdate'] ?? ''), 'size' => (string) (($p['severitydata']['severitytext'] ?? '') ?: ''), 'link' => (string) ($p['url']['report'] ?? '')]; } }
+  // USGS: earthquakes of the last day (M2.5+)
+  if ($q = hz_json('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson')) { $got[] = 'USGS';
+    foreach ($q['features'] ?? [] as $f) { $p = $f['properties']; $c = $f['geometry']['coordinates'];
+      $out['events'][] = ['src' => 'USGS', 'kind' => 'earthquake', 'mag' => (float) $p['mag'], 'level' => $p['alert'] ?? '', 'name' => (string) $p['place'], 'lat' => round((float) $c[1], 3), 'lon' => round((float) $c[0], 3),
+        'when' => gmdate('c', intdiv((int) $p['time'], 1000)), 'tsunami' => !empty($p['tsunami']), 'link' => (string) $p['url']]; } }
+  // NIFC: US wildfires of 100 acres or more
+  if ($w = hz_json('https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Incident_Locations_Current/FeatureServer/0/query?where=IncidentSize%3E%3D100&outFields=IncidentName,IncidentSize,PercentContained,POOState&f=geojson')) { $got[] = 'NIFC';
+    foreach ($w['features'] ?? [] as $f) { $p = $f['properties']; $c = $f['geometry']['coordinates'] ?? null; if (!$c) continue;
+      $out['events'][] = ['src' => 'NIFC', 'kind' => 'wildfire', 'name' => trim(($p['IncidentName'] ?? '') . ' fire, ' . str_replace('US-', '', (string) ($p['POOState'] ?? ''))), 'acres' => round((float) ($p['IncidentSize'] ?? 0)), 'contained' => $p['PercentContained'] ?? null,
+        'lat' => round((float) $c[1], 3), 'lon' => round((float) $c[0], 3)]; } }
+  // National Hurricane Center: active storms
+  if ($h = hz_json('https://www.nhc.noaa.gov/CurrentStorms.json')) { $got[] = 'NHC';
+    foreach ($h['activeStorms'] ?? [] as $s) $out['events'][] = ['src' => 'NHC', 'kind' => 'tropical cyclone', 'name' => trim(($s['classification'] ?? '') . ' ' . ($s['name'] ?? '')), 'lat' => (float) ($s['latitudeNumeric'] ?? 0), 'lon' => (float) ($s['longitudeNumeric'] ?? 0),
+      'size' => ($s['intensity'] ?? '') . ' kt, moving ' . ($s['movementDir'] ?? '') . '° at ' . ($s['movementSpeed'] ?? '') . ' kt', 'link' => (string) ($s['publicAdvisory']['url'] ?? '')]; }
+  // National Weather Service: severe and extreme alerts that have an area
+  if ($a = hz_json('https://api.weather.gov/alerts/active?status=actual&message_type=alert&severity=Severe,Extreme', 60)) { $got[] = 'NWS';
+    foreach ($a['features'] ?? [] as $f) { $g = $f['geometry'] ?? null; $p = $f['properties'] ?? []; if (!$g) continue;
+      $out['areas'][] = ['src' => 'NWS', 'kind' => (string) $p['event'], 'level' => strtolower((string) $p['severity']), 'name' => (string) ($p['areaDesc'] ?? ''), 'until' => (string) ($p['expires'] ?? ''), 'headline' => (string) ($p['headline'] ?? ''),
+        'geo' => ['type' => $g['type'], 'coordinates' => hz_round($g['coordinates'])]]; } }
+  // NOAA SWPC: space weather
+  $sc = hz_json('https://services.swpc.noaa.gov/products/noaa-scales.json'); $kp = hz_json('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json'); $al = hz_json('https://services.swpc.noaa.gov/products/alerts.json');
+  if ($sc || $kp || $al) { $got[] = 'SWPC';
+    $now = $sc['0'] ?? []; $last = $kp ? end($kp) : null;
+    $out['space'] = ['G' => (int) ($now['G']['Scale'] ?? 0), 'R' => (int) ($now['R']['Scale'] ?? 0), 'S' => (int) ($now['S']['Scale'] ?? 0), 'kp' => $last ? (float) ($last[1] ?? $last['Kp'] ?? 0) : null, 'kpAt' => $last ? (string) ($last[0] ?? $last['time_tag'] ?? '') : '',
+      'alerts' => array_slice(array_map(fn ($x) => ['at' => (string) ($x['issue_datetime'] ?? ''), 'text' => trim(preg_replace('/\s+/', ' ', substr((string) ($x['message'] ?? ''), 0, 600)))], $al ?? []), 0, 8)]; }
+  if (!$got) return 'no hazard source answered: the last list is kept';
+  jwrite('hazards', $out);
+  $byKind = []; foreach ($out['events'] as $e) $byKind[$e['kind']] = ($byKind[$e['kind']] ?? 0) + 1;
+  return implode(', ', array_map(fn ($k, $n) => "$n $k", array_keys($byKind), $byKind)) . ', ' . count($out['areas']) . ' weather alerts; space G' . ($out['space']['G'] ?? '?') . ' Kp ' . ($out['space']['kp'] ?? '?') . ' (' . implode(', ', $got) . ')';
+}
+
+return ['name' => 'Hazards', 'due' => function (array $last): bool { return time() - (int) ($last['at'] ?? 0) >= 600; }, 'run' => function (): string { return hazards_task(); }];

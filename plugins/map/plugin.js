@@ -44,7 +44,7 @@ CraftPlugins.define({
     const coords = E('code', { class: 'cpl-mono', style: { cursor: 'copy' }, title: 'The point under the mouse (click the map to keep one, click here to copy it)' }, '');
     const baseSel = E('select', { title: 'What is under the borders' }, Object.entries(BASES).map(([k, v]) => E('option', { value: k, selected: k === savedBase }, v[0])));
     const chk = (k, label, on) => { const c = E('input', { type: 'checkbox', checked: get(k, on) }); return [c, E('label', { style: { whiteSpace: 'nowrap' } }, c, ' ' + label)]; };
-    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cR, lR] = chk('roads', 'Freeways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true), [cE, lE] = chk('exchanges', '🔗 Exchanges', true), [cB, lB] = chk('backbone', '🛤 Backbone', true), [cA, lA] = chk('probes', '📶 Probes', true), [cO, lO] = chk('outages', '⚠ Outages', true), [cW, lW] = chk('cables', '🌊 Cables', true);
+    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cR, lR] = chk('roads', 'Freeways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true), [cE, lE] = chk('exchanges', '🔗 Exchanges', true), [cB, lB] = chk('backbone', '🛤 Backbone', true), [cA, lA] = chk('probes', '📶 Probes', true), [cO, lO] = chk('outages', '⚠ Outages', true), [cW, lW] = chk('cables', '🌊 Cables', true), [cH, lH] = chk('hazards', '🌪 Hazards', true);
     const rMode = E('select', { title: 'Routes on the real map (hops at their buildings and cities), or as rings round home', style: { marginLeft: '2px' }, onchange: (e) => { put('routesMode', e.target.value); typeof drawRoutes === 'function' && drawRoutes(); } },
       E('option', { value: 'map', selected: get('routesMode', 'map') === 'map' }, 'on the map'), E('option', { value: 'rings', selected: get('routesMode', 'map') === 'rings' }, 'as rings'));
     const box = E('div', { class: 'cmap', style: { height: 'min(74vh, 820px)', minHeight: '320px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--line,#3a3e4c)', background: '#1b1d24' } });
@@ -57,7 +57,7 @@ CraftPlugins.define({
     let netPicked = get('nets', [7922, 3356]);
     el.replaceChildren(
       E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: () => jump('world'), title: 'The whole world' }, '🌍 World'), E('button', { onclick: () => jump('usa'), title: 'The lower 48' }, '🇺🇸 USA'), E('button', { onclick: () => jump('colorado') }, '⛰ Colorado'),
-        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR, lW, lB, lA, lO, lX, lE, lU, lP, lT, rMode),
+        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR, lH, lW, lB, lA, lO, lX, lE, lU, lP, lT, rMode),
       netRow, box, E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, where, E('span', { style: { marginLeft: 'auto' } }, coords)));
 
     const map = L.map(box, { preferCanvas: false, worldCopyJump: true, minZoom: 1, maxZoom: 19, zoomSnap: 0.25, wheelPxPerZoomLevel: 90 });
@@ -212,7 +212,7 @@ CraftPlugins.define({
             .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:200px"><b>${esc(x.name)}</b><br><span style="color:#9aa0b0">${esc(x.area)}</span><br><span style="color:${c};font-weight:700">● ${word}</span>${x.state !== 'unknown' ? ` since ${esc(new Date(x.changed * 1000).toLocaleString())}` : ''}<br>Up: 24 h ${pct(x.up24)} · 7 days ${pct(x.up7)} · 30 days ${pct(x.up30)}<br><small style="color:#9aa0b0">watched since ${esc(x.since)} · checked ${ago(r.at)}</small></div>`).addTo(pubLayer); });
       } catch (e) { /* no public status here */ }
     };
-    const pubTimer = setInterval(() => { if (!document.body.contains(box)) clearInterval(pubTimer); else { loadPublic(); if (cO.checked && outages && Date.now() / 1000 - outages.at > 600) loadOutages(); if (api.loggedIn()) { loadPins(); if (anP) loadProbes(); } } }, 60000);
+    const pubTimer = setInterval(() => { if (!document.body.contains(box)) clearInterval(pubTimer); else { loadPublic(); if (cH.checked && hazards && Date.now() / 1000 - hazards.at > 600) loadHazards(); if (cO.checked && outages && Date.now() / 1000 - outages.at > 600) loadOutages(); if (api.loggedIn()) { loadPins(); if (anP) loadProbes(); } } }, 60000);
     map.createPane('pins'); map.getPane('pins').style.zIndex = 640;
     const loadPins = async () => { if (!api.loggedIn()) { lP.title = 'Log in to see your places'; lP.style.opacity = 0.55; return; }
       try { const r = await api.call({ do: 'map.pins' }); pins = r.pins || []; pinStatus = r.status || {}; home = r.home || null; if (home && !homeBox) new HomeCtl().addTo(map); drawHome(); loadRoutes(); lP.style.opacity = 1; drawPins(); } catch (e) { lP.title = e.message; lP.style.opacity = 0.55; } };
@@ -468,6 +468,74 @@ CraftPlugins.define({
         .bindTooltip(esc(l.name), { direction: 'top', className: 'cmap-tip' })
         .bindPopup(() => `<div style="font:13px Segoe UI,sans-serif;min-width:220px"><b>⚓ ${esc(l.name)}</b><br>${(at[l.id] || []).length} cable${(at[l.id] || []).length === 1 ? '' : 's'} come ashore here:<br><small>${(at[l.id] || []).map((c) => esc(c.name) + (c.rfs ? ' (' + esc(c.rfs) + ')' : '')).join('<br>')}</small></div>`).addTo(cbLayer));
     }).catch((e) => { cbP = null; api.toast(e.message); }));
+    // 🌪 Hazards (public): GDACS, USGS, NWS, NIFC, NHC events with their reach; what is inside each reach (the impact); NOAA space weather in a corner
+    let hazards = null, hzBox = null; const hzLayer = L.layerGroup();
+    const HZ_ICON = { earthquake: '🌐', 'tropical cyclone': '🌀', flood: '🌊', volcano: '🌋', drought: '☀', wildfire: '🔥', tsunami: '🌊' };
+    const hzLevel = (e) => e.kind === 'earthquake' && e.src === 'USGS' ? (e.mag >= 6 ? 'red' : e.mag >= 4.5 ? 'orange' : 'yellow') : e.src === 'NIFC' ? (e.acres >= 10000 ? 'red' : 'orange') : e.src === 'NHC' ? 'red' : (e.level || 'green');
+    const HZC = { red: '#ef4444', orange: '#f97316', yellow: '#eab308', green: '#22c55e', extreme: '#ef4444', severe: '#f97316' };
+    const hzReach = (e) => e.kind === 'earthquake' ? (e.mag >= 7.5 ? 400 : e.mag >= 7 ? 250 : e.mag >= 6 ? 120 : e.mag >= 5 ? 50 : e.mag ? 20 : ({ red: 250, orange: 120 }[e.level] || 40))
+      : e.src === 'NIFC' ? 5 + Math.sqrt(e.acres || 0) / 20 : e.src === 'NHC' ? 400 : (({ red: 300, orange: 150 }[e.level] || 60) * (/cyclone|flood|drought/.test(e.kind) ? 2 : 1));
+    const loadHazards = async () => { try { hazards = await (await fetch(api.base + 'server/hazards.php', { cache: 'no-store' })).json(); drawHazards(); } catch (e) { /* none yet */ } };
+    // the places we know, for the impact check (loaded when first asked)
+    let placesP = null;
+    const places = () => placesP || (placesP = Promise.all(['cables.js', 'backbone.js', 'exchanges.js', 'anchors.js', 'provider-us.js'].map((f) => load(f).catch(() => null))).then(() => {
+      const D2 = window.CraftMapData, P = [];
+      (D2.cables ? D2.cables.landings : []).forEach((l) => P.push({ kind: 'cable landing', name: l.name, lat: l.lat, lon: l.lon, w: 3 }));
+      (D2.backbone ? D2.backbone.metros : []).forEach((m) => P.push({ kind: 'hub city', name: `${m[0]} (${m[4]} networks)`, lat: m[2], lon: m[3], w: 4 }));
+      (D2.exchanges ? D2.exchanges.ix : []).forEach((x) => P.push({ kind: 'exchange', name: x[1], lat: x[6], lon: x[7], w: 2 }));
+      (D2.exchanges ? D2.exchanges.fac : []).forEach((f) => P.push({ kind: 'data center', name: f[1], lat: f[5], lon: f[6], w: 1 }));
+      (D2.anchors || []).filter((a) => a.probe).forEach((a) => P.push({ kind: 'probe', name: `${a.city} (${a.host})`, lat: a.lat, lon: a.lon, w: 1 }));
+      (D2.provider || []).forEach((d) => d.lat != null && P.push({ kind: 'Comcast site', name: d.name, lat: d.lat, lon: d.lon, w: 3 }));
+      XF_HUBS.forEach(([st, city, lat, lon]) => P.push({ kind: 'Xfinity hub', name: `${city}, ${st}`, lat, lon, w: 3 }));
+      return P;
+    }));
+    const mine = () => { const P = []; pins.forEach((p) => P.push({ kind: 'your place', name: p.name, lat: p.lat, lon: p.lon, w: 9 }));
+      ((routes && routes.nodes) || []).forEach((x) => x.loc && P.push({ kind: 'your route hop', name: `${x.loc.place} (${x.ip})`, lat: x.loc.lat, lon: x.loc.lon, w: 2 })); return P; };
+    const inPoly = (lat, lon, g) => { const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []; return polys.some((q) => inRing(lon, lat, q[0]) && !q.slice(1).some((h) => inRing(lon, lat, h))); };
+    const impact = async (h) => { const P = (await places()).concat(mine()), c = h.lat != null ? L.latLng(h.lat, h.lon) : null, r = (h.reach || 0) * 1000;
+      return P.filter((p) => (h.geo ? inPoly(p.lat, p.lon, h.geo) : c.distanceTo([p.lat, p.lon]) <= r)); };
+    const impactHtml = (hits) => { if (!hits.length) return '<br><small style="color:#22c55e">Nothing we track is inside its reach.</small>';
+      const by = {}; hits.forEach((x) => (by[x.kind] = by[x.kind] || []).push(x.name));
+      return '<br><b style="color:#f59e0b">Inside its reach:</b><br><small>' + Object.entries(by).sort((a, b) => (/your/.test(b[0]) - /your/.test(a[0])) || b[1].length - a[1].length).map(([k, v]) => `<b>${v.length} ${esc(k)}${v.length === 1 ? '' : 's'}</b>: ${v.slice(0, 5).map(esc).join(', ')}${v.length > 5 ? '…' : ''}`).join('<br>') + '</small>'; };
+    function drawHazards() {
+      hzLayer.clearLayers(); if (!hazards || !cH.checked) { drawHzBox(); return; }
+      hazards.events.forEach((e) => { const lv = hzLevel(e), col = HZC[lv] || '#eab308'; e.reach = hzReach(e);
+        if (lv === 'red' || lv === 'orange') L.circle([e.lat, e.lon], { radius: e.reach * 1000, color: col, weight: 1, opacity: 0.5, fillOpacity: 0.07, pane: 'overlayPane', interactive: false }).addTo(hzLayer);
+        const mk = L.marker([e.lat, e.lon], { pane: 'pins', icon: L.divIcon({ className: '', iconSize: null, html: `<div style="transform:translate(-50%,-50%);font-size:${lv === 'red' ? 20 : lv === 'orange' ? 16 : 12}px;filter:drop-shadow(0 0 3px ${col})">${HZ_ICON[e.kind] || '⚠'}</div>` }) });
+        mk.bindTooltip(`${esc(e.name)}${e.mag ? ' · M' + e.mag : ''}`, { direction: 'top', className: 'cmap-tip' });
+        mk.bindPopup('…'); mk.on('popupopen', async () => { const base = `<div style="font:13px Segoe UI,sans-serif;min-width:240px;max-width:340px"><b style="color:${col}">${HZ_ICON[e.kind] || '⚠'} ${esc(e.kind)}${e.mag ? ' M' + e.mag : ''}</b> <small>(${esc(e.src)}${e.level ? ', ' + esc(e.level) : ''})</small><br>${esc(e.name)}${e.size ? '<br>' + esc(e.size) : ''}${e.acres ? `<br>${e.acres.toLocaleString()} acres${e.contained != null ? ', ' + e.contained + '% contained' : ''}` : ''}${e.tsunami ? '<br><b style="color:#ef4444">tsunami possible</b>' : ''}${e.when ? `<br><small>${esc(String(e.when).replace('T', ' ').slice(0, 16))}</small>` : ''}<br><small>reach used: about ${Math.round(e.reach)} km</small>`;
+          mk.setPopupContent(base + '<br><small>checking what is inside…</small></div>'); const hits = await impact(e); mk.setPopupContent(base + impactHtml(hits) + (e.link ? `<br><a href="${esc(e.link)}" target="_blank" rel="noopener">details</a>` : '') + '</div>'); });
+        mk.addTo(hzLayer); });
+      hazards.areas.forEach((a) => { const col = HZC[a.level] || '#f97316';
+        const g = L.geoJSON(a.geo, { style: { color: col, weight: 1.2, fillColor: col, fillOpacity: 0.16 }, pane: 'overlayPane' }).bindTooltip(esc(a.kind), { sticky: true, className: 'cmap-tip' });
+        g.bindPopup('…'); g.on('popupopen', async () => { const base = `<div style="font:13px Segoe UI,sans-serif;min-width:240px;max-width:340px"><b style="color:${col}">⚠ ${esc(a.kind)}</b> <small>(NWS, ${esc(a.level)})</small><br><small>${esc(a.name)}</small><br><small>until ${esc(a.until.replace('T', ' ').slice(0, 16))}</small>`;
+          g.setPopupContent(base + '<br><small>checking what is inside…</small></div>'); const hits = await impact(a); g.setPopupContent(base + impactHtml(hits) + '</div>'); }); g.addTo(hzLayer); });
+      drawHzBox();
+    }
+    const HzCtl = L.Control.extend({ options: { position: 'topright' }, onAdd() { const d = L.DomUtil.create('div'); d.style.marginTop = '6px'; L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); hzBox = d; drawHzBox(); return d; } });
+    async function drawHzBox() {
+      if (!hzBox) return; hzBox.replaceChildren(); if (!hazards || !cH.checked) { hzBox.style.display = 'none'; return; } hzBox.style.display = '';
+      const s = hazards.space || {}, open = get('hzOpen', false), dk = dark(), sev = Math.max(s.G || 0, s.R || 0, s.S || 0), scol = sev >= 3 ? '#ef4444' : sev >= 1 ? '#f59e0b' : '#22c55e';
+      const card = { background: dk ? 'rgba(24,26,33,.94)' : 'rgba(255,255,255,.96)', color: dk ? '#e8e9ee' : '#111', border: '1px solid ' + (dk ? '#3a3e4c' : '#ccc'), borderRadius: '8px', boxShadow: '0 2px 10px rgba(0,0,0,.35)', font: '12px Segoe UI, Arial, sans-serif' };
+      const big = hazards.events.filter((e) => /red|orange/.test(hzLevel(e))).length + hazards.areas.length;
+      hzBox.append(E('button', { onclick: () => { put('hzOpen', !open); drawHzBox(); }, style: { ...card, cursor: 'pointer', padding: '4px 10px', fontWeight: 700, display: 'flex', gap: '8px', alignItems: 'center', marginLeft: 'auto' }, title: 'Space weather (NOAA) and the hazards that matter most' },
+        E('span', { style: { color: scol } }, `☀ G${s.G ?? '?'} R${s.R ?? '?'} S${s.S ?? '?'}${s.kp != null ? ' · Kp ' + s.kp : ''}`), E('span', null, `🌪 ${big} major`), open ? ' ▴' : ' ▾'));
+      if (!open) return;
+      const panel = E('div', { style: { ...card, marginTop: '4px', padding: '6px 8px', width: 'min(360px, 62vw)', maxHeight: Math.round(box.clientHeight * 0.6) + 'px', overflow: 'auto' } },
+        E('div', { style: { fontWeight: 700 } }, '☀ Space weather (NOAA SWPC)'),
+        E('div', null, `Geomagnetic storms G${s.G} · radio blackouts R${s.R} · solar radiation S${s.S}${s.kp != null ? ' · Kp ' + s.kp : ''}`, E('small', { style: { color: '#888' } }, ' (0 quiet, 5 extreme; Kp 5+ is a storm)')),
+        ...(s.alerts || []).slice(0, 4).map((a) => E('div', { style: { fontSize: '11px', color: '#9aa0b0', margin: '3px 0' }, title: a.text }, `${a.at.slice(0, 16)}: ${a.text.slice(0, 120)}…`)),
+        E('div', { style: { fontWeight: 700, margin: '8px 0 3px' } }, '🌪 What they touch (worst first)'), E('div', { class: 'hz-list', style: { color: '#888' } }, 'checking…'));
+      hzBox.append(panel);
+      const list = [...hazards.events.filter((e) => /red|orange/.test(hzLevel(e))), ...hazards.areas]; const rows = [];
+      for (const h of list) { if (h.reach == null && !h.geo) h.reach = hzReach(h); const hits = await impact(h); rows.push([h, hits]); }
+      rows.sort((a, b) => b[1].reduce((s2, x) => s2 + x.w, 0) - a[1].reduce((s2, x) => s2 + x.w, 0));
+      const lst = panel.querySelector('.hz-list'); lst.style.color = ''; lst.replaceChildren(...rows.slice(0, 25).map(([h, hits]) => E('div', { style: { padding: '2px 0', cursor: 'pointer' }, onclick: () => { const c = h.geo ? L.geoJSON(h.geo).getBounds().getCenter() : L.latLng(h.lat, h.lon); map.setView(c, Math.max(map.getZoom(), 6)); } },
+        E('b', { style: { color: HZC[h.geo ? h.level : hzLevel(h)] || '#f97316' } }, (h.geo ? '⚠ ' : (HZ_ICON[h.kind] || '⚠') + ' ') + (h.geo ? h.kind : h.kind + (h.mag ? ' M' + h.mag : ''))), ' ', h.geo ? h.name.slice(0, 50) : h.name,
+        E('div', { style: { color: hits.length ? '#f59e0b' : '#888', fontSize: '11px', marginLeft: '14px' } }, hits.length ? `${hits.length} inside: ` + [...new Set(hits.map((x) => x.kind))].join(', ') : 'nothing we track inside'))));
+      if (!rows.length) lst.textContent = 'No orange or red events right now.';
+    }
+    new HzCtl().addTo(map);
     // which borders show at this zoom (and as ticked)
     const show = () => {
       const z = map.getZoom();
@@ -481,6 +549,7 @@ CraftPlugins.define({
       showRoads(z);
       if (cP.checked && !map.hasLayer(pinLayer)) pinLayer.addTo(map); if (!cP.checked && map.hasLayer(pinLayer)) map.removeLayer(pinLayer);
       if (cT.checked && !map.hasLayer(routeLayer)) { routeLayer.addTo(map); drawRoutes(); } if (!cT.checked && map.hasLayer(routeLayer)) map.removeLayer(routeLayer);
+      if (cH.checked) { if (!map.hasLayer(hzLayer)) hzLayer.addTo(map); if (!hazards) loadHazards(); } else if (map.hasLayer(hzLayer)) map.removeLayer(hzLayer);
       if (cW.checked) { if (!map.hasLayer(cbLayer)) cbLayer.addTo(map); loadCables(); } else if (map.hasLayer(cbLayer)) map.removeLayer(cbLayer);
       if (cO.checked) { if (!map.hasLayer(outLayer)) outLayer.addTo(map); if (!outages) loadOutages(); } else if (map.hasLayer(outLayer)) map.removeLayer(outLayer);
       if (cA.checked) { if (!map.hasLayer(anLayer)) anLayer.addTo(map); loadAnchors(); } else if (map.hasLayer(anLayer)) map.removeLayer(anLayer);
@@ -491,7 +560,7 @@ CraftPlugins.define({
       if (cU.checked && !map.hasLayer(pubLayer)) pubLayer.addTo(map); if (!cU.checked && map.hasLayer(pubLayer)) map.removeLayer(pubLayer);
     };
     const restyle = () => { [[countries, 'countries'], [states, 'states']].forEach(([l, k]) => l && l.setStyle(style(k))); Object.values(countyLayers).forEach((l) => l.setStyle(style('counties'))); if (picked) picked.l.setStyle({ fillOpacity: 0.14 }); };
-    [cC, cS, cK, cR, cP, cU, cT, cX, cE, cB, cA, cO, cW].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties', 'roads', 'pins', 'status', 'routes', 'provider', 'exchanges', 'backbone', 'probes', 'outages', 'cables'][i], c.checked); show(); if (i === 8) drawEx(); if (i === 9) drawBbLabels(); if (i === 10) drawProbes(); if (i === 11) drawOutages(); }));
+    [cC, cS, cK, cR, cP, cU, cT, cX, cE, cB, cA, cO, cW, cH].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties', 'roads', 'pins', 'status', 'routes', 'provider', 'exchanges', 'backbone', 'probes', 'outages', 'cables', 'hazards'][i], c.checked); if (i === 13) drawHazards(); show(); if (i === 8) drawEx(); if (i === 9) drawBbLabels(); if (i === 10) drawProbes(); if (i === 11) drawOutages(); }));
     baseSel.addEventListener('change', setBase);
 
     // where the mouse is, and a kept point (click) that the coordinates box copies
