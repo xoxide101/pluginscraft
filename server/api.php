@@ -11,6 +11,14 @@ if (!$who) out(401, ['error' => 'Log in with your Craft account on this site fir
 if (!in_array($who['role'] ?? '', ['owner', 'admin'], true)) out(403, ['error' => 'Only the site’s owner or an admin may see or change this.']);
 $do = (string) ($j['do'] ?? '');
 switch ($do) {
+  // 🗺 Map: your own pins (the server, home, sites…), kept private in data/ and seen only when logged in
+  case 'map.pins': out(200, ['pins' => jread('map-pins', [])]);
+  case 'map.pins.save': {
+    $pins = [];
+    foreach (array_slice((array) ($j['pins'] ?? []), 0, 500) as $p) { $lat = (float) ($p['lat'] ?? 0); $lon = (float) ($p['lon'] ?? 0); if (abs($lat) > 90 || abs($lon) > 180) continue;
+      $pins[] = ['id' => preg_replace('/[^a-z0-9]/', '', (string) ($p['id'] ?? '')) ?: bin2hex(random_bytes(4)), 'name' => mb_substr(trim((string) ($p['name'] ?? 'Pin')), 0, 80), 'icon' => mb_substr((string) ($p['icon'] ?? '📍'), 0, 4), 'lat' => round($lat, 6), 'lon' => round($lon, 6)]; }
+    jwrite('map-pins', $pins); out(200, ['ok' => true, 'pins' => $pins]);
+  }
   case 'dynu.state': {
     require_once __DIR__ . '/dynu-lib.php'; $s = dynu_settings();
     out(200, ['settings' => ['hostnames' => $s['hostnames'], 'every' => $s['every'], 'ipv6' => $s['ipv6'], 'on' => $s['on'], 'hasPassword' => $s['hash'] !== ''],

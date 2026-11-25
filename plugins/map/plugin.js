@@ -39,12 +39,12 @@ CraftPlugins.define({
     const coords = E('code', { class: 'cpl-mono', style: { cursor: 'copy' }, title: 'The point under the mouse (click the map to keep one, click here to copy it)' }, '');
     const baseSel = E('select', { title: 'What is under the borders' }, Object.entries(BASES).map(([k, v]) => E('option', { value: k, selected: k === savedBase }, v[0])));
     const chk = (k, label, on) => { const c = E('input', { type: 'checkbox', checked: get(k, on) }); return [c, E('label', { style: { whiteSpace: 'nowrap' } }, c, ' ' + label)]; };
-    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cR, lR] = chk('roads', 'Freeways', true);
+    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cR, lR] = chk('roads', 'Freeways', true), [cP, lP] = chk('pins', '🔒 My places', true);
     const box = E('div', { style: { height: 'min(74vh, 820px)', minHeight: '320px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--line,#3a3e4c)', background: '#1b1d24' } });
     const jump = (k) => map.fitBounds(VIEWS[k], { animate: true });
     el.replaceChildren(
       E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: () => jump('world'), title: 'The whole world' }, '🌍 World'), E('button', { onclick: () => jump('usa'), title: 'The lower 48' }, '🇺🇸 USA'), E('button', { onclick: () => jump('colorado') }, '⛰ Colorado'),
-        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR),
+        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR, lP),
       box, E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, where, E('span', { style: { marginLeft: 'auto' } }, coords)));
 
     const map = L.map(box, { preferCanvas: false, worldCopyJump: true, minZoom: 1, maxZoom: 19, zoomSnap: 0.25, wheelPxPerZoomLevel: 90 });
@@ -105,6 +105,26 @@ CraftPlugins.define({
         const on = k === 'I' ? (z >= 5 && rank === 0) || (z >= 6.5 && rank <= 1) || z >= 8 : (z >= 7 && rank === 0) || (z >= 8.5 && rank <= 1) || z >= 10;
         if (on && !map.hasLayer(l)) l.addTo(map); if (!on && map.hasLayer(l)) map.removeLayer(l); });
     };
+    // 🔒 My places: your own pins, kept in PluginsCraft's private data on the server (logged in only). Right-click the map to add one.
+    let pins = [], pinLayer = L.layerGroup();
+    const pinIcon = (p) => L.divIcon({ className: '', iconSize: null, html: `<div style="transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;pointer-events:auto;cursor:pointer"><div style="background:#7c3aed;color:#fff;border:2px solid #fff;border-radius:14px;padding:2px 8px 2px 6px;font:600 12px/1.3 Segoe UI,Arial,sans-serif;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.45)">${p.icon || '📍'} ${String(p.name).replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'))}</div><div style="width:2px;height:10px;background:#7c3aed"></div><div style="width:8px;height:8px;margin-top:-4px;border-radius:50%;background:#fff;border:2px solid #7c3aed"></div></div>` });
+    const savePins = async () => { const r = await api.call({ do: 'map.pins.save', pins }); pins = r.pins; drawPins(); };
+    const drawPins = () => { pinLayer.clearLayers(); pins.forEach((p) => {
+      const ll = `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;
+      const pop = E('div', { style: { font: '13px Segoe UI, sans-serif', minWidth: '180px' } }, E('b', null, `${p.icon} ${p.name}`), E('div', { style: { fontFamily: 'Consolas, monospace', fontSize: '12px', margin: '4px 0' } }, ll),
+        E('div', { style: { display: 'flex', gap: '6px' } },
+          E('button', { onclick: () => api.copy(ll).then(() => api.toast('Copied ' + ll)) }, '⧉ Copy'),
+          E('button', { onclick: () => { const n = prompt('Name', p.name); if (n) { p.name = n.trim(); savePins().catch((e) => api.toast(e.message)); } } }, '✎ Rename'),
+          E('button', { onclick: () => { if (confirm(`Remove the pin “${p.name}”?`)) { pins = pins.filter((x) => x !== p); savePins().catch((e) => api.toast(e.message)); } } }, '✕ Remove')));
+      L.marker([p.lat, p.lon], { icon: pinIcon(p), pane: 'pins', title: p.name }).bindPopup(pop, { offset: [0, -30] }).addTo(pinLayer); }); };
+    map.createPane('pins'); map.getPane('pins').style.zIndex = 640;
+    const loadPins = async () => { if (!api.loggedIn()) { lP.title = 'Log in to see your places'; lP.style.opacity = 0.55; return; }
+      try { pins = (await api.call({ do: 'map.pins' })).pins || []; lP.style.opacity = 1; drawPins(); } catch (e) { lP.title = e.message; lP.style.opacity = 0.55; } };
+    map.on('contextmenu', (e) => {
+      if (!api.loggedIn()) { api.toast('Log in to keep your own places'); return; }
+      const n = prompt(`A pin at ${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}: its name`, 'My place'); if (!n) return;
+      pins.push({ name: n.trim(), icon: '📍', lat: e.latlng.lat, lon: L.Util.wrapNum(e.latlng.lng, [-180, 180], true) }); savePins().then(() => api.toast('Pinned: ' + n)).catch((e2) => api.toast(e2.message));
+    });
     // which borders show at this zoom (and as ticked)
     const show = () => {
       const z = map.getZoom();
@@ -114,9 +134,10 @@ CraftPlugins.define({
       if (counties && map.hasLayer(counties)) counties.bringToFront(); if (states && map.hasLayer(states)) states.bringToFront();
       if ((cS.checked || cK.checked) && z >= 3 && !states) loadUS().catch((e) => api.toast(e.message));
       showRoads(z);
+      if (cP.checked && !map.hasLayer(pinLayer)) pinLayer.addTo(map); if (!cP.checked && map.hasLayer(pinLayer)) map.removeLayer(pinLayer);
     };
     const restyle = () => [[countries, 'countries'], [states, 'states'], [counties, 'counties']].forEach(([l, k]) => l && l.setStyle(style(k)));
-    [cC, cS, cK, cR].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties', 'roads'][i], c.checked); show(); }));
+    [cC, cS, cK, cR, cP].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties', 'roads', 'pins'][i], c.checked); show(); }));
     baseSel.addEventListener('change', setBase);
 
     // where the mouse is, and a kept point (click) that the coordinates box copies
@@ -129,7 +150,7 @@ CraftPlugins.define({
     map.on('zoomend', () => { show(); if (kept) coords.textContent = '📍 ' + fmt(kept) + ` · zoom ${map.getZoom()}`; });
     map.on('moveend', () => { const c = map.getCenter(); put('view', [c.lat, c.lng, map.getZoom()]); });
 
-    countries.addTo(map); setBase();
+    countries.addTo(map); setBase(); loadPins(); window.addEventListener('craft-account', loadPins);
     const v = get('view', null), m = String((input && input.value) || '').match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
     setTimeout(() => {   // the window has its size now
       map.invalidateSize();
