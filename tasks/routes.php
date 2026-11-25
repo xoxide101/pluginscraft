@@ -34,6 +34,19 @@ function routes_dns_ok(string $ip): array {   // a resolver question (recursion 
   $rc = $h['flags'] & 0x000F; return ['ok' => $rc === 0 && $h['an'] > 0, 'ms' => $ms, 'why' => $rc ? "refused (code $rc)" : ($h['an'] ? '' : 'empty answer')];
 }
 
+// who owns a hop: its network (ASN) by Team Cymru's DNS service, asked through secure DNS; Comcast's upstreams (from ipinfo.io/AS7922) marked
+const ROUTES_UPSTREAMS = [3356 => 1, 1299 => 4, 3257 => 12, 3320 => 17, 174 => 2, 7018 => 6, 6453 => 13, 6762 => 18, 2914 => 22, 12956 => 27, 6461 => 34, 5511 => 70, 701 => 24, 6939 => 29, 3491 => 35, 6830 => 189];   // ASN => world rank
+function routes_asn(string $ip, array &$cache, int &$budget): ?array {
+  if (!preg_match('/^\d+\.\d+\.\d+\.\d+$/', $ip) || preg_match('/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/', $ip)) return null;
+  if (array_key_exists($ip, $cache['ip'])) { $a = $cache['ip'][$ip]; return $a === null ? null : ['as' => $cache['as'][$a]['as'] ?? "AS$a", 'asn' => $a]; }
+  if ($budget-- <= 0) return null;
+  $row = doh(implode('.', array_reverse(explode('.', $ip))) . '.origin.asn.cymru.com', 'TXT')[0] ?? '';
+  $asn = (int) trim(explode('|', $row)[0] ?? ''); $cache['ip'][$ip] = $asn ?: null; if (!$asn) return null;
+  if (!isset($cache['as'][$asn])) { $r = doh("AS$asn.asn.cymru.com", 'TXT')[0] ?? ''; $nm = trim(explode('|', $r)[4] ?? '');
+    $cache['as'][$asn] = ['as' => preg_replace('/,\s*[A-Z]{2}$/', '', $nm) ?: "AS$asn"]; }
+  return $cache['as'][$asn] + ['asn' => $asn];
+}
+
 function routes_parse(string $txt): array {   // busybox / Linux traceroute -n → [[hop, ip|null, ms|null], …]
   $hops = [];
   foreach (preg_split('/\r?\n/', $txt) as $l) {
@@ -62,7 +75,7 @@ function routes_task(): string {
     if ($newNames >= 15 || preg_match('/^(10\.|192\.168\.)/', $ip)) return '';
     $newNames++; $h = @gethostbyaddr($ip); return $names[$ip] = ($h && $h !== $ip) ? $h : '';
   };
-  $nodes = []; $links = []; $routes = []; $source = 'craft-trace';
+  $nodes = []; $links = []; $routes = []; $source = 'craft-trace'; $asc = jread('route-asn', ['ip' => [], 'as' => []]); $asBudget = 40;
   foreach ($targets as [$ip, $label, $group, $main]) {
     $ans = in_array($group, ['dns', 'provider'], true) ? routes_dns_ok($ip) : null;
     $f = "$d/trace/$ip.txt";
@@ -79,7 +92,10 @@ function routes_task(): string {
     foreach ($hops as $i => [$hop, $hip, $ms]) {
       if ($hip === null) { $gap = true; continue; }
       $last = $hip === $ip; $k = $hip;
-      if (!isset($nodes[$k])) $nodes[$k] = ['ip' => $hip, 'name' => $name($hip), 'kind' => routes_kind($hip, $hop, $last), 'hop' => $hop, 'ms' => $ms, 'routes' => []];
+      if (!isset($nodes[$k])) { $nodes[$k] = ['ip' => $hip, 'name' => $name($hip), 'kind' => routes_kind($hip, $hop, $last), 'hop' => $hop, 'ms' => $ms, 'routes' => []];
+        $as = routes_asn($hip, $asc, $asBudget);
+        if ($as) { $nodes[$k]['asn'] = $as['asn']; $nodes[$k]['as'] = $as['as']; if (isset(ROUTES_UPSTREAMS[$as['asn']])) $nodes[$k]['upstream'] = ROUTES_UPSTREAMS[$as['asn']];
+          if (!$last && $nodes[$k]['kind'] === 'carrier' && stripos($as['as'], 'comcast') !== false) $nodes[$k]['kind'] = 'provider'; } }
       $nodes[$k]['hop'] = min($nodes[$k]['hop'], $hop); if ($ms !== null) $nodes[$k]['ms'] = $nodes[$k]['ms'] === null ? $ms : min($nodes[$k]['ms'], $ms);
       if ($last) { $nodes[$k]['kind'] = 'destination'; $nodes[$k]['label'] = $label; $nodes[$k]['group'] = $group; $nodes[$k]['main'] = $main; $nodes[$k]['answers'] = $ans; }
       $nodes[$k]['routes'][$label] = true;
@@ -93,8 +109,11 @@ function routes_task(): string {
   // the shared links: the ones most routes pass through (the choke points)
   $all = count(array_filter($routes, fn ($r) => !empty($r['path'])));
   $choke = array_values(array_map(fn ($x) => $x['ip'], array_filter($nodes, fn ($x) => $all > 1 && count($x['routes']) === $all && $x['kind'] !== 'home')));
-  jwrite('route-names', $names);
-  jwrite('routes', ['at' => time(), 'source' => $source, 'beat' => (int) @file_get_contents("$d/trace/.beat"), 'nodes' => array_values($nodes), 'links' => array_values($links), 'routes' => $routes, 'choke' => $choke]);
+  jwrite('route-names', $names); jwrite('route-asn', $asc);
+  // the networks the routes go through (beyond Comcast), how many routes each carries
+  $carriers = []; foreach ($nodes as $x) if (!empty($x['asn']) && $x['kind'] === 'carrier') { $c = &$carriers[$x['asn']]; $c = $c ?? ['asn' => $x['asn'], 'as' => $x['as'], 'upstream' => $x['upstream'] ?? null, 'routes' => []]; foreach ($x['routes'] as $r) $c['routes'][$r] = true; unset($c); }
+  foreach ($carriers as &$c) $c['routes'] = count($c['routes']); unset($c); usort($carriers, fn ($a, $b) => $b['routes'] <=> $a['routes']);
+  jwrite('routes', ['at' => time(), 'source' => $source, 'beat' => (int) @file_get_contents("$d/trace/.beat"), 'nodes' => array_values($nodes), 'links' => array_values($links), 'routes' => $routes, 'choke' => $choke, 'carriers' => $carriers]);
   $ok = count(array_filter($routes, fn ($r) => $r['reached'])); $dn = array_filter($routes, fn ($r) => $r['answers'] !== null); $dok = count(array_filter($dn, fn ($r) => $r['answers']['ok']));
   return "$ok of " . count($routes) . " routes reach the end, $dok of " . count($dn) . ' DNS servers answer (' . $source . ')' . ($choke ? '; shared by all: ' . implode(', ', $choke) : '');
 }
