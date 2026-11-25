@@ -113,6 +113,6 @@
   }
   function warm() { catalog().catch(() => {}); }
   function setOff(id, on) { const l = offList().filter((x) => x !== id); if (on) l.push(id); try { localStorage.setItem(OFF(), JSON.stringify(l)); } catch (e) { /* blocked */ } }
-  window.CraftPlugins = { base: BASE, define, list: async ({ takes } = {}) => (await catalog()).filter((c) => !takes || (c.takes || []).includes(takes)), open, run, offer, menu, warm, setOff, isOff: (id) => offList().includes(id), api };
+  window.CraftPlugins = { base: BASE, define, list: async ({ takes } = {}) => (await catalog()).filter((c) => !takes || (c.takes || []).includes(takes)), open, run, offer, menu, warm, setOff, isOff: (id) => offList().includes(id), api, css };
   warm();
 })();

@@ -22,6 +22,11 @@
   .card .k { display: flex; gap: 4px; flex-wrap: wrap; } .card .k span { font-size: 11px; padding: 1px 7px; border-radius: 9px; background: var(--panel-2); color: var(--dim); }
   .card .sw { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--dim); }
   .empty { color: var(--dim); padding: 30px; text-align: center; }
+  .use { font-size: 12px; } .use button { background: var(--panel-2); color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; cursor: pointer; font: inherit; }
+  .snip { margin: 10px 0; } .snip h4 { margin: 0 0 4px; font-size: 13px; } .snip p { margin: 0 0 4px; color: var(--dim); font-size: 12.5px; }
+  .snip pre { position: relative; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 0; overflow: auto; font: 12px/1.45 Consolas, monospace; white-space: pre; }
+  .snip pre button { position: absolute; top: 4px; right: 4px; font: 11px "Segoe UI", sans-serif; }
+  .guide { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px 10px; margin-top: 22px; }
   footer.statusbar { position: fixed; bottom: 0; left: 0; right: 0; display: flex; gap: 12px; padding: 3px 12px; font-size: 12px; color: var(--dim); background: var(--panel); border-top: 1px solid var(--line); }
 </style>
 </head>
@@ -30,6 +35,7 @@
   <p class="intro">Mini tools every Craft app can use: from its 🧩 Tools menu, or by right-clicking something a tool takes (a domain, an e-mail address, some text…). They are kept here and loaded only when used.</p>
   <div class="bar"><input type="search" id="q" placeholder="🔍 Find a tool"></div>
   <div id="list"></div>
+  <div class="guide" id="guide"></div>
 </main>
 <footer class="statusbar"><span id="status">Ready</span><span style="margin-left:auto" id="where"></span></footer>
 <script src="craft-titlebar.js"></script>
@@ -49,18 +55,57 @@
       return E('div', { class: 'card' + (off ? ' off' : ''), title: 'Open ' + c.name, onclick: (e) => { if (!e.target.closest('label')) CraftPlugins.open(c.id, null); } },
         E('div', { class: 't' }, E('span', { class: 'ic' }, c.icon || '🧩'), c.name), E('div', { class: 'a' }, c.about),
         (c.takes || []).length ? E('div', { class: 'k' }, (c.takes || []).map((t) => E('span', { title: `Right-click ${TYPES[t] || t} in a Craft app: ${(c.verbs || {})[t] || c.name}` }, '↳ ' + (TYPES[t] || t)))) : null,
-        E('div', { class: 'sw' }, E('span', null, c.id), E('label', null, E('input', { type: 'checkbox', checked: !off, onchange: (e) => { CraftPlugins.setOff(c.id, !e.target.checked); draw(); } }), ' on in this browser')));
+        E('div', { class: 'sw' }, E('span', { class: 'use' }, E('button', { title: 'How to use it from an app, a web page, a link or the AI', onclick: (e) => { e.stopPropagation(); useIt(c); } }, '</> Use it'), ' ', c.id), E('label', null, E('input', { type: 'checkbox', checked: !off, onchange: (e) => { CraftPlugins.setOff(c.id, !e.target.checked); draw(); } }), ' on in this browser')));
     }))]) : [E('div', { class: 'empty' }, 'No tool found.')]));
     $('#status').textContent = `${cards.length} tool${cards.length === 1 ? '' : 's'}`;
   }
   $('#q').addEventListener('input', draw);
+  // ---- using the tools from other places: snippets to copy
+  const HOST = CraftPlugins.base;   // (where PluginsCraft is: http://…/craft/pluginscraft/)
+  const pre = (code) => E('pre', null, E('button', { onclick: (e) => { CraftPlugins.api.copy(code).then((x) => CraftPlugins.api.toast(x ? 'Copied' : 'Could not copy')); e.stopPropagation(); } }, 'Copy'), code);
+  const snip = (title, note, code) => E('div', { class: 'snip' }, E('h4', null, title), note ? E('p', null, note) : null, pre(code));
+  function snippets(c) {
+    const ex = c.example || '', t = (c.takes || [])[0], val = ex ? `{ value: ${JSON.stringify(ex)} }` : 'null';
+    return [
+      snip('A link that opens it', 'Anywhere a link works: a bookmark, a note, an e-mail, another page.', `${HOST}?tool=${c.id}${ex ? '&value=' + encodeURIComponent(ex) : ''}`),
+      snip('In any web page', 'Two lines in the page (from your own server: the tools load from PluginsCraft only).',
+        `<script src="${HOST}craft-plugins.js"></script>\n<button onclick="CraftPlugins.open('${c.id}', ${val.replace(/"/g, '&quot;')})">${c.icon || '🧩'} ${c.name}</button>`),
+      snip('Its result in code', 'run() gives the result as data, without a window (for your own pages and scripts).',
+        `const result = await CraftPlugins.run('${c.id}', ${val});\nconsole.log(result);`),
+      t ? snip('In a Craft app’s right-click menu', `Tools that take ${TYPES[t] || t} are offered by themselves: the app passes what is under the mouse.`,
+        `menu(x, y, [\n  ...yourItems,\n  ...CraftPlugins.offer('${t}', ${ex ? JSON.stringify(ex) : 'value'}),   // → [['🧩 ${(c.verbs || {})[t] || c.name}', open it]]\n]);`) : null,
+      snip('For the AI', 'An AI with these tools (in a Craft app) runs it as a command and reads the result.',
+        `CraftPlugins.run('${c.id}', ${val})   // takes: ${(c.takes || []).join(', ') || 'nothing'} · gives: ${(c.gives || []).join(', ')}`),
+    ];
+  }
+  function useIt(c) {
+    CraftPlugins.css();
+    const back = E('div', { class: 'cpl-back', onmousedown: (e) => { if (e.target === back) back.remove(); } },
+      E('div', { class: 'cpl-win' }, E('div', { class: 'cpl-head' }, E('span', null, c.icon || '🧩'), E('b', null, 'Use ' + c.name + ' from other places'), E('button', { onclick: () => back.remove() }, '✕')),
+        E('div', { class: 'cpl-body' }, ...snippets(c))));
+    document.body.append(back);
+  }
+  function guide() {
+    $('#guide').replaceChildren(E('h2', null, 'Using the tools from other places'),
+      snip('1. In a Craft app', 'Copy craft-plugins.js into the app’s js/ folder (it finds PluginsCraft beside the app on the server by itself) and load it after the title bar:',
+        `<script src="js/craft-titlebar.js"></script>\n<script src="js/craft-plugins.js"></script>\n\n// the title bar's menus: a 🧩 Mini tools menu\nmenus: () => [['File', […]], ['🧩 Mini tools', CraftPlugins.menu()]],\n\n// a right-click on a message: the tools that take an e-mail address\nmenu(x, y, [...items, ...CraftPlugins.offer('email', sender)]);`),
+      snip('2. In any web page on your server', 'Point it at PluginsCraft and call a tool:',
+        `<script src="${HOST}craft-plugins.js"></script>\n<script>\n  CraftPlugins.open('domain-check', { value: 'example.com' });          // a window, for people\n  CraftPlugins.run('hashes', { value: 'hello world' })              // data, for code\n    .then((r) => console.log(r.sha256));\n</script>`),
+      snip('3. From a link', 'Any tool opens straight from its address (value is optional):', `${HOST}?tool=dns-lookup&value=example.com\n${HOST}?tool=my-ip`),
+      snip('4. A new tool', 'One file and one card. The file:',
+        `// plugins/word-count/plugin.js\nCraftPlugins.define({\n  id: 'word-count',\n  run(input) { const t = String(input.value || ''); return { words: (t.match(/\\S+/g) || []).length, characters: t.length }; },\n  ui(el, input, api) {\n    const box = api.el('textarea', { value: input && input.value || '' }), out = api.el('div');\n    const go = () => { const r = this.run({ value: box.value }); out.textContent = r.words + ' words, ' + r.characters + ' characters'; };\n    box.addEventListener('input', go); el.append(box, out); go();\n  },\n});`),
+      snip('', 'And its card in plugins/catalog.js:', `{ id: 'word-count', name: 'Word count', icon: '🔢', group: 'Text', about: 'Words and characters of a text',\n  takes: ['text'], gives: ['report'], verbs: { text: 'Count the words' } },`));
+  }
+  // a link that opens a tool: ?tool=id&value=…
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('tool')) setTimeout(() => CraftPlugins.open(qs.get('tool'), qs.has('value') ? { value: qs.get('value') } : null), 50);
   if (window.CraftTitlebar) {
     const tb = CraftTitlebar({ appName: 'PluginsCraft', storageKey: 'pluginscraft', colors: ['#7c3aed', '#4c1d95'], mount: document.body, logo: LOGO, toast: (t) => CraftPlugins.api.toast(t),
       menus: () => [['Tools', CraftPlugins.menu().slice(0, -1)]], quick: [], getTitle: () => 'Mini tools', getStatus: () => ({ text: `${cards.length} tools` }), getInfo: () => [] });
     if (tb) document.body.prepend(tb.el);
   }
   $('#where').textContent = location.host || 'this computer';
-  CraftPlugins.list().then((c) => { cards = c; draw(); }).catch((e) => { $('#list').replaceChildren(E('div', { class: 'empty' }, e.message)); });
+  CraftPlugins.list().then((c) => { cards = c; draw(); guide(); }).catch((e) => { $('#list').replaceChildren(E('div', { class: 'empty' }, e.message)); });
   const ic = document.createElement('link'); ic.rel = 'icon'; ic.href = 'data:image/svg+xml,' + encodeURIComponent(LOGO.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')); document.head.append(ic);
 })();
 </script>
