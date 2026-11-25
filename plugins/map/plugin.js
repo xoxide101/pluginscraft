@@ -12,7 +12,7 @@ CraftPlugins.define({
     if (!document.querySelector('link[data-cmap]')) document.head.append(E('link', { rel: 'stylesheet', href: B + 'lib/leaflet.css', 'data-cmap': '1' }),
       // popups dark like the tool's window (its buttons and boxes are dark: on Leaflet's white they came out black)
       E('style', { 'data-cmap': '2' }, '.cmap .leaflet-popup-content-wrapper,.cmap .leaflet-popup-tip{background:var(--panel,#1f2129);color:var(--text,#e8e9ee);border:1px solid var(--line,#3a3e4c);box-shadow:0 4px 16px rgba(0,0,0,.5)}'
-        + '.cmap .cmap-flow{stroke-dasharray:7 9;stroke-linecap:round;animation:cmapflow 1.1s linear infinite}@keyframes cmapflow{to{stroke-dashoffset:-16}}@media (prefers-reduced-motion:reduce){.cmap .cmap-flow{animation:none}}.cmap .cmap-tip{background:rgba(17,24,39,.85);color:#fff;border:0;box-shadow:none;font:600 11px Segoe UI,sans-serif;padding:1px 6px}.cmap .cmap-tip:before{display:none}.cmap .leaflet-popup-content{margin:10px 14px}.cmap .leaflet-popup-content a{color:#93c5fd}.cmap a.leaflet-popup-close-button{color:#9aa0b0}'
+        + '.cmap .cmap-glow{filter:drop-shadow(0 0 2px rgba(245,158,11,.7))}.cmap .cmap-flow{stroke-dasharray:7 9;stroke-linecap:round;animation:cmapflow 1.1s linear infinite}@keyframes cmapflow{to{stroke-dashoffset:-16}}@media (prefers-reduced-motion:reduce){.cmap .cmap-flow{animation:none}}.cmap .cmap-tip{background:rgba(17,24,39,.85);color:#fff;border:0;box-shadow:none;font:600 11px Segoe UI,sans-serif;padding:1px 6px}.cmap .cmap-tip:before{display:none}.cmap .leaflet-popup-content{margin:10px 14px}.cmap .leaflet-popup-content a{color:#93c5fd}.cmap a.leaflet-popup-close-button{color:#9aa0b0}'
         + '.cmap input[type=text],.cmap select{background:var(--panel-2,#2a2d38);color:inherit;border:1px solid var(--line,#3a3e4c);border-radius:5px;padding:2px 6px;font:inherit}'
         + '.cmap .leaflet-popup-content button{background:var(--panel-2,#2a2d38);color:var(--text,#e8e9ee);border:1px solid var(--line,#3a3e4c);border-radius:6px;padding:3px 9px;cursor:pointer;font:12.5px Segoe UI,sans-serif}.cmap .leaflet-popup-content button:hover{border-color:#7c3aed}'));
     const win = el.closest('.cpl-win'); if (win) { win.style.width = 'min(1400px, 98vw)'; win.style.maxHeight = '96vh'; }
@@ -44,14 +44,14 @@ CraftPlugins.define({
     const coords = E('code', { class: 'cpl-mono', style: { cursor: 'copy' }, title: 'The point under the mouse (click the map to keep one, click here to copy it)' }, '');
     const baseSel = E('select', { title: 'What is under the borders' }, Object.entries(BASES).map(([k, v]) => E('option', { value: k, selected: k === savedBase }, v[0])));
     const chk = (k, label, on) => { const c = E('input', { type: 'checkbox', checked: get(k, on) }); return [c, E('label', { style: { whiteSpace: 'nowrap' } }, c, ' ' + label)]; };
-    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cR, lR] = chk('roads', 'Freeways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true), [cE, lE] = chk('exchanges', '🔗 Exchanges', true);
+    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cR, lR] = chk('roads', 'Freeways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true), [cE, lE] = chk('exchanges', '🔗 Exchanges', true), [cB, lB] = chk('backbone', '🛤 Backbone', true);
     const rMode = E('select', { title: 'Routes on the real map (hops at their buildings and cities), or as rings round home', style: { marginLeft: '2px' }, onchange: (e) => { put('routesMode', e.target.value); typeof drawRoutes === 'function' && drawRoutes(); } },
       E('option', { value: 'map', selected: get('routesMode', 'map') === 'map' }, 'on the map'), E('option', { value: 'rings', selected: get('routesMode', 'map') === 'rings' }, 'as rings'));
     const box = E('div', { class: 'cmap', style: { height: 'min(74vh, 820px)', minHeight: '320px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--line,#3a3e4c)', background: '#1b1d24' } });
     const jump = (k) => map.fitBounds(VIEWS[k], { animate: true });
     el.replaceChildren(
       E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: () => jump('world'), title: 'The whole world' }, '🌍 World'), E('button', { onclick: () => jump('usa'), title: 'The lower 48' }, '🇺🇸 USA'), E('button', { onclick: () => jump('colorado') }, '⛰ Colorado'),
-        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR, lX, lE, lU, lP, lT, rMode),
+        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR, lB, lX, lE, lU, lP, lT, rMode),
       box, E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, where, E('span', { style: { marginLeft: 'auto' } }, coords)));
 
     const map = L.map(box, { preferCanvas: false, worldCopyJump: true, minZoom: 1, maxZoom: 19, zoomSnap: 0.25, wheelPxPerZoomLevel: 90 });
@@ -307,6 +307,26 @@ CraftPlugins.define({
           .bindPopup(() => `<div style="font:13px Segoe UI,sans-serif;min-width:230px"><b>🔗 ${esc(x[1])}</b>${x[2] && x[2] !== x[1] ? `<br><small>${esc(x[2])}</small>` : ''}<br>${esc(x[3])}, ${esc(x[4])}<br>${x[5]} networks meet here · ${x[8].length} building${x[8].length === 1 ? '' : 's'}${x[8].length ? '<br><small>' + x[8].slice(0, 8).map((i) => { const f = E2.fac.find((ff) => ff[0] === i); return f ? esc(f[1]) : ''; }).filter(Boolean).join('<br>') + '</small>' : ''}<br><a href="https://www.peeringdb.com/ix/${x[0]}" target="_blank" rel="noopener">PeeringDB</a></div>`).addTo(exLayer); });
     }
     map.on('moveend', () => cE.checked && exIx && drawEx());
+    // 🛤 Backbone (a best guess from PeeringDB): the cities where networks meet, linked to the ones they share the most networks with;
+    // in the US the links follow the interstates (fiber runs in the highway and rail corridors), elsewhere straight. Cities named by size and zoom.
+    let bbP = null; const bbLayer = L.layerGroup(), bbLabels = L.layerGroup();
+    const loadBb = () => bbP || (bbP = load('backbone.js').then(() => { buildBb(); drawBbLabels(); }).catch((e) => { bbP = null; api.toast(e.message); }));
+    function buildBb() {
+      const BB = window.CraftMapData.backbone, M = BB.metros, max = Math.max(...BB.links.map((l) => l[2]));
+      BB.links.forEach((l, i) => { const a = M[l[0]], b = M[l[1]], path = BB.corridors[i] ? BB.corridors[i].map(([x, y]) => [y, x]) : [[a[2], a[3]], [b[2], b[3]]];
+        L.polyline(path, { color: '#f59e0b', weight: 1 + 4 * Math.sqrt(l[2] / max), opacity: BB.corridors[i] ? 0.7 : 0.45, pane: 'overlayPane', className: 'cmap-glow' })
+          .bindTooltip(`${esc(a[0])} ⇄ ${esc(b[0])}`, { sticky: true, className: 'cmap-tip' })
+          .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:220px"><b>🛤 ${esc(a[0])} ⇄ ${esc(b[0])}</b><br>${l[2]} networks are in both cities · about ${l[4].toLocaleString()} km apart<br>${BB.corridors[i] ? 'Drawn along the interstates (the likely fiber corridor)' : 'Drawn straight (no corridor data here yet)'}<br><small style="color:#9aa0b0">a best guess from PeeringDB, not a carrier's map</small></div>`).addTo(bbLayer); });
+      M.forEach((m) => L.circleMarker([m[2], m[3]], { radius: 2.5 + Math.min(9, Math.sqrt(m[4]) / 3), color: '#fff', weight: 1, fillColor: '#06b6d4', fillOpacity: 0.85, pane: 'shields' })
+        .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:220px"><b>${esc(m[0])}</b>, ${esc(m[1])}<br>${m[4]} networks meet here · about ${m[5].toLocaleString()} Gbps of exchange ports<br><small>${m[6].map(esc).join(', ')}</small></div>`).addTo(bbLayer));
+    }
+    function drawBbLabels() {
+      bbLabels.clearLayers(); const BB = (window.CraftMapData || {}).backbone; if (!BB || !cB.checked) return;
+      const z = map.getZoom(), min = z < 3 ? 400 : z < 4 ? 200 : z < 5 ? 90 : z < 6 ? 35 : 0, view = map.getBounds();
+      BB.metros.filter((m) => m[4] >= min && view.contains([m[2], m[3]])).forEach((m) => L.marker([m[2], m[3]], { pane: 'shields', interactive: false, keyboard: false,
+        icon: L.divIcon({ className: '', iconSize: null, html: `<div style="transform:translate(9px,-50%);font:600 ${m[4] >= 200 ? 12 : 10.5}px Segoe UI,sans-serif;color:#e0f2fe;white-space:nowrap;text-shadow:0 0 3px #000,0 0 3px #000,0 0 6px #0369a1">${esc(m[0])}</div>` }) }).addTo(bbLabels));
+    }
+    map.on('moveend', () => cB.checked && bbP && drawBbLabels());
     // which borders show at this zoom (and as ticked)
     const show = () => {
       const z = map.getZoom();
@@ -320,12 +340,13 @@ CraftPlugins.define({
       showRoads(z);
       if (cP.checked && !map.hasLayer(pinLayer)) pinLayer.addTo(map); if (!cP.checked && map.hasLayer(pinLayer)) map.removeLayer(pinLayer);
       if (cT.checked && !map.hasLayer(routeLayer)) { routeLayer.addTo(map); drawRoutes(); } if (!cT.checked && map.hasLayer(routeLayer)) map.removeLayer(routeLayer);
+      if (cB.checked) { [bbLayer, bbLabels].forEach((l) => !map.hasLayer(l) && l.addTo(map)); loadBb(); } else [bbLayer, bbLabels].forEach((l) => map.hasLayer(l) && map.removeLayer(l));
       if (cE.checked) { if (!map.hasLayer(exLayer)) exLayer.addTo(map); loadEx(); } else if (map.hasLayer(exLayer)) map.removeLayer(exLayer);
       if (cX.checked) { loadProvider(); if (!map.hasLayer(provLayer)) provLayer.addTo(map); } else if (map.hasLayer(provLayer)) map.removeLayer(provLayer);
       if (cU.checked && !map.hasLayer(pubLayer)) pubLayer.addTo(map); if (!cU.checked && map.hasLayer(pubLayer)) map.removeLayer(pubLayer);
     };
     const restyle = () => { [[countries, 'countries'], [states, 'states']].forEach(([l, k]) => l && l.setStyle(style(k))); Object.values(countyLayers).forEach((l) => l.setStyle(style('counties'))); if (picked) picked.l.setStyle({ fillOpacity: 0.14 }); };
-    [cC, cS, cK, cR, cP, cU, cT, cX, cE].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties', 'roads', 'pins', 'status', 'routes', 'provider', 'exchanges'][i], c.checked); show(); if (i === 8) drawEx(); }));
+    [cC, cS, cK, cR, cP, cU, cT, cX, cE, cB].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties', 'roads', 'pins', 'status', 'routes', 'provider', 'exchanges', 'backbone'][i], c.checked); show(); if (i === 8) drawEx(); if (i === 9) drawBbLabels(); }));
     baseSel.addEventListener('change', setBase);
 
     // where the mouse is, and a kept point (click) that the coordinates box copies
