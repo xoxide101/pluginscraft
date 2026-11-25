@@ -471,7 +471,7 @@ CraftPlugins.define({
     // 🌪 Hazards (public): GDACS, USGS, NWS, NIFC, NHC events with their reach; what is inside each reach (the impact); NOAA space weather in a corner
     let hazards = null, hzBox = null; const hzLayer = L.layerGroup();
     const HZ_ICON = { earthquake: '🌐', 'tropical cyclone': '🌀', flood: '🌊', volcano: '🌋', drought: '☀', wildfire: '🔥', tsunami: '🌊' };
-    const hzLevel = (e) => e.kind === 'earthquake' && e.src === 'USGS' ? (e.mag >= 6 ? 'red' : e.mag >= 4.5 ? 'orange' : 'yellow') : e.src === 'NIFC' ? (e.acres >= 10000 ? 'red' : 'orange') : e.src === 'NHC' ? 'red' : (e.level || 'green');
+    const hzLevel = (e) => e.kind === 'earthquake' && e.src === 'USGS' ? (e.mag >= 6 ? 'red' : e.mag >= 4.5 ? 'orange' : 'yellow') : e.src === 'NIFC' ? (e.acres >= 50000 ? 'red' : e.acres >= 5000 ? 'orange' : 'yellow') : e.src === 'NHC' ? 'red' : (e.level || 'green');
     const HZC = { red: '#ef4444', orange: '#f97316', yellow: '#eab308', green: '#22c55e', extreme: '#ef4444', severe: '#f97316' };
     const hzReach = (e) => e.kind === 'earthquake' ? (e.mag >= 7.5 ? 400 : e.mag >= 7 ? 250 : e.mag >= 6 ? 120 : e.mag >= 5 ? 50 : e.mag ? 20 : ({ red: 250, orange: 120 }[e.level] || 40))
       : e.src === 'NIFC' ? 5 + Math.sqrt(e.acres || 0) / 20 : e.src === 'NHC' ? 400 : (({ red: 300, orange: 150 }[e.level] || 60) * (/cyclone|flood|drought/.test(e.kind) ? 2 : 1));
