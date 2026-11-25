@@ -69,7 +69,7 @@
     return [
       snip('A link that opens it', 'Anywhere a link works: a bookmark, a note, an e-mail, another page.', `${HOST}?tool=${c.id}${ex ? '&value=' + encodeURIComponent(ex) : ''}`),
       snip('In any web page', 'Two lines in the page (from your own server: the tools load from PluginsCraft only).',
-        `<script src="${HOST}craft-plugins.js"></script>\n<button onclick="CraftPlugins.open('${c.id}', ${val.replace(/"/g, '&quot;')})">${c.icon || '🧩'} ${c.name}</button>`),
+        `<script src="${HOST}craft-plugins.js"><\/script>\n<button onclick="CraftPlugins.open('${c.id}', ${val.replace(/"/g, '&quot;')})">${c.icon || '🧩'} ${c.name}</button>`),
       snip('Its result in code', 'run() gives the result as data, without a window (for your own pages and scripts).',
         `const result = await CraftPlugins.run('${c.id}', ${val});\nconsole.log(result);`),
       t ? snip('In a Craft app’s right-click menu', `Tools that take ${TYPES[t] || t} are offered by themselves: the app passes what is under the mouse.`,
@@ -88,9 +88,9 @@
   function guide() {
     $('#guide').replaceChildren(E('h2', null, 'Using the tools from other places'),
       snip('1. In a Craft app', 'Copy craft-plugins.js into the app’s js/ folder (it finds PluginsCraft beside the app on the server by itself) and load it after the title bar:',
-        `<script src="js/craft-titlebar.js"></script>\n<script src="js/craft-plugins.js"></script>\n\n// the title bar's menus: a 🧩 Mini tools menu\nmenus: () => [['File', […]], ['🧩 Mini tools', CraftPlugins.menu()]],\n\n// a right-click on a message: the tools that take an e-mail address\nmenu(x, y, [...items, ...CraftPlugins.offer('email', sender)]);`),
+        `<script src="js/craft-titlebar.js"><\/script>\n<script src="js/craft-plugins.js"><\/script>\n\n// the title bar's menus: a 🧩 Mini tools menu\nmenus: () => [['File', […]], ['🧩 Mini tools', CraftPlugins.menu()]],\n\n// a right-click on a message: the tools that take an e-mail address\nmenu(x, y, [...items, ...CraftPlugins.offer('email', sender)]);`),
       snip('2. In any web page on your server', 'Point it at PluginsCraft and call a tool:',
-        `<script src="${HOST}craft-plugins.js"></script>\n<script>\n  CraftPlugins.open('domain-check', { value: 'example.com' });          // a window, for people\n  CraftPlugins.run('hashes', { value: 'hello world' })              // data, for code\n    .then((r) => console.log(r.sha256));\n</script>`),
+        `<script src="${HOST}craft-plugins.js"><\/script>\n<script>\n  CraftPlugins.open('domain-check', { value: 'example.com' });          // a window, for people\n  CraftPlugins.run('hashes', { value: 'hello world' })              // data, for code\n    .then((r) => console.log(r.sha256));\n<\/script>`),
       snip('3. From a link', 'Any tool opens straight from its address (value is optional):', `${HOST}?tool=dns-lookup&value=example.com\n${HOST}?tool=my-ip`),
       snip('4. A new tool', 'One file and one card. The file:',
         `// plugins/word-count/plugin.js\nCraftPlugins.define({\n  id: 'word-count',\n  run(input) { const t = String(input.value || ''); return { words: (t.match(/\\S+/g) || []).length, characters: t.length }; },\n  ui(el, input, api) {\n    const box = api.el('textarea', { value: input && input.value || '' }), out = api.el('div');\n    const go = () => { const r = this.run({ value: box.value }); out.textContent = r.words + ' words, ' + r.characters + ' characters'; };\n    box.addEventListener('input', go); el.append(box, out); go();\n  },\n});`),
