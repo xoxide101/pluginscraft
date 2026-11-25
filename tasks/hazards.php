@@ -39,6 +39,9 @@ function hazards_task(): string {
     foreach ($a['features'] ?? [] as $f) { $g = $f['geometry'] ?? null; $p = $f['properties'] ?? []; if (!$g) continue;
       $out['areas'][] = ['src' => 'NWS', 'kind' => (string) $p['event'], 'level' => strtolower((string) $p['severity']), 'name' => (string) ($p['areaDesc'] ?? ''), 'until' => (string) ($p['expires'] ?? ''), 'headline' => (string) ($p['headline'] ?? ''),
         'geo' => ['type' => $g['type'], 'coordinates' => hz_round($g['coordinates'])]]; } }
+  // USGS volcano observatories: each monitored US volcano's alert level and colour code (HANS)
+  if ($v = hz_json('https://volcanoes.usgs.gov/hans-public/api/volcano/getMonitoredVolcanoes')) { $got[] = 'USGS volcanoes'; $out['volcanoes'] = [];
+    foreach ($v as $x) $out['volcanoes'][(string) $x['vnum']] = ['level' => (string) $x['alert_level'], 'color' => strtolower((string) $x['color_code']), 'since' => (string) $x['sent_utc'], 'notice' => (string) ($x['notice_url'] ?? ''), 'obs' => (string) ($x['obs_abbr'] ?? '')]; }
   // NOAA SWPC: space weather
   $sc = hz_json('https://services.swpc.noaa.gov/products/noaa-scales.json'); $kp = hz_json('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json'); $al = hz_json('https://services.swpc.noaa.gov/products/alerts.json');
   if ($sc || $kp || $al) { $got[] = 'SWPC';

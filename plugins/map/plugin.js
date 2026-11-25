@@ -45,6 +45,9 @@ CraftPlugins.define({
     const baseSel = E('select', { title: 'What is under the borders' }, Object.entries(BASES).map(([k, v]) => E('option', { value: k, selected: k === savedBase }, v[0])));
     const chk = (k, label, on) => { const c = E('input', { type: 'checkbox', checked: get(k, on) }); return [c, E('label', { style: { whiteSpace: 'nowrap' } }, c, ' ' + label)]; };
     const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cR, lR] = chk('roads', 'Freeways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true), [cE, lE] = chk('exchanges', '🔗 Exchanges', true), [cB, lB] = chk('backbone', '🛤 Backbone', true), [cA, lA] = chk('probes', '📶 Probes', true), [cO, lO] = chk('outages', '⚠ Outages', true), [cW, lW] = chk('cables', '🌊 Cables', true), [cH, lH] = chk('hazards', '🌪 Hazards', true);
+    const [gP, lgP] = chk('g-plates', 'Plates', true), [gL, lgL] = chk('g-large', 'Large', true), [gM, lgM] = chk('g-medium', 'Medium', true), [gN, lgN] = chk('g-minor', 'Minor (zoomed in)', false),
+      [gV, lgV] = chk('g-volc', '🌋 Volcanoes', true), [gS, lgS] = chk('g-super', '⬢ Supervolcanoes', true);
+    const geoRow = E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, E('span', { class: 'cpl-dim' }, '⛰ Geology:'), lgP, E('span', { class: 'cpl-dim' }, 'Faults:'), lgL, lgM, lgN, lgV, lgS);
     const rMode = E('select', { title: 'Routes on the real map (hops at their buildings and cities), or as rings round home', style: { marginLeft: '2px' }, onchange: (e) => { put('routesMode', e.target.value); typeof drawRoutes === 'function' && drawRoutes(); } },
       E('option', { value: 'map', selected: get('routesMode', 'map') === 'map' }, 'on the map'), E('option', { value: 'rings', selected: get('routesMode', 'map') === 'rings' }, 'as rings'));
     const box = E('div', { class: 'cmap', style: { height: 'min(74vh, 820px)', minHeight: '320px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--line,#3a3e4c)', background: '#1b1d24' } });
@@ -58,7 +61,7 @@ CraftPlugins.define({
     el.replaceChildren(
       E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: () => jump('world'), title: 'The whole world' }, '🌍 World'), E('button', { onclick: () => jump('usa'), title: 'The lower 48' }, '🇺🇸 USA'), E('button', { onclick: () => jump('colorado') }, '⛰ Colorado'),
         E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR, lH, lW, lB, lA, lO, lX, lE, lU, lP, lT, rMode),
-      netRow, box, E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, where, E('span', { style: { marginLeft: 'auto' } }, coords)));
+      netRow, geoRow, box, E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, where, E('span', { style: { marginLeft: 'auto' } }, coords)));
 
     const map = L.map(box, { preferCanvas: false, worldCopyJump: true, minZoom: 1, maxZoom: 19, zoomSnap: 0.25, wheelPxPerZoomLevel: 90 });
     map.createPane('labels'); map.getPane('labels').style.zIndex = 450; map.getPane('labels').style.pointerEvents = 'none';
@@ -475,7 +478,7 @@ CraftPlugins.define({
     const HZC = { red: '#ef4444', orange: '#f97316', yellow: '#eab308', green: '#22c55e', extreme: '#ef4444', severe: '#f97316' };
     const hzReach = (e) => e.kind === 'earthquake' ? (e.mag >= 7.5 ? 400 : e.mag >= 7 ? 250 : e.mag >= 6 ? 120 : e.mag >= 5 ? 50 : e.mag ? 20 : ({ red: 250, orange: 120 }[e.level] || 40))
       : e.src === 'NIFC' ? 5 + Math.sqrt(e.acres || 0) / 20 : e.src === 'NHC' ? 400 : (({ red: 300, orange: 150 }[e.level] || 60) * (/cyclone|flood|drought/.test(e.kind) ? 2 : 1));
-    const loadHazards = async () => { try { hazards = await (await fetch(api.base + 'server/hazards.php', { cache: 'no-store' })).json(); drawHazards(); } catch (e) { /* none yet */ } };
+    const loadHazards = async () => { try { hazards = await (await fetch(api.base + 'server/hazards.php', { cache: 'no-store' })).json(); drawHazards(); if (typeof drawVolcanoes === 'function' && geoP) drawVolcanoes(); } catch (e) { /* none yet */ } };
     // the places we know, for the impact check (loaded when first asked)
     let placesP = null;
     const places = () => placesP || (placesP = Promise.all(['cables.js', 'backbone.js', 'exchanges.js', 'anchors.js', 'provider-us.js'].map((f) => load(f).catch(() => null))).then(() => {
@@ -536,6 +539,47 @@ CraftPlugins.define({
       if (!rows.length) lst.textContent = 'No orange or red events right now.';
     }
     new HzCtl().addTo(map);
+    // ⛰ Geology: plate boundaries (the world's big faults), US faults large / medium (USGS, shipped) / minor (asked live for the area on screen, zoomed in),
+    // volcanoes (US: threat and live alert level; world: NOAA), supervolcanoes and the big calderas (always named, with who watches them)
+    let geoP = null; const plLayer = L.layerGroup(), fLayers = { large: L.layerGroup(), medium: L.layerGroup(), minor: L.layerGroup() }, vLayer = L.layerGroup(), sLayer = L.layerGroup();
+    const BOUND = { 'Juan de Fuca|North America': ['Cascadia Subduction Zone', 'https://pnsn.org'], 'North America|Pacific': ['Pacific–North America boundary (San Andreas, Queen Charlotte, Aleutians)', 'https://earthquake.usgs.gov'],
+      'Gorda|North America': ['Cascadia Subduction Zone (south)', 'https://pnsn.org'], 'Cocos|North America': ['Middle America Trench', ''], 'Nazca|South America': ['Peru–Chile Trench', ''], 'Pacific|Philippine Sea': ['Mariana / Izu–Bonin trenches', ''], 'India|Eurasia': ['Himalayan front', ''] };
+    const FSTYLE = { large: ['#dc2626', 2.4], medium: ['#f97316', 1.5], minor: ['#eab308', 0.9] };
+    const faultPopup = (f, cls) => `<div style="font:13px Segoe UI,sans-serif;min-width:220px"><b style="color:${FSTYLE[cls][0]}">⚡ ${esc(f[0])}</b><br>${cls} fault${f[1] ? ' · ' + esc(f[1]) : ''}${f[2] ? '<br><small>last moved: ' + esc(f[2]) + '</small>' : ''}<br><small>slip ${cls === 'large' ? 'over 5' : cls === 'medium' ? '1 to 5' : 'under 1'} mm a year (USGS)</small>${f[3] ? `<br><a href="${esc(f[3])}" target="_blank" rel="noopener">USGS fault page</a>` : ''}</div>`;
+    const loadGeo = () => geoP || (geoP = Promise.all(['plates.js', 'faults.js', 'volcanoes.js'].map((f) => load(f).catch(() => null))).then(() => { buildGeo(); if (!hazards) loadHazards(); }));
+    function buildGeo() {
+      const D2 = window.CraftMapData;
+      (D2.plates || []).forEach(([a, b, line]) => { const k = [a, b].sort().join('|'), nm = BOUND[k] || BOUND[[b, a].join('|')] || BOUND[[a, b].join('|')];
+        L.polyline(line.map(([x, y]) => [y, x]), { color: '#b91c1c', weight: 2.8, opacity: 0.55, dashArray: '10 6', pane: 'overlayPane' }).bindTooltip(nm ? esc(nm[0]) : `${esc(a)} – ${esc(b)} plates`, { sticky: true, className: 'cmap-tip' })
+          .bindPopup(`<div style="font:13px Segoe UI,sans-serif"><b>🌍 ${nm ? esc(nm[0]) : 'Plate boundary'}</b><br>${esc(a)} and ${esc(b)} plates meet here${nm && nm[1] ? `<br><a href="${nm[1]}" target="_blank" rel="noopener">who watches it</a>` : ''}<br><small style="color:#9aa0b0">PB2002 (Bird 2003)</small></div>`).addTo(plLayer); });
+      ['large', 'medium'].forEach((cls) => ((D2.faults || {})[cls] || []).forEach((f) => L.polyline(f[4].map((ln) => ln.map(([x, y]) => [y, x])), { color: FSTYLE[cls][0], weight: FSTYLE[cls][1], opacity: 0.85, pane: 'overlayPane' })
+        .bindTooltip(esc(f[0]), { sticky: true, className: 'cmap-tip' }).bindPopup(faultPopup(f, cls)).addTo(fLayers[cls])));
+      drawVolcanoes();
+      (((D2.volcanoes || {}).supers) || []).forEach(([nm, lat, lon, where, who, url]) => L.marker([lat, lon], { pane: 'pins', icon: L.divIcon({ className: '', iconSize: null, html: `<div style="transform:translate(-50%,-50%);display:flex;align-items:center;gap:4px;white-space:nowrap"><span style="font-size:22px;color:#dc2626;filter:drop-shadow(0 0 4px #000)">⬢</span><span style="font:700 11.5px Segoe UI,sans-serif;color:#fecaca;text-shadow:0 0 3px #000,0 0 3px #000">${esc(nm)}</span></div>` }) })
+        .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:230px"><b style="color:#dc2626">⬢ ${esc(nm)}</b><br>${esc(where)}<br>A supervolcano or great caldera (a past eruption of VEI 7–8)<br>Watched by: <a href="${esc(url)}" target="_blank" rel="noopener">${esc(who)}</a></div>`).addTo(sLayer));
+    }
+    const THREAT = ['not ranked', 'very low', 'low', 'moderate', 'high', 'very high'], ACOL = { green: '#22c55e', yellow: '#eab308', orange: '#f97316', red: '#ef4444' };
+    function drawVolcanoes() {
+      vLayer.clearLayers(); const V = (window.CraftMapData || {}).volcanoes; if (!V) return; const live = (hazards && hazards.volcanoes) || {};
+      V.us.forEach(([nm, lat, lon, th, obs, page, vnum]) => { const a = live[vnum], col = a ? ACOL[a.color] || '#9aa0b0' : '#9aa0b0', sz = 8 + th * 2.2;
+        L.marker([lat, lon], { pane: 'shields', icon: L.divIcon({ className: '', iconSize: null, html: `<div style="transform:translate(-50%,-60%);width:0;height:0;border-left:${sz / 2}px solid transparent;border-right:${sz / 2}px solid transparent;border-bottom:${sz}px solid ${col};filter:drop-shadow(0 0 2px #000)${a && a.color !== 'green' ? ' drop-shadow(0 0 6px ' + col + ')' : ''}"></div>` }) })
+          .bindTooltip(`${esc(nm)}${a && a.color !== 'green' ? ' · ' + esc(a.level) : ''}`, { direction: 'top', className: 'cmap-tip' })
+          .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:220px"><b>🌋 ${esc(nm)}</b><br>National threat: <b>${THREAT[th] || '?'}</b>${a ? `<br>Now: <b style="color:${col}">${esc(a.level)} / ${esc(a.color.toUpperCase())}</b> <small>(since ${esc(a.since)})</small>${a.notice ? `<br><a href="${esc(a.notice)}" target="_blank" rel="noopener">latest notice</a>` : ''}` : '<br><small>not on the monitored list</small>'}<br>Watched by ${esc(obs || 'USGS')}${page ? ` · <a href="${esc(page)}" target="_blank" rel="noopener">its page</a>` : ''}</div>`).addTo(vLayer); });
+      V.world.forEach(([nm, cc, lat, lon, recent, el]) => L.circleMarker([lat, lon], { radius: recent ? 3.5 : 2.2, color: '#7f1d1d', weight: 0.8, fillColor: recent ? '#f97316' : '#a8a29e', fillOpacity: 0.85, pane: 'shields' })
+        .bindTooltip(esc(nm), { direction: 'top', className: 'cmap-tip' }).bindPopup(`<div style="font:13px Segoe UI,sans-serif"><b>🌋 ${esc(nm)}</b><br>${esc(cc)}${el ? ' · ' + el + ' m' : ''}<br>${recent ? 'erupted since 1800' : 'no eruption since 1800 on record'}<br><small style="color:#9aa0b0">NOAA NCEI</small></div>`).addTo(vLayer));
+    }
+    // minor faults: asked from USGS for the area on screen (zoom 8 and closer), a moment after the map stops
+    let minorT = null, minorKey = '';
+    const loadMinor = () => { clearTimeout(minorT); if (!gN.checked || map.getZoom() < 8) { fLayers.minor.clearLayers(); minorKey = ''; return; }
+      minorT = setTimeout(async () => { const b = map.getBounds(), key = b.toBBoxString(); if (key === minorKey) return; minorKey = key;
+        const q = new URLSearchParams({ where: "slip_rate in ('Between 0.2 and 1.0 mm/yr','Less than 0.2 mm/yr')", geometry: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: 'fault_name,slip_sense,age,fault_url', outSR: '4326', maxAllowableOffset: '0.001', f: 'geojson' });
+        try { const g = await (await fetch('https://earthquake.usgs.gov/arcgis/rest/services/haz/Qfaults/MapServer/21/query?' + q)).json(); fLayers.minor.clearLayers();
+          L.geoJSON(g, { style: { color: FSTYLE.minor[0], weight: FSTYLE.minor[1], opacity: 0.9 }, onEachFeature: (f, l) => { const pr = f.properties; l.bindTooltip(esc(pr.fault_name || 'fault'), { sticky: true, className: 'cmap-tip' }).bindPopup(faultPopup([pr.fault_name || 'unnamed fault', pr.slip_sense, pr.age, pr.fault_url], 'minor')); } }).addTo(fLayers.minor);
+        } catch (e) { api.toast('USGS faults did not answer'); } }, 700); };
+    map.on('moveend', loadMinor);
+    const showGeo = () => { const on = [[plLayer, gP], [fLayers.large, gL], [fLayers.medium, gM], [fLayers.minor, gN], [vLayer, gV], [sLayer, gS]];
+      if (on.some(([, c]) => c.checked)) loadGeo(); on.forEach(([l, c]) => { if (c.checked && !map.hasLayer(l)) l.addTo(map); if (!c.checked && map.hasLayer(l)) map.removeLayer(l); }); loadMinor(); };
+    [[gP, 'g-plates'], [gL, 'g-large'], [gM, 'g-medium'], [gN, 'g-minor'], [gV, 'g-volc'], [gS, 'g-super']].forEach(([c, k]) => c.addEventListener('change', () => { put(k, c.checked); showGeo(); }));
     // which borders show at this zoom (and as ticked)
     const show = () => {
       const z = map.getZoom();
@@ -549,6 +593,7 @@ CraftPlugins.define({
       showRoads(z);
       if (cP.checked && !map.hasLayer(pinLayer)) pinLayer.addTo(map); if (!cP.checked && map.hasLayer(pinLayer)) map.removeLayer(pinLayer);
       if (cT.checked && !map.hasLayer(routeLayer)) { routeLayer.addTo(map); drawRoutes(); } if (!cT.checked && map.hasLayer(routeLayer)) map.removeLayer(routeLayer);
+      showGeo();
       if (cH.checked) { if (!map.hasLayer(hzLayer)) hzLayer.addTo(map); if (!hazards) loadHazards(); } else if (map.hasLayer(hzLayer)) map.removeLayer(hzLayer);
       if (cW.checked) { if (!map.hasLayer(cbLayer)) cbLayer.addTo(map); loadCables(); } else if (map.hasLayer(cbLayer)) map.removeLayer(cbLayer);
       if (cO.checked) { if (!map.hasLayer(outLayer)) outLayer.addTo(map); if (!outages) loadOutages(); } else if (map.hasLayer(outLayer)) map.removeLayer(outLayer);

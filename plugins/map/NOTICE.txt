@@ -12,3 +12,6 @@ Street map tiles are loaded from the web when chosen: OpenStreetMap (ODbL), CART
 - anchors.js / tasks/probes-list.json: RIPE Atlas anchors (https://atlas.ripe.net), servers placed to be measured
 - networks.js: where each network is (buildings and exchanges), from PeeringDB
 - cables.js: undersea cables and landing points from TeleGeography's Submarine Cable Map (https://www.submarinecablemap.com), CC BY-NC-SA 3.0
+- plates.js: tectonic plate boundaries, Bird (2003) PB2002 via github.com/fraxen/tectonicplates (ODC-BY 1.0)
+- volcanoes.js: USGS Volcano Hazards Program (US volcanoes, threat rankings; live alert levels via USGS HANS), NOAA NCEI volcano locations (world)
+- faults.js: USGS Quaternary Fault and Fold Database (public domain)
