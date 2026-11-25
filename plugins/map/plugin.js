@@ -87,29 +87,53 @@ CraftPlugins.define({
     const shieldIcon = (t, n) => L.divIcon({ className: '', iconSize: null, html: t === 'I'
       ? `<div style="transform:translate(-50%,-50%);background:#1d4ed8;color:#fff;border:1.5px solid #fff;border-top:4px solid #dc2626;border-radius:3px 3px 9px 9px;font:700 10.5px/1 Segoe UI,Arial,sans-serif;padding:2px 4px 3px;box-shadow:0 1px 3px rgba(0,0,0,.45);white-space:nowrap">${n}</div>`
       : `<div style="transform:translate(-50%,-50%);background:#fff;color:#111;border:1.5px solid #111;border-radius:3px;font:700 10px/1 Segoe UI,Arial,sans-serif;padding:2px 4px;box-shadow:0 1px 3px rgba(0,0,0,.35);white-space:nowrap">${n}</div>` });
-    let roads = null, roadP = null; const roadSets = {}, shieldSets = {};
+    const rw = (k) => ROAD[k][1] * (map.getZoom() < 6 ? 0.55 : map.getZoom() < 8 ? 0.8 : 1);   // thinner when zoomed out
+    let roads = null, roadP = null, shieldAll = []; const roadSets = {}, shieldLayer = L.layerGroup(), shieldIcons = {};
     const loadRoads = () => roadP || (roadP = (async () => {
       await load('roads-us.js'); const R = window.CraftMapData.roads;   // SVG like the borders: only the line itself takes the mouse
       'OUI'.split('').forEach((k) => { roadSets[k] = L.geoJSON({ type: 'FeatureCollection', features: R.features.filter((f) => f.properties.t === k) }, { smoothFactor: 1.5,
-        style: () => ({ color: ROAD[k][0], weight: ROAD[k][1], opacity: 0.85 }),
-        onEachFeature: (f, l) => { l.on('mouseover', () => { l.setStyle({ weight: ROAD[k][1] + 2.5, opacity: 1 }); trail.road = f.properties.n; tell(); }); l.on('mouseout', () => { l.setStyle({ weight: ROAD[k][1], opacity: 0.85 }); trail.road = null; tell(); }); } }); });
-      R.shields.forEach(([lat, lon, k, n, rank]) => { const g = (shieldSets[k + rank] = shieldSets[k + rank] || L.layerGroup()); L.marker([lat, lon], { icon: shieldIcon(k, n), interactive: false, keyboard: false, pane: 'shields' }).addTo(g); });
+        style: () => ({ color: ROAD[k][0], weight: rw(k), opacity: 0.85 }),
+        onEachFeature: (f, l) => { l.on('mouseover', () => { l.setStyle({ weight: rw(k) + 2.5, opacity: 1 }); trail.road = f.properties.n; tell(); }); l.on('mouseout', () => { l.setStyle({ weight: rw(k), opacity: 0.85 }); trail.road = null; tell(); }); } }); });
+      shieldAll = R.shields.map(([lat, lon, k, n, rank]) => ({ ll: L.latLng(lat, lon), k, n, rank })).sort((a, b) => a.rank - b.rank || (a.k === 'I' ? -1 : 1) - (b.k === 'I' ? -1 : 1));
+      map.on('moveend', placeShields);
       roads = true; show();
     })().catch((e) => { roadP = null; throw e; }));
     map.createPane('shields'); map.getPane('shields').style.zIndex = 620; map.getPane('shields').style.pointerEvents = 'none';
     const showRoads = (z) => {
-      if (!cR.checked || z < 4) { Object.values(roadSets).concat(Object.values(shieldSets)).forEach((l) => map.hasLayer(l) && map.removeLayer(l)); return; }
+      if (!cR.checked || z < 4) { Object.values(roadSets).concat([shieldLayer]).forEach((l) => map.hasLayer(l) && map.removeLayer(l)); return; }
       if (!roads) { loadRoads().catch((e) => api.toast(e.message)); return; }
       Object.entries(roadSets).forEach(([k, l]) => { const on = z >= ROAD[k][2]; if (on && !map.hasLayer(l)) l.addTo(map); if (!on && map.hasLayer(l)) map.removeLayer(l); });
-      Object.entries(shieldSets).forEach(([key, l]) => { const k = key[0], rank = +key[1];
-        const on = k === 'I' ? (z >= 5 && rank === 0) || (z >= 6.5 && rank <= 1) || z >= 8 : (z >= 7 && rank === 0) || (z >= 8.5 && rank <= 1) || z >= 10;
-        if (on && !map.hasLayer(l)) l.addTo(map); if (!on && map.hasLayer(l)) map.removeLayer(l); });
+      Object.entries(roadSets).forEach(([k, l]) => l.setStyle({ weight: rw(k) })); if (roadSets.I && map.hasLayer(roadSets.I)) roadSets.I.bringToFront();   // interstates over the US routes that share them
+      if (!map.hasLayer(shieldLayer)) shieldLayer.addTo(map); placeShields();
     };
+    // shields only where they fit: none for the whole country, then each one at least ~150 px from any other and ~400 px from its own number
+    function placeShields() {
+      shieldLayer.clearLayers(); const z = map.getZoom(); if (!roads || !cR.checked || z < 6) return;
+      const view = map.getBounds().pad(0.05), kept = [], far = z < 8 ? 150 : 110, same = z < 8 ? 420 : 300;
+      for (const s of shieldAll) {
+        if (s.k === 'U' && z < 8) continue; if (!view.contains(s.ll)) continue;
+        const p = map.latLngToContainerPoint(s.ll);
+        if (kept.some((o) => { const d = o.p.distanceTo(p); return d < far || (o.n === s.n && o.k === s.k && d < same); })) continue;
+        kept.push({ p, n: s.n, k: s.k }); L.marker(s.ll, { icon: (shieldIcons[s.k + s.n] = shieldIcons[s.k + s.n] || shieldIcon(s.k, s.n)), interactive: false, keyboard: false, pane: 'shields' }).addTo(shieldLayer);
+        if (kept.length >= 60) break;
+      }
+    }
     // 🔒 My places: your own pins, kept in PluginsCraft's private data on the server (logged in only). Right-click the map to add one.
     let pins = [], pinLayer = L.layerGroup();
-    const pinIcon = (p) => L.divIcon({ className: '', iconSize: null, html: `<div style="transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;pointer-events:auto;cursor:pointer"><div style="background:#7c3aed;color:#fff;border:2px solid #fff;border-radius:14px;padding:2px 8px 2px 6px;font:600 12px/1.3 Segoe UI,Arial,sans-serif;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.45)">${p.icon || '📍'} ${String(p.name).replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'))}</div><div style="width:2px;height:10px;background:#7c3aed"></div><div style="width:8px;height:8px;margin-top:-4px;border-radius:50%;background:#fff;border:2px solid #7c3aed"></div></div>` });
+    const pinIcon = (p) => L.divIcon({ className: '', iconSize: null, html: `<div style="transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;pointer-events:auto;cursor:pointer"><div style="background:#7c3aed;color:#fff;border:2px solid #fff;border-radius:14px;padding:2px 8px 2px 6px;font:600 12px/1.3 Segoe UI,Arial,sans-serif;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.45)">${p.icon || '📍'} ${String(p.name).replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'))}${p.check === 'self' && home ? ` <span style="background:${home.up === home.total ? '#16a34a' : '#dc2626'};border-radius:8px;padding:0 6px;margin-left:3px">🏠 ${home.up}/${home.total}</span>` : ''}</div><div style="width:2px;height:10px;background:#7c3aed"></div><div style="width:8px;height:8px;margin-top:-4px;border-radius:50%;background:#fff;border:2px solid #7c3aed"></div></div>` });
     const savePins = async () => { const r = await api.call({ do: 'map.pins.save', pins }); pins = r.pins; drawPins(); };
-    let pinStatus = {};
+    let pinStatus = {}, home = null;
+    // 🏠 the home services (Dashy's list, checked every minute on the server): folded by Dashy's sections, what is down first
+    const homeList = () => {
+      const by = {}; Object.values(home.items).forEach((i) => (by[i.group] = by[i.group] || []).push(i));
+      return E('details', { style: { marginTop: '4px' } }, E('summary', { style: { cursor: 'pointer' } }, `🏠 Home: ${home.up} of ${home.total} up` + (home.dashy && home.dashy.stale ? ' (Dashy did not answer: its last list)' : '')),
+        E('div', { style: { maxHeight: '260px', overflow: 'auto', fontSize: '12.5px' } },
+          ...Object.entries(by).map(([g, list]) => { const dn = list.filter((i) => !i.ok).length;
+            return E('details', { open: dn > 0 }, E('summary', { style: { cursor: 'pointer', fontWeight: 600 } }, `${g} ${dn ? `(${dn} down)` : `✓ ${list.length}`}`),
+              ...list.sort((a, b) => a.ok - b.ok || a.title.localeCompare(b.title)).map((i) => E('div', { style: { display: 'flex', gap: '6px', alignItems: 'center', padding: '1px 0 1px 10px' }, title: `${i.local}\n${i.ok ? 'answered ' + (i.code || 'on its port') + ' in ' + i.ms + ' ms' : i.err}\nup ${pct(i.up24)} of the last day` },
+                E('span', { style: { color: i.ok ? '#16a34a' : '#dc2626' } }, '●'), E('a', { href: i.local, target: '_blank', rel: 'noopener', style: { color: 'inherit' } }, i.title), E('span', { style: { color: '#888', marginLeft: 'auto' } }, i.ok ? i.ms + ' ms' : 'down')))); }),
+          ...(home.bad || []).map((b) => E('div', { style: { color: '#b45309', marginTop: '4px' } }, '⚠ In Dashy: ' + b))));
+    };
     const esc = (s) => String(s ?? '').replace(/[<&>"]/g, (c) => ({ '<': '&lt;', '&': '&amp;', '>': '&gt;', '"': '&quot;' })[c]);
     const pct = (v) => (v == null ? '—' : (v >= 99.995 ? '100' : v.toFixed(v >= 99 ? 2 : 1)) + '%');
     const ago = (s) => { const d = Math.max(0, Date.now() / 1000 - s); return d < 90 ? 'just now' : d < 5400 ? Math.round(d / 60) + ' min ago' : d < 129600 ? Math.round(d / 3600) + ' h ago' : Math.round(d / 86400) + ' days ago'; };
@@ -143,6 +167,7 @@ CraftPlugins.define({
             try { p.check = watch.checked ? 'self' : ''; p.pub = lvl.value === 'hidden' ? { level: 'hidden' } : { level: lvl.value, name: pname.value.trim() || 'Server', ...(await areaOf(p, lvl.value)) };
               await savePins(); api.toast(lvl.value === 'hidden' ? 'Saved (not shown to the public)' : 'Saved: the public sees “' + p.pub.name + '” in ' + p.pub.label); setTimeout(loadPublic, 1500); }
             catch (e) { api.toast(e.message); ev.target.disabled = false; } } }, 'Save')));
+      if (p.check === 'self' && home) pop.append(homeList());
       L.marker([p.lat, p.lon], { icon: pinIcon(p), pane: 'pins', title: p.name }).bindPopup(pop, { offset: [0, -30], maxWidth: 360 }).addTo(pinLayer); }); };
     // 🟢 Status, for anyone: the public summary (server/public.php), refreshed every minute while the map is open
     const pubLayer = L.layerGroup(), LIGHT = { up: ['#16a34a', 'Up'], down: ['#dc2626', 'Down'], unknown: ['#9ca3af', 'Not known (the checks stopped)'] };
@@ -156,7 +181,7 @@ CraftPlugins.define({
     const pubTimer = setInterval(() => { if (!document.body.contains(box)) clearInterval(pubTimer); else { loadPublic(); if (api.loggedIn()) loadPins(); } }, 60000);
     map.createPane('pins'); map.getPane('pins').style.zIndex = 640;
     const loadPins = async () => { if (!api.loggedIn()) { lP.title = 'Log in to see your places'; lP.style.opacity = 0.55; return; }
-      try { const r = await api.call({ do: 'map.pins' }); pins = r.pins || []; pinStatus = r.status || {}; lP.style.opacity = 1; drawPins(); } catch (e) { lP.title = e.message; lP.style.opacity = 0.55; } };
+      try { const r = await api.call({ do: 'map.pins' }); pins = r.pins || []; pinStatus = r.status || {}; home = r.home || null; lP.style.opacity = 1; drawPins(); } catch (e) { lP.title = e.message; lP.style.opacity = 0.55; } };
     map.on('contextmenu', (e) => {
       if (!api.loggedIn()) { api.toast('Log in to keep your own places'); return; }
       const n = prompt(`A pin at ${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}: its name`, 'My place'); if (!n) return;
