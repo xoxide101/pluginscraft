@@ -1,0 +1,19 @@
+# craft-tasks: PluginsCraft's scheduled worker (the Dynu updater; the weather collector later).
+# Container Station › Applications › + Create › name it pluginscraft › paste this › Validate › Create.
+#   - network_mode: host, so its IPv6 is this server's own (the Dynu updater publishes it for the websites)
+#   - user 99:0 = the web server's user (it writes PluginsCraft's data folder, like the web side)
+#   - it starts again by itself when new PluginsCraft code is copied in
+services:
+  craft-tasks:
+    image: php:8.2-cli-alpine
+    container_name: craft-tasks
+    user: "99:0"
+    restart: unless-stopped
+    network_mode: host
+    working_dir: /app
+    command: ["php", "server/tasks.php"]
+    volumes:
+      - /share/CACHEDEV1_DATA/Web/craft/pluginscraft:/app    # the pluginscraft folder on the QNAP
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "3" }
