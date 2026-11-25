@@ -35,10 +35,13 @@ function domain_pull(string $d, string $own6, array $dynuHosts): array {
     'spf' => $spf, 'spfProblems' => $spfProblems, 'dmarc' => $dm[0] ?? '', 'dmarcPolicy' => preg_match('/\bp=(\w+)/i', $dm[0] ?? '', $m) ? strtolower($m[1]) : '',
     'ns' => array_map(fn ($x) => rtrim(strtolower($x), '.'), doh($d, 'NS')), 'txt' => array_values(array_filter($txt, fn ($t) => stripos($t, 'v=spf1') !== 0))];
   // the website
-  $ctx = stream_context_create(['http' => ['method' => 'HEAD', 'timeout' => 8, 'ignore_errors' => true, 'follow_location' => 0, 'header' => "User-Agent: PluginsCraft/1.0\r\n"]]);
-  @file_get_contents("http://$d/", false, $ctx); $hd = $http_response_header ?? []; $code = 0; $server = ''; $loc = '';
-  foreach ($hd as $h) { if (preg_match('~^HTTP/\S+\s+(\d+)~', $h, $m)) $code = (int) $m[1]; elseif (preg_match('/^Server:\s*(.+)$/i', $h, $m)) $server = trim($m[1]); elseif (preg_match('/^Location:\s*(.+)$/i', $h, $m)) $loc = trim($m[1]); }
-  $r['web'] = ['code' => $code, 'server' => $server, 'location' => $loc];
+  // (from outside first; a router that does not loop your own address back gives no answer: then this server's own web server, by the name)
+  $head = function (string $url, string $host = '') { $ctx = stream_context_create(['http' => ['method' => 'HEAD', 'timeout' => 8, 'ignore_errors' => true, 'follow_location' => 0, 'header' => "User-Agent: PluginsCraft/1.0\r\n" . ($host ? "Host: $host\r\n" : '')]]);
+    $http_response_header = []; @file_get_contents($url, false, $ctx); $code = 0; $server = ''; $loc = '';
+    foreach ($http_response_header ?? [] as $h) { if (preg_match('~^HTTP/\S+\s+(\d+)~', $h, $m)) $code = (int) $m[1]; elseif (preg_match('/^Server:\s*(.+)$/i', $h, $m)) $server = trim($m[1]); elseif (preg_match('/^Location:\s*(.+)$/i', $h, $m)) $loc = trim($m[1]); }
+    return ['code' => $code, 'server' => $server, 'location' => $loc]; };
+  $r['web'] = $head("http://$d/") + ['via' => 'outside'];
+  if (!$r['web']['code']) { $in = $head('http://127.0.0.1/', $d); if ($in['code']) $r['web'] = $in + ['via' => 'inside (this server, by name)']; }
   $r['dynuUpdater'] = in_array($d, $dynuHosts, true);
   // what needs a look
   $flags = [];
