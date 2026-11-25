@@ -9,7 +9,7 @@ mkdir -p "$D/trace"
 while true; do
   if [ -f "$D/trace-targets.txt" ]; then
     for ip in $(grep -Eo '^[0-9a-fA-F.:]+' "$D/trace-targets.txt"); do
-      traceroute -n -m 20 -w 2 -q 2 "$ip" > "$D/trace/$ip.tmp" 2>&1
+      traceroute -n -m 18 -w 1 -q 1 "$ip" > "$D/trace/$ip.tmp" 2>&1
       mv "$D/trace/$ip.tmp" "$D/trace/$ip.txt"; chmod 644 "$D/trace/$ip.txt"
     done
     date +%s > "$D/trace/.beat"

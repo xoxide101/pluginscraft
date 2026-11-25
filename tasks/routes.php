@@ -8,12 +8,30 @@ require_once __DIR__ . '/../server/common.php';
 
 // what we trace (groups: the map's layers later: DNS, provider, Dynu, Surfshark, world)
 function routes_targets(): array {
-  $t = [
-    ['1.1.1.1', 'Cloudflare DNS', 'dns'], ['8.8.8.8', 'Google DNS', 'dns'], ['9.9.9.9', 'Quad9 DNS', 'dns'], ['208.67.222.222', 'OpenDNS', 'dns'],
-    ['94.140.14.14', 'AdGuard DNS', 'dns'], ['76.76.2.0', 'Control D DNS', 'dns'], ['75.75.75.75', 'Xfinity DNS', 'provider'],
-  ];
-  $ns = @gethostbyname('ns1.dynu.com'); if ($ns && $ns !== 'ns1.dynu.com') $t[] = [$ns, 'Dynu (ns1)', 'dynu'];
+  // [address, name, group, main?]: DNS services (main and second address), Xfinity, Dynu
+  $dns = ['Quad9' => ['9.9.9.9', '149.112.112.112'], 'OpenDNS' => ['208.67.222.222', '208.67.220.220'], 'Google DNS' => ['8.8.8.8', '8.8.4.4'], 'Cloudflare DNS' => ['1.1.1.1', '1.0.0.1'],
+    'CleanBrowsing' => ['185.228.168.9', '185.228.169.9'], 'Verisign' => ['64.6.64.6', '64.6.65.6'], 'Freenom World' => ['80.80.80.80', '80.80.80.81'], 'Alternate DNS' => ['198.101.242.72', '23.253.163.53'],
+    'AdGuard DNS' => ['94.140.14.14', '94.140.15.15'], 'AdGuard (old)' => ['176.103.130.130', '176.103.130.131'], 'Level3 / Lumen' => ['209.244.0.3', '209.244.0.4'], 'DNS.WATCH' => ['84.200.69.80', '84.200.70.40'],
+    'Comodo Secure' => ['8.26.56.26', '8.20.247.20'], 'GreenTeamDNS' => ['81.218.119.11', '209.88.198.133'], 'SafeDNS' => ['195.46.39.39', '195.46.39.40'], 'OpenNIC' => ['198.206.14.241', '172.98.193.42'],
+    'SmartViper' => ['208.76.50.50', '208.76.51.51'], 'Dyn' => ['216.146.35.35', '216.146.36.36'], 'FreeDNS' => ['45.33.97.5', '37.235.1.177'], 'Yandex DNS' => ['77.88.8.8', '77.88.8.1'],
+    'UncensoredDNS' => ['91.239.100.100', '89.233.43.71'], 'Hurricane Electric' => ['74.82.42.42'], 'puntCAT' => ['109.69.8.51'], 'Neustar / UltraDNS' => ['156.154.70.1', '156.154.71.1'],
+    'Fourth Estate' => ['45.77.165.194'], 'Tenta' => ['99.192.182.100', '99.192.182.101'], 'Control D' => ['76.76.2.0', '76.76.10.0']];
+  $t = [];
+  foreach ($dns as $name => $ips) foreach ($ips as $i => $ip) $t[] = [$ip, $name . ($i ? ' (2nd)' : ''), 'dns', $i === 0];
+  $t[] = ['75.75.75.75', 'Xfinity DNS', 'provider', true]; $t[] = ['75.75.76.76', 'Xfinity DNS (2nd)', 'provider', false];
+  $ns = @gethostbyname('ns1.dynu.com'); if ($ns && $ns !== 'ns1.dynu.com') $t[] = [$ns, 'Dynu (ns1)', 'dynu', true];
   return $t;
+}
+
+// does a DNS server answer? one real question (example.com), its time
+function routes_dns_ok(string $ip): array {   // a resolver question (recursion wanted): any good answer = it works
+  $id = random_int(0, 65535); $q = pack('nnnnnn', $id, 0x0100, 1, 0, 0, 0) . chr(7) . 'example' . chr(3) . 'com' . chr(0) . pack('nn', 1, 1);
+  $t0 = microtime(true); $s = @stream_socket_client("udp://$ip:53", $en, $es, 2); if (!$s) return ['ok' => false, 'ms' => 0, 'why' => 'no socket'];
+  stream_set_timeout($s, 2); fwrite($s, $q); $r = fread($s, 1500); $ms = (int) round((microtime(true) - $t0) * 1000); fclose($s);
+  if (!$r || strlen($r) < 12) return ['ok' => false, 'ms' => $ms, 'why' => 'no answer'];
+  $h = unpack('nid/nflags/nqd/nan', substr($r, 0, 8));
+  if ($h['id'] !== $id) return ['ok' => false, 'ms' => $ms, 'why' => 'wrong answer'];
+  $rc = $h['flags'] & 0x000F; return ['ok' => $rc === 0 && $h['an'] > 0, 'ms' => $ms, 'why' => $rc ? "refused (code $rc)" : ($h['an'] ? '' : 'empty answer')];
 }
 
 function routes_parse(string $txt): array {   // busybox / Linux traceroute -n → [[hop, ip|null, ms|null], …]
@@ -45,7 +63,8 @@ function routes_task(): string {
     $newNames++; $h = @gethostbyaddr($ip); return $names[$ip] = ($h && $h !== $ip) ? $h : '';
   };
   $nodes = []; $links = []; $routes = []; $source = 'craft-trace';
-  foreach ($targets as [$ip, $label, $group]) {
+  foreach ($targets as [$ip, $label, $group, $main]) {
+    $ans = in_array($group, ['dns', 'provider'], true) ? routes_dns_ok($ip) : null;
     $f = "$d/trace/$ip.txt";
     if (is_file($f)) {   // a trace that answers with another target's address got mixed up (traces run together): not used
       $txt = preg_replace('/^traceroute to[^\n]*\n/', '', (string) file_get_contents($f)) . ' ';   // the hops only (the title names the target)
@@ -53,7 +72,7 @@ function routes_task(): string {
       if ($mixed) $f = '';
     }
     if (!is_file($f)) { $f = "$d/trace-seed/$ip.txt"; $source = 'this PC (until craft-trace runs)'; }
-    if (!is_file($f)) { $routes[$ip] = ['label' => $label, 'group' => $group, 'at' => 0, 'hops' => [], 'reached' => false]; continue; }
+    if (!is_file($f)) { $routes[$ip] = ['label' => $label, 'group' => $group, 'main' => $main, 'answers' => $ans, 'at' => 0, 'hops' => [], 'reached' => false]; continue; }
     $hops = routes_parse((string) file_get_contents($f)); $at = filemtime($f);
     $reached = false; foreach ($hops as $h) if ($h[1] === $ip) $reached = true;
     $prev = 'home'; $gap = false; $n = count($hops); $path = [];
@@ -62,12 +81,12 @@ function routes_task(): string {
       $last = $hip === $ip; $k = $hip;
       if (!isset($nodes[$k])) $nodes[$k] = ['ip' => $hip, 'name' => $name($hip), 'kind' => routes_kind($hip, $hop, $last), 'hop' => $hop, 'ms' => $ms, 'routes' => []];
       $nodes[$k]['hop'] = min($nodes[$k]['hop'], $hop); if ($ms !== null) $nodes[$k]['ms'] = $nodes[$k]['ms'] === null ? $ms : min($nodes[$k]['ms'], $ms);
-      if ($last) { $nodes[$k]['kind'] = 'destination'; $nodes[$k]['label'] = $label; $nodes[$k]['group'] = $group; }
+      if ($last) { $nodes[$k]['kind'] = 'destination'; $nodes[$k]['label'] = $label; $nodes[$k]['group'] = $group; $nodes[$k]['main'] = $main; $nodes[$k]['answers'] = $ans; }
       $nodes[$k]['routes'][$label] = true;
       $lk = "$prev>$k"; if (!isset($links[$lk])) $links[$lk] = ['from' => $prev, 'to' => $k, 'routes' => [], 'gap' => $gap, 'ms' => $ms]; $links[$lk]['routes'][$label] = true;
       $path[] = $k; $prev = $k; $gap = false;
     }
-    $routes[$ip] = ['label' => $label, 'group' => $group, 'at' => $at, 'path' => $path, 'reached' => $reached, 'ms' => $reached ? end($hops)[2] : null, 'lastHop' => $prev];
+    $routes[$ip] = ['label' => $label, 'group' => $group, 'main' => $main, 'answers' => $ans, 'at' => $at, 'path' => $path, 'reached' => $reached, 'ms' => $reached ? end($hops)[2] : null, 'lastHop' => $prev];
   }
   foreach ($nodes as &$x) { $x['routes'] = array_keys($x['routes']); } unset($x);
   foreach ($links as &$x) { $x['routes'] = array_keys($x['routes']); } unset($x);
@@ -76,8 +95,8 @@ function routes_task(): string {
   $choke = array_values(array_map(fn ($x) => $x['ip'], array_filter($nodes, fn ($x) => $all > 1 && count($x['routes']) === $all && $x['kind'] !== 'home')));
   jwrite('route-names', $names);
   jwrite('routes', ['at' => time(), 'source' => $source, 'beat' => (int) @file_get_contents("$d/trace/.beat"), 'nodes' => array_values($nodes), 'links' => array_values($links), 'routes' => $routes, 'choke' => $choke]);
-  $ok = count(array_filter($routes, fn ($r) => $r['reached']));
-  return "$ok of " . count($routes) . ' routes reach the end (' . $source . ')' . ($choke ? '; shared by all: ' . implode(', ', $choke) : '');
+  $ok = count(array_filter($routes, fn ($r) => $r['reached'])); $dn = array_filter($routes, fn ($r) => $r['answers'] !== null); $dok = count(array_filter($dn, fn ($r) => $r['answers']['ok']));
+  return "$ok of " . count($routes) . " routes reach the end, $dok of " . count($dn) . ' DNS servers answer (' . $source . ')' . ($choke ? '; shared by all: ' . implode(', ', $choke) : '');
 }
 
 return ['name' => 'Routes', 'due' => function (array $last): bool { return time() - (int) ($last['at'] ?? 0) >= 290 || (int) @filemtime(pc_data() . '/trace/.beat') > (int) ($last['at'] ?? 0); }, 'run' => function (): string { return routes_task(); }];

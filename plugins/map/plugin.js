@@ -44,12 +44,12 @@ CraftPlugins.define({
     const coords = E('code', { class: 'cpl-mono', style: { cursor: 'copy' }, title: 'The point under the mouse (click the map to keep one, click here to copy it)' }, '');
     const baseSel = E('select', { title: 'What is under the borders' }, Object.entries(BASES).map(([k, v]) => E('option', { value: k, selected: k === savedBase }, v[0])));
     const chk = (k, label, on) => { const c = E('input', { type: 'checkbox', checked: get(k, on) }); return [c, E('label', { style: { whiteSpace: 'nowrap' } }, c, ' ' + label)]; };
-    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cR, lR] = chk('roads', 'Freeways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true);
+    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cR, lR] = chk('roads', 'Freeways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true);
     const box = E('div', { class: 'cmap', style: { height: 'min(74vh, 820px)', minHeight: '320px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--line,#3a3e4c)', background: '#1b1d24' } });
     const jump = (k) => map.fitBounds(VIEWS[k], { animate: true });
     el.replaceChildren(
       E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: () => jump('world'), title: 'The whole world' }, '🌍 World'), E('button', { onclick: () => jump('usa'), title: 'The lower 48' }, '🇺🇸 USA'), E('button', { onclick: () => jump('colorado') }, '⛰ Colorado'),
-        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR, lU, lP, lT),
+        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR, lX, lU, lP, lT),
       box, E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, where, E('span', { style: { marginLeft: 'auto' } }, coords)));
 
     const map = L.map(box, { preferCanvas: false, worldCopyJump: true, minZoom: 1, maxZoom: 19, zoomSnap: 0.25, wheelPxPerZoomLevel: 90 });
@@ -220,10 +220,13 @@ CraftPlugins.define({
     const msColor = (ms) => (ms == null ? '#9aa0b0' : ms < 30 ? '#22c55e' : ms < 80 ? '#f59e0b' : '#ef4444');
     const loadRoutes = async () => { if (!api.loggedIn()) { lT.style.opacity = 0.55; lT.title = 'Log in to see the routes'; return; }
       try { routes = (await api.call({ do: 'map.routes' })).routes; lT.style.opacity = 1; drawRoutes(); } catch (e) { lT.title = e.message; } };
+    const nearDC = () => { const hp = pins.find((p) => p.check === 'self'), list = ((window.CraftMapData || {}).provider || []).filter((d) => d.kind === 'comcast' && d.status !== 'planned' && d.lat != null);
+      if (!hp || !list.length) return ''; const here = L.latLng(hp.lat, hp.lon), d = list.reduce((a, b) => (here.distanceTo([a.lat, a.lon]) <= here.distanceTo([b.lat, b.lon]) ? a : b));
+      return here.distanceTo([d.lat, d.lon]) < 150000 ? `${d.name} (${d.market})` : ''; };
     function drawRoutes() {
       routeLayer.clearLayers(); const hp = pins.find((p) => p.check === 'self'); if (!routes || !hp || !cT.checked) return;
       const H = map.latLngToContainerPoint([hp.lat, hp.lon]), STEP = Math.max(34, Math.min(70, box.clientHeight / 13));
-      const list = Object.values(routes.routes).filter((r) => r.path && r.path.length), n = list.length || 1;
+      const list = Object.values(routes.routes), n = list.length || 1;
       const ang = {}; list.forEach((r, i) => { ang[r.label] = -Math.PI / 2 + (2 * Math.PI * (i + 0.5)) / n; });   // each route its own direction
       const pos = { home: H }, byIp = Object.fromEntries(routes.nodes.map((x) => [x.ip, x]));
       routes.nodes.forEach((x) => {   // a node shared by routes sits between their directions; one shared by all goes straight up (the trunk)
@@ -239,12 +242,27 @@ CraftPlugins.define({
       Object.values(routes.routes).filter((r) => r.path && r.path.length && !r.reached).forEach((r) => { const p = pos[r.lastHop]; if (p) L.circleMarker(ll(p), { radius: 11, color: '#ef4444', weight: 2, fill: false, pane: 'shields', interactive: false }).addTo(routeLayer); });
       routes.nodes.forEach((x) => { const [c, kindName] = KIND[x.kind] || KIND.carrier, choke = routes.choke.includes(x.ip);
         const mk = L.circleMarker(ll(pos[x.ip]), { radius: x.kind === 'destination' ? 7 : choke ? 7 : 5, color: choke ? '#fff' : c, weight: choke ? 2.5 : 1.5, fillColor: c, fillOpacity: 0.95, pane: 'pins' });
-        mk.bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:220px"><b>${esc(x.label || x.name || x.ip)}</b><br><code>${esc(x.ip)}</code>${x.name && x.label ? `<br><small>${esc(x.name)}</small>` : ''}<br>${kindName} · hop ${x.hop} · ${x.ms == null ? 'no time' : x.ms + ' ms'}${choke ? '<br><b style="color:#f59e0b">⚠ every route passes here</b>' : ''}<br><small style="color:#9aa0b0">${x.routes.length} route${x.routes.length === 1 ? '' : 's'}: ${esc(x.routes.join(', '))}</small></div>`);
-        if (x.kind === 'destination') mk.bindTooltip(`${esc(x.label)} ${x.ms != null ? x.ms + ' ms' : ''}`, { permanent: true, direction: 'right', className: 'cmap-tip', offset: [8, 0] });
+        mk.bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:220px"><b>${esc(x.label || x.name || x.ip)}</b><br><code>${esc(x.ip)}</code>${x.name && x.label ? `<br><small>${esc(x.name)}</small>` : ''}${x.answers ? `<br>DNS: ${x.answers.ok ? '✓ answers in ' + x.answers.ms + ' ms' : '✗ ' + esc(x.answers.why || 'no answer')}` : ''}<br>${kindName} · hop ${x.hop} · ${x.ms == null ? 'no time' : x.ms + ' ms'}${choke ? '<br><b style="color:#f59e0b">⚠ every route passes here</b>' : ''}${/provider/.test(x.kind) && nearDC() ? `<br><small>📡 likely at ${esc(nearDC())}</small>` : ''}<br><small style="color:#9aa0b0">${x.routes.length} route${x.routes.length === 1 ? '' : 's'}: ${esc(x.routes.join(', '))}</small></div>`);
+        if (x.kind === 'destination' && x.answers && !x.answers.ok) mk.setStyle({ fillColor: '#ef4444', color: '#ef4444' });
+        if (x.kind === 'destination' && x.main !== false) mk.bindTooltip(`${esc(x.label)} ${x.ms != null ? x.ms + ' ms' : ''}`, { permanent: true, direction: 'right', className: 'cmap-tip', offset: [8, 0] });
         mk.addTo(routeLayer); });
+      list.filter((r) => !(r.path && r.path.length)).forEach((r) => { const a = ang[r.label], ok = r.answers && r.answers.ok, p = L.point(H.x + 8.6 * STEP * Math.cos(a), H.y + 8.6 * STEP * Math.sin(a));
+        const mk = L.circleMarker(ll(p), { radius: 5, color: ok ? '#22c55e' : '#ef4444', weight: 1.5, fillColor: ok ? '#22c55e' : '#ef4444', fillOpacity: 0.5, dashArray: '2 2', pane: 'pins' })
+          .bindPopup(`<b>${esc(r.label)}</b><br>${r.answers ? (ok ? '✓ answers DNS in ' + r.answers.ms + ' ms' : '✗ ' + esc(r.answers.why || 'no answer')) : ''}<br><small style="color:#9aa0b0">no route traced yet</small>`);
+        if (r.main !== false) mk.bindTooltip(esc(r.label), { permanent: true, direction: 'right', className: 'cmap-tip', offset: [7, 0] }); mk.addTo(routeLayer); });
       L.circleMarker(ll(H), { radius: 8, color: '#fff', weight: 2, fillColor: '#7c3aed', fillOpacity: 1, pane: 'pins' }).bindPopup(`<b>Home</b><br>${Object.values(routes.routes).filter((r) => r.reached).length} of ${Object.keys(routes.routes).length} routes reach the end<br><small style="color:#9aa0b0">traced ${ago(Math.max(...Object.values(routes.routes).map((r) => r.at || 0)))} · from ${esc(routes.source)}</small>`).addTo(routeLayer);
     }
     map.on('zoomend moveend', () => routes && drawRoutes());
+    // 📡 Xfinity: Comcast's own data centers (big tags, dashed while planned) and the ones its network is in (dots); public business addresses
+    let provP = null; const provLayer = L.layerGroup();
+    const loadProvider = () => provP || (provP = load('provider-us.js').then(() => {
+      (window.CraftMapData.provider || []).filter((d) => d.lat != null).forEach((d) => {
+        const own = d.kind === 'comcast', planned = d.status === 'planned';
+        const icon = own ? L.divIcon({ className: '', iconSize: null, html: `<div style="transform:translate(-50%,-50%);background:${planned ? 'rgba(14,165,233,.25)' : '#0ea5e9'};color:#fff;border:2px ${planned ? 'dashed' : 'solid'} #fff;border-radius:6px;padding:1px 6px;font:700 11px Segoe UI,Arial,sans-serif;white-space:nowrap;box-shadow:0 1px 5px rgba(0,0,0,.45)">📡 ${esc(d.name.replace('Comcast ', ''))}</div>` })
+          : L.divIcon({ className: '', iconSize: [10, 10], html: '<div style="width:9px;height:9px;border-radius:50%;background:#38bdf8;border:1.5px solid #fff;box-shadow:0 0 4px rgba(0,0,0,.5)"></div>' });
+        L.marker([d.lat, d.lon], { icon, pane: 'shields', title: d.name }).bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:210px"><b>${esc(d.name)}</b><br>${esc(d.addr)}${d.market ? `<br>Market: ${esc(d.market)}` : ''}<br>${own ? 'Comcast’s own data center' : 'Comcast’s network is present here'}${planned ? ' · <b style="color:#f59e0b">planned</b>' : ''}${d.placed === 'town' ? '<br><small style="color:#9aa0b0">placed by its town</small>' : ''}</div>`).addTo(provLayer);
+      });
+    }).catch((e) => { provP = null; api.toast(e.message); }));
     // which borders show at this zoom (and as ticked)
     const show = () => {
       const z = map.getZoom();
@@ -258,10 +276,11 @@ CraftPlugins.define({
       showRoads(z);
       if (cP.checked && !map.hasLayer(pinLayer)) pinLayer.addTo(map); if (!cP.checked && map.hasLayer(pinLayer)) map.removeLayer(pinLayer);
       if (cT.checked && !map.hasLayer(routeLayer)) { routeLayer.addTo(map); drawRoutes(); } if (!cT.checked && map.hasLayer(routeLayer)) map.removeLayer(routeLayer);
+      if (cX.checked) { loadProvider(); if (!map.hasLayer(provLayer)) provLayer.addTo(map); } else if (map.hasLayer(provLayer)) map.removeLayer(provLayer);
       if (cU.checked && !map.hasLayer(pubLayer)) pubLayer.addTo(map); if (!cU.checked && map.hasLayer(pubLayer)) map.removeLayer(pubLayer);
     };
     const restyle = () => { [[countries, 'countries'], [states, 'states']].forEach(([l, k]) => l && l.setStyle(style(k))); Object.values(countyLayers).forEach((l) => l.setStyle(style('counties'))); if (picked) picked.l.setStyle({ fillOpacity: 0.14 }); };
-    [cC, cS, cK, cR, cP, cU, cT].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties', 'roads', 'pins', 'status', 'routes'][i], c.checked); show(); }));
+    [cC, cS, cK, cR, cP, cU, cT, cX].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties', 'roads', 'pins', 'status', 'routes', 'provider'][i], c.checked); show(); }));
     baseSel.addEventListener('change', setBase);
 
     // where the mouse is, and a kept point (click) that the coordinates box copies
