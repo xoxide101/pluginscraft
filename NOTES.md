@@ -24,3 +24,9 @@ Mini tools every Craft app can use (the 🧩 Tools menu, and right-click on what
 ## Next
 - weather (server-side collector: NWS, Open-Meteo ensembles + archive, CPC outlooks; day-by-day 30-day outlook with confidence; flags for scheduling).
 - A plugin maker: describe a tool, the AI writes it in this format, you review and switch it on.
+
+## Server side (since 2026-11-25)
+- server/common.php: data/ (blocked from the web by its own .htaccess; never copied by the deploy), jread/jwrite/pc_log, http() (IPv4 only when asked), doh(), own_ipv6() (global, not temporary, EUI-64 first), craft_user() (AccountCraft /api/me).
+- server/api.php: the tools' server calls; Dynu: owner or admin only.
+- server/tasks.php: craft-tasks, the scheduled worker (daemon/docker-compose.yml: Container Station application "pluginscraft", network_mode host so its IPv6 is the server's own). Each tasks/<id>.php returns ['name', 'due' => fn(last), 'run' => fn()]. Restarts itself on new code. data/tasks.json, data/tasks-beat.json, data/tasks.log.
+- tasks/dynu.php: 🔄 Dynu updater. IPv4 from api.ipify.org over IPv4; IPv6 = this server's own; compares with DNS (DoH); api.dynu.com/nic/update only for wrong names (hostname list, myip, myipv6, password = SHA-256 of the IP Update Password, made in the browser). data/dynu.json, dynu-state.json, dynu-log.json.
