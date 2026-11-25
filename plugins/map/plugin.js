@@ -357,6 +357,25 @@ CraftPlugins.define({
     const pick = (asn) => { netPicked = netPicked.includes(asn) ? netPicked.filter((a) => a !== asn) : [...netPicked, asn].slice(-4); put('nets', netPicked); netQ.value = ''; drawNets(); quick(); };
     netQ.addEventListener('input', () => { const N = (window.CraftMapData || {}).networks; if (!N) { loadNets(); return; } const q = netQ.value.trim().toLowerCase().replace(/^as/, ''); if (!q) { quick(); return; }
       netHits.replaceChildren(...N.filter((n) => String(n[0]) === q || n[1].toLowerCase().includes(q)).slice(0, 6).map((n) => E('button', { style: { padding: '1px 7px', fontSize: '11.5px' }, title: `AS${n[0]} · ${n[3].length} buildings, ${n[4].length} exchanges`, onclick: () => pick(n[0]) }, `${n[1]} (${n[3].length + n[4].length})`))); });
+    // Xfinity's shape (what is known of it): local node → a regional hub per state → its 3 nearest hubs, and up to the backbone (its peering buildings).
+    // The states and hub cities are a best guess at Comcast's footprint (change them here).
+    const XF_HUBS = [['CO', 'Denver', 39.74, -104.99], ['UT', 'Salt Lake City', 40.76, -111.89], ['NM', 'Albuquerque', 35.08, -106.65], ['WA', 'Seattle', 47.61, -122.33], ['OR', 'Portland', 45.52, -122.68],
+      ['CA', 'San Jose', 37.34, -121.89], ['CA', 'Sacramento', 38.58, -121.49], ['CA', 'Fresno', 36.74, -119.79], ['MN', 'Minneapolis', 44.98, -93.27], ['IL', 'Chicago', 41.88, -87.63], ['MI', 'Detroit', 42.33, -83.05],
+      ['IN', 'Indianapolis', 39.77, -86.16], ['TX', 'Houston', 29.76, -95.37], ['GA', 'Atlanta', 33.75, -84.39], ['FL', 'Miami', 25.76, -80.19], ['FL', 'Jacksonville', 30.33, -81.66], ['TN', 'Nashville', 36.16, -86.78],
+      ['AL', 'Huntsville', 34.73, -86.59], ['MS', 'Jackson', 32.3, -90.18], ['AR', 'Little Rock', 34.75, -92.29], ['SC', 'Charleston', 32.78, -79.93], ['VA', 'Richmond', 37.54, -77.44], ['DC', 'Washington', 38.91, -77.04],
+      ['MD', 'Baltimore', 39.29, -76.61], ['DE', 'Wilmington', 39.74, -75.55], ['PA', 'Philadelphia', 39.95, -75.17], ['PA', 'Pittsburgh', 40.44, -79.99], ['NJ', 'Newark', 40.74, -74.17], ['MA', 'Boston', 42.36, -71.06],
+      ['CT', 'Hartford', 41.76, -72.68], ['NH', 'Manchester', 42.99, -71.46], ['VT', 'Burlington', 44.48, -73.21]];
+    function drawXfinity(col, pts) {
+      const H = XF_HUBS.map(([st, city, lat, lon]) => ({ st, city, lat, lon })), d = (a, b) => L.latLng(a.lat, a.lon).distanceTo([b.lat, b.lon]), done = new Set();
+      H.forEach((h, i) => { H.map((g, j) => [d(h, g), j]).filter(([, j]) => j !== i).sort((a, b) => a[0] - b[0]).slice(0, 3).forEach(([, j]) => { const k = Math.min(i, j) + '-' + Math.max(i, j); if (done.has(k)) return; done.add(k);
+          L.polyline([[h.lat, h.lon], [H[j].lat, H[j].lon]], { color: col, weight: 2, opacity: 0.7, dashArray: '6 5', pane: 'shields', interactive: false }).addTo(netLayer); });
+        const up = pts.length ? pts.reduce((a, b) => (d(h, a) <= d(h, b) ? a : b)) : null;
+        if (up && d(h, up) > 2000) L.polyline([[h.lat, h.lon], [up.lat, up.lon]], { color: col, weight: 1.2, opacity: 0.5, dashArray: '2 4', pane: 'shields', interactive: false }).addTo(netLayer);
+        L.marker([h.lat, h.lon], { pane: 'shields', icon: L.divIcon({ className: '', iconSize: null, html: `<div style="transform:translate(-50%,-50%);width:11px;height:11px;background:${col};border:2px solid #fff;box-shadow:0 0 4px rgba(0,0,0,.5)"></div>` }) })
+          .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:210px"><b style="color:${col}">■ Xfinity regional hub</b><br>${esc(h.city)}, ${esc(h.st)}<br><small>Local nodes in ${esc(h.st)} come in here; it links to its 3 nearest hubs (dashed) and up to Comcast's backbone at the nearest peering building (dotted).</small><br><small style="color:#9aa0b0">a best guess at Comcast's shape, not its own map</small></div>`).addTo(netLayer); });
+      const hp = pins.find((p) => p.check === 'self');   // home → your local node → the Denver hub (as traced)
+      if (hp) L.polyline([[hp.lat, hp.lon], [39.6133, -105.0166], [39.74, -104.99]], { color: col, weight: 2.5, opacity: 0.9, className: 'cmap-flow', pane: 'shields', interactive: false }).addTo(netLayer);
+    }
     function drawNets() {
       netLayer.clearLayers(); const N = (window.CraftMapData || {}).networks, EX = (window.CraftMapData || {}).exchanges; if (!N || !EX) return;
       const fac = Object.fromEntries(EX.fac.map((f) => [f[0], f])), ixm = Object.fromEntries(EX.ix.map((x) => [x[0], x]));
@@ -368,6 +387,7 @@ CraftPlugins.define({
         n[3].forEach((id) => { const f = fac[id]; if (f) { const key = f[5].toFixed(2) + ',' + f[6].toFixed(2); if (!seen[key]) { seen[key] = pts.length; pts.push({ lat: f[5], lon: f[6], names: [f[1]], city: f[3] }); } else pts[seen[key]].names.push(f[1]); } });
         n[4].forEach((id) => { const x = ixm[id]; if (x) { const key = x[6].toFixed(2) + ',' + x[7].toFixed(2); if (!seen[key]) { seen[key] = pts.length; pts.push({ lat: x[6], lon: x[7], names: [x[1]], city: x[3], ix: true }); } else pts[seen[key]].names.push(x[1]); } });
         const d = (a, b) => L.latLng(a.lat, a.lon).distanceTo([b.lat, b.lon]);
+        if (asn === 7922) { drawXfinity(col, pts); pts.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: 4, color: '#fff', weight: 0.8, fillColor: col, fillOpacity: 0.95, pane: 'shields' }).bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:220px"><b style="color:${col}">● Comcast backbone: a peering building</b><br>${esc(p.city)}<br><small>${p.names.slice(0, 4).map(esc).join('<br>')}</small></div>`).addTo(netLayer)); return; }
         // the shortest set of links joining all (Prim), plus each place's next nearest (networks keep second paths)
         const inT = new Set([0]), best = pts.map((p, i) => (i ? [d(pts[0], p), 0] : [0, 0])), edges = new Set();
         while (inT.size < pts.length) { let j = -1; best.forEach((b, i) => { if (!inT.has(i) && (j < 0 || b[0] < best[j][0])) j = i; }); inT.add(j); edges.add(Math.min(j, best[j][1]) + '-' + Math.max(j, best[j][1]));
