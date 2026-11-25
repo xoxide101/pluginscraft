@@ -44,7 +44,7 @@ CraftPlugins.define({
     const coords = E('code', { class: 'cpl-mono', style: { cursor: 'copy' }, title: 'The point under the mouse (click the map to keep one, click here to copy it)' }, '');
     const baseSel = E('select', { title: 'What is under the borders' }, Object.entries(BASES).map(([k, v]) => E('option', { value: k, selected: k === savedBase }, v[0])));
     const chk = (k, label, on) => { const c = E('input', { type: 'checkbox', checked: get(k, on) }); return [c, E('label', { style: { whiteSpace: 'nowrap' } }, c, ' ' + label)]; };
-    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cR, lR] = chk('roads', 'Freeways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true), [cE, lE] = chk('exchanges', '🔗 Exchanges', true), [cB, lB] = chk('backbone', '🛤 Backbone', true), [cA, lA] = chk('probes', '📶 Probes', true);
+    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cR, lR] = chk('roads', 'Freeways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true), [cE, lE] = chk('exchanges', '🔗 Exchanges', true), [cB, lB] = chk('backbone', '🛤 Backbone', true), [cA, lA] = chk('probes', '📶 Probes', true), [cO, lO] = chk('outages', '⚠ Outages', true);
     const rMode = E('select', { title: 'Routes on the real map (hops at their buildings and cities), or as rings round home', style: { marginLeft: '2px' }, onchange: (e) => { put('routesMode', e.target.value); typeof drawRoutes === 'function' && drawRoutes(); } },
       E('option', { value: 'map', selected: get('routesMode', 'map') === 'map' }, 'on the map'), E('option', { value: 'rings', selected: get('routesMode', 'map') === 'rings' }, 'as rings'));
     const box = E('div', { class: 'cmap', style: { height: 'min(74vh, 820px)', minHeight: '320px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--line,#3a3e4c)', background: '#1b1d24' } });
@@ -57,7 +57,7 @@ CraftPlugins.define({
     let netPicked = get('nets', [7922, 3356]);
     el.replaceChildren(
       E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: () => jump('world'), title: 'The whole world' }, '🌍 World'), E('button', { onclick: () => jump('usa'), title: 'The lower 48' }, '🇺🇸 USA'), E('button', { onclick: () => jump('colorado') }, '⛰ Colorado'),
-        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR, lB, lA, lX, lE, lU, lP, lT, rMode),
+        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lR, lB, lA, lO, lX, lE, lU, lP, lT, rMode),
       netRow, box, E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, where, E('span', { style: { marginLeft: 'auto' } }, coords)));
 
     const map = L.map(box, { preferCanvas: false, worldCopyJump: true, minZoom: 1, maxZoom: 19, zoomSnap: 0.25, wheelPxPerZoomLevel: 90 });
@@ -212,7 +212,7 @@ CraftPlugins.define({
             .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:200px"><b>${esc(x.name)}</b><br><span style="color:#9aa0b0">${esc(x.area)}</span><br><span style="color:${c};font-weight:700">● ${word}</span>${x.state !== 'unknown' ? ` since ${esc(new Date(x.changed * 1000).toLocaleString())}` : ''}<br>Up: 24 h ${pct(x.up24)} · 7 days ${pct(x.up7)} · 30 days ${pct(x.up30)}<br><small style="color:#9aa0b0">watched since ${esc(x.since)} · checked ${ago(r.at)}</small></div>`).addTo(pubLayer); });
       } catch (e) { /* no public status here */ }
     };
-    const pubTimer = setInterval(() => { if (!document.body.contains(box)) clearInterval(pubTimer); else { loadPublic(); if (api.loggedIn()) { loadPins(); if (anP) loadProbes(); } } }, 60000);
+    const pubTimer = setInterval(() => { if (!document.body.contains(box)) clearInterval(pubTimer); else { loadPublic(); if (cO.checked && outages && Date.now() / 1000 - outages.at > 600) loadOutages(); if (api.loggedIn()) { loadPins(); if (anP) loadProbes(); } } }, 60000);
     map.createPane('pins'); map.getPane('pins').style.zIndex = 640;
     const loadPins = async () => { if (!api.loggedIn()) { lP.title = 'Log in to see your places'; lP.style.opacity = 0.55; return; }
       try { const r = await api.call({ do: 'map.pins' }); pins = r.pins || []; pinStatus = r.status || {}; home = r.home || null; if (home && !homeBox) new HomeCtl().addTo(map); drawHome(); loadRoutes(); lP.style.opacity = 1; drawPins(); } catch (e) { lP.title = e.message; lP.style.opacity = 0.55; } };
@@ -398,6 +398,47 @@ CraftPlugins.define({
           .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:220px"><b style="color:${col}">● ${esc(n[1])}</b> (AS${n[0]})<br>${esc(p.city)}<br><small>${p.names.slice(0, 6).map(esc).join('<br>')}</small><br><small style="color:#9aa0b0">${n[3].length} buildings, ${n[4].length} exchanges worldwide (PeeringDB); lines: its likely backbone</small></div>`).addTo(netLayer));
       });
     }
+    // ⚠ Outages (IODA, the last day; public): affected countries and US states as red circles sized by how bad; a corner list, our carriers first
+    let outages = null, outBox = null; const outLayer = L.layerGroup();
+    const loadOutages = async () => { try { outages = await (await fetch(api.base + 'server/outages.php', { cache: 'no-store' })).json(); if (outages.regions.some((r) => r.cc === 'US')) await loadUS().catch(() => null); drawOutages(); } catch (e) { /* none yet */ } };
+    const OutCtl = L.Control.extend({ options: { position: 'topright' }, onAdd() { const d = L.DomUtil.create('div'); d.style.marginTop = '6px'; L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); outBox = d; drawOutBox(); return d; } });
+    const outR = (s) => Math.min(22, 4 + 2.2 * Math.log10(1 + s));
+    function outPlace(o, isRegion) {
+      const nm = o.name === 'United States' ? 'United States of America' : o.name;
+      if (isRegion && o.cc === 'US' && states) { const l = states.getLayers().find((x) => x.feature.properties.name === o.name); return l ? l.getBounds().getCenter() : null; }
+      if (isRegion) return null;
+      const l = countries.getLayers().find((x) => x.feature.properties.name === nm || x.feature.properties.name === o.name); return l ? (l.feature.id === '840' ? L.latLngBounds(VIEWS.usa).getCenter() : l.getBounds().getCenter()) : null;
+    }
+    function drawOutages() {
+      outLayer.clearLayers(); if (!outages || !cO.checked) { drawOutBox(); return; }
+      [['countries', false], ['regions', true]].forEach(([k, isR]) => outages[k].forEach((o) => { const ll = outPlace(o, isR); if (!ll) return; o.ll = ll;
+        L.circleMarker(ll, { radius: outR(o.score), color: '#ef4444', weight: 1.5, fillColor: '#ef4444', fillOpacity: 0.28, pane: 'shields', className: 'cmap-glow' })
+          .bindTooltip(`⚠ ${esc(o.name)}${isR ? ', ' + esc(o.country) : ''}`, { direction: 'top', className: 'cmap-tip' })
+          .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:220px"><b style="color:#ef4444">⚠ Internet outage</b><br>${esc(o.name)}${isR ? ', ' + esc(o.country) : ''}<br>${o.events} event${o.events === 1 ? '' : 's'} in the last day · seen by ${esc(o.sources.join(', ').replace(/\.median/g, '') || 'IODA')}<br><small style="color:#9aa0b0">IODA (Georgia Tech); the size shows how bad</small></div>`).addTo(outLayer); }));
+      drawOutBox();
+    }
+    function drawOutBox() {
+      if (!outBox) return; outBox.replaceChildren(); if (!outages || !cO.checked) { outBox.style.display = 'none'; return; } outBox.style.display = '';
+      const open = get('outOpen', false), dk = dark(), hit = outages.carriers.filter((c) => c.events.length), n = outages.countries.length + outages.regions.length;
+      const card = { background: dk ? 'rgba(24,26,33,.94)' : 'rgba(255,255,255,.96)', color: dk ? '#e8e9ee' : '#111', border: '1px solid ' + (dk ? '#3a3e4c' : '#ccc'), borderRadius: '8px', boxShadow: '0 2px 10px rgba(0,0,0,.35)', font: '12px Segoe UI, Arial, sans-serif' };
+      outBox.append(E('button', { onclick: () => { put('outOpen', !open); drawOutBox(); }, style: { ...card, cursor: 'pointer', padding: '4px 10px', fontWeight: 700, display: 'flex', gap: '6px', alignItems: 'center', marginLeft: 'auto' } },
+        E('span', { style: { color: hit.length ? '#ef4444' : '#f59e0b' } }, '⚠'), `${n} outage${n === 1 ? '' : 's'}${hit.length ? ' · ' + hit.map((c) => c.name).join(', ') : ''}`, open ? ' ▴' : ' ▾'));
+      if (!open) return;
+      const row = (o, isR) => E('div', { style: { display: 'flex', gap: '6px', padding: '1px 0', cursor: o.ll ? 'pointer' : 'default' }, onclick: () => o.ll && map.setView(o.ll, Math.max(map.getZoom(), isR ? 6 : 4)) },
+        E('span', { style: { color: '#ef4444', width: '14px', textAlign: 'center' } }, '●'), E('span', null, `${o.name}${isR ? ', ' + o.country : ''}`), E('span', { style: { marginLeft: 'auto', color: '#888' } }, `${o.events}×`));
+      const top = (k, isR) => [...outages[k]].sort((a, b) => b.score - a.score).slice(0, 12).map((o) => row(o, isR));
+      outBox.append(E('div', { style: { ...card, marginTop: '4px', padding: '6px 8px', width: 'min(330px, 60vw)', maxHeight: Math.round(box.clientHeight * 0.6) + 'px', overflow: 'auto' } },
+        E('div', { style: { fontWeight: 700, margin: '0 0 3px' } }, 'Our carriers'),
+        ...outages.carriers.map((c) => E('div', { style: { display: 'flex', gap: '6px' } }, E('span', { style: { color: c.events.length ? '#ef4444' : '#22c55e' } }, c.events.length ? '⚠' : '✓'), `${c.name} (AS${c.asn})`,
+          E('span', { style: { marginLeft: 'auto', color: '#888' } }, c.events.length ? `${c.events.length} event${c.events.length === 1 ? '' : 's'}` : c.ok ? 'none' : 'not known'))),
+        E('div', { style: { fontWeight: 700, margin: '6px 0 3px' } }, 'Regions (worst first)'), ...top('regions', true),
+        E('div', { style: { fontWeight: 700, margin: '6px 0 3px' } }, 'Countries (worst first)'), ...top('countries', false),
+        E('div', { style: { color: '#888', marginTop: '6px', fontSize: '11px' } }, `IODA, the last day · checked ${ago(outages.at)} · look further: `,
+          E('a', { href: 'https://www.thousandeyes.com/outages/', target: '_blank', rel: 'noopener', style: { color: '#93c5fd' } }, 'ThousandEyes'), ' · ',
+          E('a', { href: 'https://downdetector.com/', target: '_blank', rel: 'noopener', style: { color: '#93c5fd' } }, 'Downdetector'), ' · ',
+          E('a', { href: 'https://radar.cloudflare.com/outage-center', target: '_blank', rel: 'noopener', style: { color: '#93c5fd' } }, 'Cloudflare Radar'))));
+    }
+    new OutCtl().addTo(map);
     // which borders show at this zoom (and as ticked)
     const show = () => {
       const z = map.getZoom();
@@ -411,6 +452,7 @@ CraftPlugins.define({
       showRoads(z);
       if (cP.checked && !map.hasLayer(pinLayer)) pinLayer.addTo(map); if (!cP.checked && map.hasLayer(pinLayer)) map.removeLayer(pinLayer);
       if (cT.checked && !map.hasLayer(routeLayer)) { routeLayer.addTo(map); drawRoutes(); } if (!cT.checked && map.hasLayer(routeLayer)) map.removeLayer(routeLayer);
+      if (cO.checked) { if (!map.hasLayer(outLayer)) outLayer.addTo(map); if (!outages) loadOutages(); } else if (map.hasLayer(outLayer)) map.removeLayer(outLayer);
       if (cA.checked) { if (!map.hasLayer(anLayer)) anLayer.addTo(map); loadAnchors(); } else if (map.hasLayer(anLayer)) map.removeLayer(anLayer);
       if (!map.hasLayer(netLayer)) netLayer.addTo(map); if (netPicked.length) loadNets();
       if (cB.checked) { [bbLayer, bbLabels].forEach((l) => !map.hasLayer(l) && l.addTo(map)); loadBb(); } else [bbLayer, bbLabels].forEach((l) => map.hasLayer(l) && map.removeLayer(l));
@@ -419,7 +461,7 @@ CraftPlugins.define({
       if (cU.checked && !map.hasLayer(pubLayer)) pubLayer.addTo(map); if (!cU.checked && map.hasLayer(pubLayer)) map.removeLayer(pubLayer);
     };
     const restyle = () => { [[countries, 'countries'], [states, 'states']].forEach(([l, k]) => l && l.setStyle(style(k))); Object.values(countyLayers).forEach((l) => l.setStyle(style('counties'))); if (picked) picked.l.setStyle({ fillOpacity: 0.14 }); };
-    [cC, cS, cK, cR, cP, cU, cT, cX, cE, cB, cA].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties', 'roads', 'pins', 'status', 'routes', 'provider', 'exchanges', 'backbone', 'probes'][i], c.checked); show(); if (i === 8) drawEx(); if (i === 9) drawBbLabels(); if (i === 10) drawProbes(); }));
+    [cC, cS, cK, cR, cP, cU, cT, cX, cE, cB, cA, cO].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties', 'roads', 'pins', 'status', 'routes', 'provider', 'exchanges', 'backbone', 'probes', 'outages'][i], c.checked); show(); if (i === 8) drawEx(); if (i === 9) drawBbLabels(); if (i === 10) drawProbes(); if (i === 11) drawOutages(); }));
     baseSel.addEventListener('change', setBase);
 
     // where the mouse is, and a kept point (click) that the coordinates box copies
