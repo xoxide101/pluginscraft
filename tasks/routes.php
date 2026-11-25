@@ -48,7 +48,7 @@ function routes_task(): string {
   foreach ($targets as [$ip, $label, $group]) {
     $f = "$d/trace/$ip.txt";
     if (is_file($f)) {   // a trace that answers with another target's address got mixed up (traces run together): not used
-      $txt = (string) file_get_contents($f); $mixed = strpos($txt, " $ip ") === false && (bool) array_filter($targets, fn ($o) => $o[0] !== $ip && strpos($txt, " {$o[0]} ") !== false);
+      $txt = preg_replace('/^traceroute to[^\n]*\n/', '', (string) file_get_contents($f)) . ' ';   // the hops only (the title names the target) $mixed = strpos($txt, " $ip ") === false && (bool) array_filter($targets, fn ($o) => $o[0] !== $ip && strpos($txt, " {$o[0]} ") !== false);
       if ($mixed) $f = '';
     }
     if (!is_file($f)) { $f = "$d/trace-seed/$ip.txt"; $source = 'this PC (until craft-trace runs)'; }
