@@ -26,6 +26,14 @@ switch ($do) {
     out(200, ['ok' => true]);
   }
   case 'dynu.check': { require_once __DIR__ . '/dynu-lib.php'; @set_time_limit(90); out(200, dynu_task(!empty($j['force']))); }
+  case 'weather.state': { require_once __DIR__ . '/../tasks/weather.php'; out(200, ['settings' => weather_settings(), 'state' => jread('weather-state', null), 'task' => (jread('tasks', [])['weather'] ?? null), 'now' => time()]); }
+  case 'weather.save': { require_once __DIR__ . '/../tasks/weather.php'; $s = weather_settings(); $pl = [];
+    foreach (array_slice((array) ($j['places'] ?? []), 0, 12) as $p) { $lat = (float) ($p['lat'] ?? 0); $lon = (float) ($p['lon'] ?? 0); $nm = mb_substr(trim((string) ($p['name'] ?? '')), 0, 80); if ($nm === '' || abs($lat) > 90 || abs($lon) > 180) continue;
+      $pl[] = ['id' => trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($nm)), '-') ?: 'place', 'name' => $nm, 'lat' => round($lat, 4), 'lon' => round($lon, 4)]; }
+    if ($pl) $s['places'] = $pl; $f = (array) ($j['flags'] ?? []);
+    $s['flags'] = ['rain' => max(10, min(100, (int) ($f['rain'] ?? 50))), 'snow' => max(0.1, min(48, (float) ($f['snow'] ?? 1))), 'heat' => (int) ($f['heat'] ?? 95), 'cold' => (int) ($f['cold'] ?? 10), 'freeze' => !empty($f['freeze']), 'gust' => max(10, min(150, (int) ($f['gust'] ?? 40)))];
+    $s['every'] = max(3600, min(86400, (int) ($j['every'] ?? 10800))); jwrite('weather', $s); out(200, ['ok' => true]); }
+  case 'weather.refresh': { require_once __DIR__ . '/../tasks/weather.php'; @set_time_limit(300); out(200, weather_task(isset($j['place']) ? (string) $j['place'] : null)); }
   case 'domains.list': { require_once __DIR__ . '/../tasks/domains.php'; out(200, ['list' => domains_settings()['list']]); }
   case 'domains.state': { require_once __DIR__ . '/../tasks/domains.php'; $s = domains_settings();
     out(200, ['settings' => $s, 'state' => jread('domains-state', null), 'log' => array_slice(jread('domains-log', []), 0, 80), 'task' => (jread('tasks', [])['domains'] ?? null), 'worker' => jread('tasks-beat', null), 'now' => time()]); }
