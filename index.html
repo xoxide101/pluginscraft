@@ -36,6 +36,7 @@
   <div class="bar"><input type="search" id="q" placeholder="🔍 Find a tool"></div>
   <div id="list"></div>
   <div class="guide" id="guide"></div>
+  <div class="guide" id="includes"></div>
 </main>
 <footer class="statusbar"><span id="status">Ready</span><span style="margin-left:auto" id="where"></span></footer>
 <script src="craft-crypto.js"></script>
@@ -43,6 +44,7 @@
 <script src="craft-rail.js"></script>
 <script src="craft-titlebar.js"></script>
 <script src="craft-plugins.js"></script>
+<script src="include/status.js"></script>
 <script>
 (function () {
   'use strict';
@@ -99,6 +101,23 @@
         `// plugins/word-count/plugin.js\nCraftPlugins.define({\n  id: 'word-count',\n  run(input) { const t = String(input.value || ''); return { words: (t.match(/\\S+/g) || []).length, characters: t.length }; },\n  ui(el, input, api) {\n    const box = api.el('textarea', { value: input && input.value || '' }), out = api.el('div');\n    const go = () => { const r = this.run({ value: box.value }); out.textContent = r.words + ' words, ' + r.characters + ' characters'; };\n    box.addEventListener('input', go); el.append(box, out); go();\n  },\n});`),
       snip('', 'And its card in plugins/catalog.js:', `{ id: 'word-count', name: 'Word count', icon: '🔢', group: 'Text', about: 'Words and characters of a text',\n  takes: ['text'], gives: ['report'], verbs: { text: 'Count the words' } },`));
   }
+  // Includes: the shared parts every app keeps a copy of (masters in include/, copied by craft-deploy/sync-includes.py only when changed)
+  function includes() {
+    const I = window.CraftIncludes; if (!I) return;
+    const apps = Object.keys(I.apps), parts = Object.keys(I.parts);
+    const rows = parts.map((p) => {
+      const m = I.parts[p], has = apps.filter((a) => I.apps[a][p]), own = has.filter((a) => I.apps[a][p].state === 'own edits'), old = has.filter((a) => I.apps[a][p].state === 'out of date');
+      return E('tr', { title: `SHA-256 ${m.sha256}\n${m.history.length} older version${m.history.length === 1 ? '' : 's'} known\nIn: ${has.join(', ')}` },
+        E('td', null, E('code', null, p)), E('td', { class: 'cpl-dim' }, m.about || ''), E('td', null, Math.round(m.bytes / 1024) + ' KB'),
+        E('td', null, E('code', { style: { cursor: 'copy' }, onclick: () => CraftPlugins.api.copy(m.sha256).then(() => CraftPlugins.api.toast('SHA-256 copied')) }, m.sha256.slice(0, 10))),
+        E('td', null, `${has.length - own.length - old.length} of ${has.length} apps`),
+        E('td', null, own.length ? E('span', { class: 'cpl-warn' }, '✎ own edits: ' + own.join(', ')) : null, old.length ? E('span', { class: 'cpl-warn' }, ' ↻ out of date: ' + old.join(', ')) : null, !own.length && !old.length ? '✓' : null));
+    });
+    $('#includes').replaceChildren(E('h2', null, 'Includes: the shared parts'),
+      E('p', { class: 'cpl-dim' }, `One master of each part is kept here (include/). Every app keeps its own copy so it still works on its own; craft-deploy/sync-includes.py copies a master into the apps only when its SHA-256 changed. A copy that is an older master is updated; a copy with the app’s own edits is left alone and shown here. Checked ${I.at}.`),
+      E('table', { class: 'cpl-table', style: { fontSize: '13px' } }, E('tr', null, ['Part', 'What it does', 'Size', 'SHA-256', 'Up to date', ''].map((x) => E('th', null, x))), rows));
+  }
+  includes();
   // a link that opens a tool: ?tool=id&value=…
   const qs = new URLSearchParams(location.search);
   if (qs.get('tool')) setTimeout(() => CraftPlugins.open(qs.get('tool'), qs.has('value') ? { value: qs.get('value') } : null), 50);
