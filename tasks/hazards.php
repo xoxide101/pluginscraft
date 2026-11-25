@@ -25,6 +25,21 @@ function hazards_task(): string {
     foreach ($q['features'] ?? [] as $f) { $p = $f['properties']; $c = $f['geometry']['coordinates'];
       $out['events'][] = ['src' => 'USGS', 'kind' => 'earthquake', 'mag' => (float) $p['mag'], 'level' => $p['alert'] ?? '', 'name' => (string) $p['place'], 'lat' => round((float) $c[1], 3), 'lon' => round((float) $c[0], 3),
         'when' => gmdate('c', intdiv((int) $p['time'], 1000)), 'tsunami' => !empty($p['tsunami']), 'link' => (string) $p['url']]; } }
+  // swarms: 5 or more M2.5+ quakes within about 30 km of each other over the last 7 days (USGS week feed); each swarm: its middle, how many, the biggest, the last day's count
+  if ($wk = hz_json('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson')) { $got[] = 'USGS week';
+    $Q = []; foreach ($wk['features'] ?? [] as $f) { $c = $f['geometry']['coordinates']; $Q[] = ['lat' => (float) $c[1], 'lon' => (float) $c[0], 'mag' => (float) $f['properties']['mag'], 't' => intdiv((int) $f['properties']['time'], 1000), 'place' => (string) $f['properties']['place']]; }
+    $km = function ($a, $b) { $r = M_PI / 180; return 6371 * acos(min(1, sin($a['lat'] * $r) * sin($b['lat'] * $r) + cos($a['lat'] * $r) * cos($b['lat'] * $r) * cos(($b['lon'] - $a['lon']) * $r))); };
+    $n = count($Q); $nb = []; for ($i = 0; $i < $n; $i++) for ($j = $i + 1; $j < $n; $j++) if (abs($Q[$i]['lat'] - $Q[$j]['lat']) < 0.4 && $km($Q[$i], $Q[$j]) <= 30) { $nb[$i][] = $j; $nb[$j][] = $i; }
+    $seen = []; $out['swarms'] = [];
+    for ($i = 0; $i < $n; $i++) { if (isset($seen[$i]) || count($nb[$i] ?? []) < 4) continue;   // a core quake: 4+ neighbours (5 with itself)
+      $grp = []; $stack = [$i]; while ($stack) { $k = array_pop($stack); if (isset($seen[$k])) continue; $seen[$k] = true; $grp[] = $k; if (count($nb[$k] ?? []) >= 4) foreach ($nb[$k] as $m) if (!isset($seen[$m])) $stack[] = $m; }
+      if (count($grp) < 5) continue;
+      $G = array_map(fn ($k) => $Q[$k], $grp); $lat = array_sum(array_column($G, 'lat')) / count($G); $lon = array_sum(array_column($G, 'lon')) / count($G);
+      usort($G, fn ($a, $b) => $b['mag'] <=> $a['mag']); $mid = ['lat' => $lat, 'lon' => $lon]; $far = max(array_map(fn ($q) => $km($mid, $q), $G));
+      $out['events'][] = ['src' => 'USGS', 'kind' => 'swarm', 'name' => 'Earthquake swarm: ' . $G[0]['place'], 'lat' => round($lat, 3), 'lon' => round($lon, 3), 'count' => count($G), 'mag' => $G[0]['mag'],
+        'day' => count(array_filter($G, fn ($q) => $q['t'] > time() - 86400)), 'first' => gmdate('c', min(array_column($G, 't'))), 'last' => gmdate('c', max(array_column($G, 't'))), 'spread' => round($far), 'link' => 'https://earthquake.usgs.gov/earthquakes/map/'];
+      $out['swarms'][] = count($G); }
+  }
   // NIFC: US wildfires of 100 acres or more
   if ($w = hz_json('https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Incident_Locations_Current/FeatureServer/0/query?where=IncidentSize%3E%3D100&outFields=IncidentName,IncidentSize,PercentContained,POOState&f=geojson')) { $got[] = 'NIFC';
     foreach ($w['features'] ?? [] as $f) { $p = $f['properties']; $c = $f['geometry']['coordinates'] ?? null; if (!$c) continue;
