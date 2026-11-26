@@ -61,7 +61,7 @@ CraftPlugins.define({
       ['Your routes', [['🏠', '#7c3aed', 'home'], ['📶', '#38bdf8', 'your Xfinity node'], ['📡', '#0ea5e9', 'Xfinity / Comcast'], ['🔀', '#f59e0b', 'another carrier'], ['🧭', '#22c55e', 'where a route ends (red: not answering)']]],
       ['Power and defense', [['⚡', '#f97316', 'substation (colour: voltage)'], ['🏭', '#44403c', 'power plant (icon: fuel; 🔥 gas, 💧 hydro, 💨 wind, ☀ solar, ☢ nuclear…)'], ['🛡', '#65a30d', 'military installation'], ['☢️', '#facc15', 'nuclear power plant']]],
       ['Earth', [['🌋', '#f97316', 'volcano (US: coloured by its alert)'], ['⬢', '#dc2626', 'supervolcano / great caldera'], ['〰', '#d946ef', 'earthquake swarm'], ['🌐', '#ef4444', 'earthquake'], ['🔥', '#f97316', 'wildfire'], ['🌀', '#ef4444', 'tropical cyclone'], ['🌊', '#3b82f6', 'flood / tsunami']]],
-      ['Roads (each with its own on/off: Interstates, Highways)', [['<span style="background:#1d4ed8;color:#fff;border-top:2px solid #dc2626;border-radius:2px 2px 5px 5px;font:700 7px Arial;padding:0 1px">25</span>', '#dc2626', 'interstate (red line)'], ['<span style="background:#fff;color:#111;border:1px solid #111;border-radius:2px;font:700 7px Arial;padding:0 1px">85</span>', '#2563eb', 'US route (blue line)'], ['━', '#d97706', 'other freeway (amber line)']]],
+      ['Roads (each with its own on/off: Interstates, Highways)', [['<span style="background:#1d4ed8;color:#fff;border-top:2px solid #dc2626;border-radius:2px 2px 5px 5px;font:700 7px Arial;padding:0 1px">25</span>', '#dc2626', 'interstate (red line)'], ['<span style="background:#fff;color:#111;border:1px solid #111;border-radius:2px;font:700 7px Arial;padding:0 1px">85</span>', '#2563eb', 'US route (blue line)'], ['<span style="background:#fff;color:#14532d;border:1px solid #16a34a;border-radius:4px;font:700 7px Arial;padding:0 1px">86</span>', '#16a34a', 'state highway (green line; Colorado so far)'], ['━', '#d97706', 'other freeway (amber line)']]],
       ['Places', [['★', '#fbbf24', 'state capital'], ['●', '#f1f5f9', 'county seat or biggest town'], ['🖥', '#7c3aed', 'your server (login)']]]];
     const KeyCtl = L.Control.extend({ options: { position: 'bottomleft' }, onAdd() { const d = L.DomUtil.create('div'); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
       const draw = () => { const open = get('keyOpen', false), dk = dark(); d.replaceChildren();
@@ -129,7 +129,9 @@ CraftPlugins.define({
     })().catch((e) => { usP = null; throw e; }));
     // US freeways (Census primary roads): interstates from zoom 4, US routes from 6, the other freeways from 7; shields spaced by zoom
     const ROAD = { I: ['#dc2626', 2.6, 4], U: ['#2563eb', 1.9, 6], O: ['#d97706', 1.4, 7] };   // colour, width, from zoom
-    const shieldIcon = (t, n) => L.divIcon({ className: '', iconSize: null, html: t === 'I'
+    const shieldIcon = (t, n) => L.divIcon({ className: '', iconSize: null, html: t === 'S'
+      ? `<div style="transform:translate(-50%,-50%);background:#fff;color:#14532d;border:1.5px solid #16a34a;border-radius:7px;font:700 9.5px/1 Segoe UI,Arial,sans-serif;padding:2px 4px;box-shadow:0 1px 3px rgba(0,0,0,.35);white-space:nowrap">${n}</div>`
+      : t === 'I'
       ? `<div style="transform:translate(-50%,-50%);background:#1d4ed8;color:#fff;border:1.5px solid #fff;border-top:4px solid #dc2626;border-radius:3px 3px 9px 9px;font:700 10.5px/1 Segoe UI,Arial,sans-serif;padding:2px 4px 3px;box-shadow:0 1px 3px rgba(0,0,0,.45);white-space:nowrap">${n}</div>`
       : `<div style="transform:translate(-50%,-50%);background:#fff;color:#111;border:1.5px solid #111;border-radius:3px;font:700 10px/1 Segoe UI,Arial,sans-serif;padding:2px 4px;box-shadow:0 1px 3px rgba(0,0,0,.35);white-space:nowrap">${n}</div>` });
     const rw = (k) => ROAD[k][1] * (map.getZoom() < 6 ? 0.55 : map.getZoom() < 8 ? 0.8 : 1);   // thinner when zoomed out
@@ -145,18 +147,28 @@ CraftPlugins.define({
     })().catch((e) => { roadP = null; throw e; }));
     map.createPane('shields'); map.getPane('shields').style.zIndex = 620; map.getPane('shields').style.pointerEvents = 'none';
     const showRoads = (z) => {
-      if ((!cR.checked && !cI.checked) || z < 4) { Object.values(roadSets).concat([shieldLayer]).forEach((l) => map.hasLayer(l) && map.removeLayer(l)); return; }
+      if ((!cR.checked && !cI.checked) || z < 4) { Object.values(roadSets).concat([shieldLayer, stLayer]).forEach((l) => map.hasLayer(l) && map.removeLayer(l)); return; }
       if (!roads) { loadRoads().catch((e) => api.toast(e.message)); return; }
       Object.entries(roadSets).forEach(([k, l]) => { const on = z >= ROAD[k][2] && (k === 'I' ? cI.checked : cR.checked); if (on && !map.hasLayer(l)) l.addTo(map); if (!on && map.hasLayer(l)) map.removeLayer(l); });
       Object.entries(roadSets).forEach(([k, l]) => l.setStyle({ weight: rw(k) })); if (roadSets.I && map.hasLayer(roadSets.I)) roadSets.I.bringToFront();   // interstates over the US routes that share them
-      if (!map.hasLayer(shieldLayer)) shieldLayer.addTo(map); placeShields();
+      if (!map.hasLayer(shieldLayer)) shieldLayer.addTo(map); placeShields(); showStateRoads();
     };
     // shields only where they fit: none for the whole country, then each one at least ~150 px from any other and ~400 px from its own number
+    const STATE_ROADS = { co: [[36.99, -109.06], [41.0, -102.04]] }, stRoads = {}, stLayer = L.layerGroup();
+    const showStateRoads = () => { const z = map.getZoom(), v = map.getBounds();
+      if (!cR.checked || z < 7) { if (map.hasLayer(stLayer)) map.removeLayer(stLayer); return; } if (!map.hasLayer(stLayer)) stLayer.addTo(map);
+      Object.entries(STATE_ROADS).forEach(([st, bb]) => { if (stRoads[st] || !v.intersects(bb)) return; stRoads[st] = 'loading';
+        load(`roads-${st}.js`).then(() => { const R = window.CraftMapData['roads_' + st];
+          L.geoJSON(R, { style: (f) => ({ color: f.properties.t === 'S' ? '#16a34a' : '#2563eb', weight: f.properties.t === 'S' ? 1.6 : 1.9, opacity: 0.85 }),
+            onEachFeature: (f, l) => l.on('click', (e) => { L.DomEvent.stopPropagation(e); trail.road = f.properties.n; tell(); keep(e.latlng); }) }).addTo(stLayer);
+          R.shields.forEach(([lat, lon, k, n, rank]) => shieldAll.push({ ll: L.latLng(lat, lon), k, n: k === 'S' ? n : n, rank: rank + 1 })); stRoads[st] = true; placeShields(); })
+          .catch(() => { delete stRoads[st]; }); }); };
+    map.on('moveend', showStateRoads);
     function placeShields() {
       shieldLayer.clearLayers(); const z = map.getZoom(); if (!roads || (!cR.checked && !cI.checked) || z < 6) return;
       const view = map.getBounds().pad(0.05), kept = [], far = z < 8 ? 150 : 110, same = z < 8 ? 420 : 300;
       for (const s of shieldAll) {
-        if (s.k === 'U' && (z < 8 || !cR.checked)) continue; if (s.k === 'I' && !cI.checked) continue; if (!view.contains(s.ll)) continue;
+        if ((s.k === 'U' || s.k === 'S') && (z < 8 || !cR.checked)) continue; if (s.k === 'I' && !cI.checked) continue; if (!view.contains(s.ll)) continue;
         const p = map.latLngToContainerPoint(s.ll);
         if (kept.some((o) => { const d = o.p.distanceTo(p); return d < far || (o.n === s.n && o.k === s.k && d < same); })) continue;
         kept.push({ p, n: s.n, k: s.k }); L.marker(s.ll, { icon: (shieldIcons[s.k + s.n] = shieldIcons[s.k + s.n] || shieldIcon(s.k, s.n)), interactive: false, keyboard: false, pane: 'shields' }).addTo(shieldLayer);
