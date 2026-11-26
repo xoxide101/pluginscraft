@@ -412,10 +412,12 @@ CraftPlugins.define({
     }
     map.on('moveend', () => cA.checked && anP && drawProbes());
     let netsP = null; const netLayer = L.layerGroup();
+    setTimeout(() => quick());
     const loadNets = () => netsP || (netsP = Promise.all([load('exchanges.js'), load('networks.js')]).then(() => { drawNets(); quick(); }).catch((e) => { netsP = null; api.toast(e.message); }));
     const findNet = (asn) => window.CraftMapData.networks.find((n) => n[0] === asn);
-    const quick = () => { netHits.replaceChildren(...[7922, 3356, 1299, 174, 6939, 6461, 10310, 15169, 13335].filter((a) => !netPicked.includes(a)).slice(0, 6).map((a) => { const n = findNet(a); return n ? E('button', { style: { padding: '1px 7px', fontSize: '11.5px' }, onclick: () => pick(a) }, n[1].split(/[ ,]/)[0]) : null; })); };
-    const pick = (asn) => { netPicked = netPicked.includes(asn) ? netPicked.filter((a) => a !== asn) : [...netPicked, asn].slice(-4); put('nets', netPicked); netQ.value = ''; drawNets(); quick(); };
+    const QUICK = [[7922, 'Comcast'], [3356, 'Lumen'], [1299, 'Arelion'], [174, 'Cogent'], [6939, 'Hurricane'], [6461, 'Zayo'], [10310, 'Yahoo'], [15169, 'Google'], [13335, 'Cloudflare']];   // shown before the network list has loaded
+    const quick = () => { netHits.replaceChildren(...QUICK.filter(([a]) => !netPicked.includes(a)).slice(0, 6).map(([a, nm]) => E('button', { style: { padding: '1px 7px', fontSize: '11.5px' }, onclick: () => pick(a) }, nm))); };
+    const pick = (asn) => { loadNets(); netPicked = netPicked.includes(asn) ? netPicked.filter((a) => a !== asn) : [...netPicked, asn].slice(-4); put('nets', netPicked); netQ.value = ''; drawNets(); quick(); };
     netQ.addEventListener('input', () => { const N = (window.CraftMapData || {}).networks; if (!N) { loadNets(); return; } const q = netQ.value.trim().toLowerCase().replace(/^as/, ''); if (!q) { quick(); return; }
       netHits.replaceChildren(...N.filter((n) => String(n[0]) === q || n[1].toLowerCase().includes(q)).slice(0, 6).map((n) => E('button', { style: { padding: '1px 7px', fontSize: '11.5px' }, title: `AS${n[0]} · ${n[3].length} buildings, ${n[4].length} exchanges`, onclick: () => pick(n[0]) }, `${n[1]} (${n[3].length + n[4].length})`))); });
     // Xfinity's shape (what is known of it): local node → a regional hub per state → its 3 nearest hubs, and up to the backbone (its peering buildings).
