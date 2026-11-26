@@ -45,6 +45,11 @@ CraftPlugins.define({
     const baseSel = E('select', { title: 'What is under the borders' }, Object.entries(BASES).map(([k, v]) => E('option', { value: k, selected: k === savedBase }, v[0])));
     const chk = (k, label, on) => { const c = E('input', { type: 'checkbox', checked: get(k, on) }); return [c, E('label', { style: { whiteSpace: 'nowrap' } }, c, ' ' + label)]; };
     const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cY, lY] = chk('cities', '🏙 Cities', true), [cG, lG] = chk('power', '⚡ Power', false), [cQ, lQ] = chk('plants', '🏭 Power plants', false), [cD, lD] = chk('defense', '🛡 Defense & nuclear', false), [cI, lI] = chk('interstates', 'Interstates', true), [cR, lR] = chk('roads', 'Highways', true), [cZ, lZ] = chk('secondary', 'Secondary', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true), [cE, lE] = chk('exchanges', '🔗 Exchanges', true), [cB, lB] = chk('backbone', '🛤 Backbone', true), [cA, lA] = chk('probes', '📶 Probes', true), [cO, lO] = chk('outages', '⚠ Outages', true), [cW, lW] = chk('cables', '🌊 Cables', true), [cH, lH] = chk('hazards', '🌪 Hazards', true);
+    const [wR, lwR] = chk('w-radar', '🌧 Radar (US)', false), [wRw, lwRw] = chk('w-radar-world', '🌧 Radar (world)', false), [wSat, lwSat] = chk('w-sat', '☁ Satellite (infrared)', false),
+      [wVis, lwVis] = chk('w-vis', '☁ Satellite (visible)', false), [wT, lwT] = chk('w-temp', '🌡 Temperature (US)', false), [wL, lwL] = chk('w-lightning', '⚡ Lightning', false),
+      [wW, lwW] = chk('w-warn', '⚠ All NWS warnings', false), [wC, lwC] = chk('w-cyclone', '🌀 Hurricane cones & tracks', false), [wSu, lwSu] = chk('w-surge', '🌊 Storm surge', false), [wSst, lwSst] = chk('w-sst', '🌡 Sea temperature', false);
+    const [pU, lpU] = chk('p-unesco', '🏛 UNESCO World Heritage', false), [pN, lpN] = chk('p-nps', '🏞 National parks & monuments', false), [pS, lpS] = chk('p-state', '🌲 State parks', false),
+      [pC, lpC] = chk('p-craters', '☄ Impact craters', false), [pF, lpF] = chk('p-fireballs', '🌠 Fireballs (NASA)', false), [pW, lpW] = chk('p-water', '💧 Dams & reservoirs', false), [pA, lpA] = chk('p-airports', '✈ Airports', false);
     const [gP, lgP] = chk('g-plates', 'Plates', true), [gL, lgL] = chk('g-large', 'Large', true), [gM, lgM] = chk('g-medium', 'Medium', true), [gN, lgN] = chk('g-minor', 'Minor', false),
       [gV, lgV] = chk('g-volc', '🌋 Volcanoes', true), [gS, lgS] = chk('g-super', '⬢ Supervolcanoes', true);
     const geoRow = E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, E('span', { class: 'cpl-dim' }, '⛰ Geology:'), lgP, E('span', { class: 'cpl-dim' }, 'Faults:'), lgL, lgM, lgN, lgV, lgS);
@@ -63,7 +68,27 @@ CraftPlugins.define({
       ['Earth', [['🌋', '#f97316', 'volcano (US: coloured by its alert)'], ['⬢', '#dc2626', 'supervolcano / great caldera'], ['〰', '#d946ef', 'earthquake swarm'], ['🌐', '#ef4444', 'earthquake'], ['🔥', '#f97316', 'wildfire'], ['🌀', '#ef4444', 'tropical cyclone'], ['🌊', '#3b82f6', 'flood / tsunami']]],
       ['Roads (each with its own on/off: Interstates, Highways, Secondary)', [['<span style="background:#1d4ed8;color:#fff;border-top:2px solid #dc2626;border-radius:2px 2px 5px 5px;font:700 7px Arial;padding:0 1px">25</span>', '#dc2626', 'interstate (red line)'], ['<span style="background:#fff;color:#111;border:1px solid #111;border-radius:2px;font:700 7px Arial;padding:0 1px">85</span>', '#2563eb', 'US route (blue line)'], ['<span style="background:#fff;color:#14532d;border:1px solid #16a34a;border-radius:4px;font:700 7px Arial;padding:0 1px">86</span>', '#16a34a', 'state highway and other secondary roads (green line; Colorado so far; its own on/off: Secondary)'], ['━', '#d97706', 'other freeway (amber line)']]],
       ['Places', [['★', '#fbbf24', 'state capital'], ['●', '#f1f5f9', 'county seat or biggest town'], ['🖥', '#7c3aed', 'your server (login)']]]];
-    const KeyCtl = L.Control.extend({ options: { position: 'bottomleft' }, onAdd() { const d = L.DomUtil.create('div'); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
+    const SECTIONS = [['🗺 Map', [lC, lS, lK, lY]], ['🛣 Roads', [lI, lR, lZ]], ['🌐 Internet', [lB, lW, lE, lA, lO, lX, lU]], ['🔒 Mine (login)', [lP, lT, rMode]],
+      ['⚡ Power & defense', [lG, lQ, lD]], ['⛰ Earth', [lH, lgP, lgL, lgM, lgN, lgV, lgS]], ['🌦 Weather & sky', [lwR, lwRw, lwSat, lwVis, lwT, lwL, lwW, lwC, lwSu, lwSst]],
+      ['🏛 Heritage & parks', [lpU, lpN, lpS, lpC, lpF]], ['💧 Water', [lpW]], ['✈ Transport', [lpA]]];
+    const setAll = (labels, on) => labels.forEach((l) => { const c = l.querySelector && l.querySelector('input[type=checkbox]'); if (c && c.checked !== on) { c.checked = on; c.dispatchEvent(new Event('change')); } });
+    const LayersCtl = L.Control.extend({ options: { position: 'topleft' }, onAdd() { const d = L.DomUtil.create('div'); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
+      const card = () => { const dk = dark(); return { background: dk ? 'rgba(24,26,33,.95)' : 'rgba(255,255,255,.97)', color: dk ? '#e8e9ee' : '#111', border: '1px solid ' + (dk ? '#3a3e4c' : '#ccc'), borderRadius: '8px', boxShadow: '0 2px 10px rgba(0,0,0,.35)', font: '12.5px Segoe UI, Arial, sans-serif' }; };
+      const small = { padding: '0 6px', fontSize: '11px', cursor: 'pointer', borderRadius: '5px' };
+      const panel = E('div', { style: { ...card(), padding: '6px 8px', marginTop: '4px', width: 'min(250px, 62vw)', maxHeight: Math.round(box.clientHeight * 0.78) + 'px', overflow: 'auto', display: get('layersOpen', true) ? '' : 'none' } },
+        E('div', { style: { display: 'flex', gap: '4px', marginBottom: '4px' } }, E('b', { style: { flex: 1 } }, 'Layers'),
+          E('button', { style: small, title: 'Turn every layer off', onclick: () => SECTIONS.forEach(([, ls]) => setAll(ls, false)) }, 'All off')),
+        ...SECTIONS.map(([name, labels]) => { const key = 'sec:' + name, body = E('div', { style: { display: get(key, true) ? '' : 'none', padding: '2px 0 4px 6px' } }, ...labels.map((l) => E('div', { style: { margin: '2px 0' } }, l)));
+          const count = E('span', { style: { color: '#888', fontSize: '11px' } }); const upd = () => { const cs = labels.map((l) => l.querySelector && l.querySelector('input[type=checkbox]')).filter(Boolean); count.textContent = ` ${cs.filter((c) => c.checked).length}/${cs.length}`; };
+          labels.forEach((l) => l.addEventListener && l.addEventListener('change', upd)); upd();
+          const arrow = E('span', { style: { width: '12px', display: 'inline-block' } }, get(key, true) ? '▾' : '▸');
+          return E('div', { style: { borderTop: '1px solid rgba(127,127,127,.25)', paddingTop: '3px', marginTop: '3px' } },
+            E('div', { style: { display: 'flex', alignItems: 'center', gap: '4px' } },
+              E('span', { style: { cursor: 'pointer', flex: 1, fontWeight: 600 }, onclick: () => { const o = body.style.display === 'none'; body.style.display = o ? '' : 'none'; arrow.textContent = o ? '▾' : '▸'; put(key, o); } }, arrow, name, count),
+              E('button', { style: small, title: 'All on in ' + name, onclick: () => { setAll(labels, true); upd(); } }, 'on'), E('button', { style: small, title: 'All off in ' + name, onclick: () => { setAll(labels, false); upd(); } }, 'off')), body); }));
+      const btn = E('button', { style: { ...card(), cursor: 'pointer', padding: '4px 10px', fontWeight: 700 }, onclick: () => { const o = panel.style.display === 'none'; panel.style.display = o ? '' : 'none'; put('layersOpen', o); } }, '☰ Layers');
+      d.append(btn, panel); return d; } });
+    const KeyCtl = L.Control.extend({ options: { position: 'bottomright' }, onAdd() { const d = L.DomUtil.create('div'); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
       const draw = () => { const open = get('keyOpen', false), dk = dark(); d.replaceChildren();
         const card = { background: dk ? 'rgba(24,26,33,.94)' : 'rgba(255,255,255,.96)', color: dk ? '#e8e9ee' : '#111', border: '1px solid ' + (dk ? '#3a3e4c' : '#ccc'), borderRadius: '8px', boxShadow: '0 2px 10px rgba(0,0,0,.35)', font: '12px Segoe UI, Arial, sans-serif' };
         if (open) d.append(E('div', { style: { ...card, padding: '6px 9px', marginBottom: '4px', width: 'min(300px, 70vw)', maxHeight: Math.round(box.clientHeight * 0.65) + 'px', overflow: 'auto' } },
@@ -80,8 +105,9 @@ CraftPlugins.define({
     let netPicked = get('nets', [7922, 3356]);
     el.replaceChildren(
       E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: () => jump('world'), title: 'The whole world' }, '🌍 World'), E('button', { onclick: () => jump('usa'), title: 'The lower 48' }, '🇺🇸 USA'), E('button', { onclick: () => jump('colorado') }, '⛰ Colorado'),
-        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lY, lI, lR, lZ, lG, lQ, lD, lH, lW, lB, lA, lO, lX, lE, lU, lP, lT, rMode),
-      netRow, geoRow, box, E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, where, E('span', { style: { marginLeft: 'auto' } }, coords)));
+        E('button', { onclick: () => map.fitBounds([[-55, 105], [66, 300]]), title: 'The whole Pacific and its Ring of Fire' }, '🌏 Pacific'),
+        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '8px', fontSize: '12px' } }, 'Layers: ☰ on the map')),
+      netRow, box, E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, where, E('span', { style: { marginLeft: 'auto' } }, coords)));
 
     const map = L.map(box, { preferCanvas: false, worldCopyJump: true, minZoom: 1, maxZoom: 19, zoomSnap: 0.25, wheelPxPerZoomLevel: 90 });
     map.createPane('labels'); map.getPane('labels').style.zIndex = 450; map.getPane('labels').style.pointerEvents = 'none';
@@ -496,7 +522,7 @@ CraftPlugins.define({
     const loadCables = () => cbP || (cbP = load('cables.js').then(() => {
       const C = window.CraftMapData.cables, land = Object.fromEntries(C.landings.map((l) => [l.id, l])), at = {};
       C.cables.forEach((c) => c.land.forEach((id) => (at[id] = at[id] || []).push(c)));
-      C.cables.forEach((c) => L.polyline(c.lines.map((ln) => ln.map(([x, y]) => [y, x])), { color: c.planned ? '#67e8f9' : '#22d3ee', weight: 1.4, opacity: c.planned ? 0.55 : 0.75, dashArray: c.planned ? '4 5' : null, className: 'cmap-cable', pane: 'overlayPane' })
+      C.cables.flatMap((c) => (c.lines.some((ln) => ln.some(([x]) => Math.abs(x) > 170)) ? [c, { ...c, lines: c.lines.map((ln) => ln.map(([x, y]) => [x + (x < 0 ? 360 : -360), y])) }] : [c])).forEach((c) => L.polyline(c.lines.map((ln) => ln.map(([x, y]) => [y, x])), { color: c.planned ? '#67e8f9' : '#22d3ee', weight: 1.4, opacity: c.planned ? 0.55 : 0.75, dashArray: c.planned ? '4 5' : null, className: 'cmap-cable', pane: 'overlayPane' })
         .bindTooltip(esc(c.name), { sticky: true, className: 'cmap-tip' })
         .bindPopup(() => `<div style="font:13px Segoe UI,sans-serif;min-width:240px;max-width:340px"><b>🌊 ${esc(c.name)}</b>${c.planned ? ' <b style="color:#f59e0b">planned</b>' : ''}<br>${c.rfs ? 'In service ' + esc(c.rfs) : ''}${c.len ? ' · ' + esc(c.len) : ''}${c.owners ? `<br><small>Owners: ${esc(c.owners)}</small>` : ''}<br><small>Lands at: ${c.land.map((id) => land[id] ? esc(land[id].name) : '').filter(Boolean).join(' · ')}</small><br><a href="https://www.submarinecablemap.com/submarine-cable/${encodeURIComponent(c.id)}" target="_blank" rel="noopener">Submarine Cable Map</a></div>`).addTo(cbLayer));
       C.landings.forEach((l) => L.marker([l.lat, l.lon], { pane: 'shields', icon: badge('⚓', '#22d3ee', 14) })
@@ -586,7 +612,7 @@ CraftPlugins.define({
     const loadGeo = () => geoP || (geoP = Promise.all(['plates.js', 'faults.js', 'volcanoes.js'].map((f) => load(f).catch(() => null))).then(() => { buildGeo(); if (!hazards) loadHazards(); }));
     function buildGeo() {
       const D2 = window.CraftMapData;
-      (D2.plates || []).forEach(([a, b, line]) => { const k = [a, b].sort().join('|'), nm = BOUND[k] || BOUND[[b, a].join('|')] || BOUND[[a, b].join('|')];
+      (D2.plates || []).flatMap(([a, b, line]) => [[a, b, line], [a, b, line.map(([x, y]) => [x + 360, y])], [a, b, line.map(([x, y]) => [x - 360, y])]]).forEach(([a, b, line]) => { const k = [a, b].sort().join('|'), nm = BOUND[k] || BOUND[[b, a].join('|')] || BOUND[[a, b].join('|')];
         L.polyline(line.map(([x, y]) => [y, x]), { color: '#b91c1c', weight: 2.8, opacity: 0.55, dashArray: '10 6', pane: 'overlayPane' }).bindTooltip(nm ? esc(nm[0]) : `${esc(a)} – ${esc(b)} plates`, { sticky: true, className: 'cmap-tip' })
           .bindPopup(`<div style="font:13px Segoe UI,sans-serif"><b>🌍 ${nm ? esc(nm[0]) : 'Plate boundary'}</b><br>${esc(a)} and ${esc(b)} plates meet here${nm && nm[1] ? `<br><a href="${nm[1]}" target="_blank" rel="noopener">who watches it</a>` : ''}<br><small style="color:#9aa0b0">PB2002 (Bird 2003)</small></div>`).addTo(plLayer); });
       ['large', 'medium', 'minor'].forEach((cls) => ((D2.faults || {})[cls] || []).forEach((f) => L.polyline(f[4].map((ln) => ln.map(([x, y]) => [y, x])), { color: FSTYLE[cls][0], weight: FSTYLE[cls][1], opacity: 0.85, pane: 'overlayPane' })
@@ -604,7 +630,7 @@ CraftPlugins.define({
         L.marker([lat, lon], { pane: 'shields', icon: L.divIcon({ className: '', iconSize: null, html: `<div style="transform:translate(-50%,-60%);width:0;height:0;border-left:${sz / 2}px solid transparent;border-right:${sz / 2}px solid transparent;border-bottom:${sz}px solid ${col};filter:drop-shadow(0 0 2px #000)${a && a.color !== 'green' ? ' drop-shadow(0 0 6px ' + col + ')' : ''}"></div>` }) })
           .bindTooltip(`${esc(nm)}${a && a.color !== 'green' ? ' · ' + esc(a.level) : ''}`, { direction: 'top', className: 'cmap-tip' })
           .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:220px"><b>🌋 ${esc(nm)}</b><br>National threat: <b>${THREAT[th] || '?'}</b>${a ? `<br>Now: <b style="color:${col}">${esc(a.level)} / ${esc(a.color.toUpperCase())}</b> <small>(since ${esc(a.since)})</small>${a.notice ? `<br><a href="${esc(a.notice)}" target="_blank" rel="noopener">latest notice</a>` : ''}` : '<br><small>not on the monitored list</small>'}<br>Watched by ${esc(obs || 'USGS')}${page ? ` · <a href="${esc(page)}" target="_blank" rel="noopener">its page</a>` : ''}</div>`).addTo(vLayer); });
-      V.world.filter(([, , lat, lon, recent]) => (recent || z >= 6) && vz.contains([lat, lon])).forEach(([nm, cc, lat, lon, recent, el]) => L.marker([lat, lon], { pane: 'shields', icon: badge('🌋', recent ? '#f97316' : '#78716c', z < 4 ? 11 : z < 6 ? 13 : recent ? 15 : 12) })
+      V.world.flatMap((r) => (Math.abs(r[3]) > 100 ? [r, [r[0], r[1], r[2], r[3] + (r[3] < 0 ? 360 : -360), r[4], r[5]]] : [r])).filter(([, , lat, lon, recent]) => (recent || z >= 6) && vz.contains([lat, lon])).forEach(([nm, cc, lat, lon, recent, el]) => L.marker([lat, lon], { pane: 'shields', icon: badge('🌋', recent ? '#f97316' : '#78716c', z < 4 ? 11 : z < 6 ? 13 : recent ? 15 : 12) })
         .bindTooltip(esc(nm), { direction: 'top', className: 'cmap-tip' }).bindPopup(`<div style="font:13px Segoe UI,sans-serif"><b>🌋 ${esc(nm)}</b><br>${esc(cc)}${el ? ' · ' + el + ' m' : ''}<br>${recent ? 'erupted since 1800' : 'no eruption since 1800 on record'}<br><small style="color:#9aa0b0">NOAA NCEI</small></div>`).addTo(vLayer));
     }
     // minor faults: the named ones of the western states are shipped (faults.js); nothing asked live any more
@@ -685,6 +711,45 @@ CraftPlugins.define({
     }
     map.on('moveend', () => cQ.checked && plP && drawPlants());
     cQ.addEventListener('change', () => { put('plants', cQ.checked); if (cQ.checked) { if (!map.hasLayer(plantLayer)) plantLayer.addTo(map); loadPlants(); drawPlants(); } else map.removeLayer(plantLayer); });
+    // 🌦 Weather & sky: live overlays (NOAA nowCOAST WMS, Iowa Environmental Mesonet radar, RainViewer world radar, NOAA NDFD temperature)
+    const NC = 'https://nowcoast.noaa.gov/geoserver/ows', wms = (layers, op = 0.75) => L.tileLayer.wms(NC, { layers, format: 'image/png', transparent: true, opacity: op, version: '1.3.0', attribution: 'NOAA nowCOAST', pane: 'overlayPane' });
+    const ArcExport = L.TileLayer.extend({ getTileUrl(c) { const s = 256, nw = this._map.unproject([c.x * s, c.y * s], c.z), se = this._map.unproject([(c.x + 1) * s, (c.y + 1) * s], c.z), a = L.CRS.EPSG3857.project(nw), b = L.CRS.EPSG3857.project(se);
+      return `${this._url}/export?bbox=${a.x},${b.y},${b.x},${a.y}&bboxSR=3857&imageSR=3857&size=256,256&format=png32&transparent=true&f=image&layers=show:${this.options.show}`; } });
+    let rvLayer = null;
+    const WX = [[wR, () => L.tileLayer('https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png?_=' + Math.floor(Date.now() / 300000), { opacity: 0.7, attribution: 'NEXRAD via Iowa Environmental Mesonet' })],
+      [wRw, () => { const g = L.layerGroup(); fetch('https://api.rainviewer.com/public/weather-maps.json').then((r) => r.json()).then((j) => { const f = j.radar.past[j.radar.past.length - 1]; L.tileLayer(`${j.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`, { opacity: 0.7, maxNativeZoom: 7, attribution: 'RainViewer' }).addTo(g); }); return g; }],
+      [wSat, () => wms('satellite:global_longwave_imagery_mosaic', 0.6)], [wVis, () => wms('satellite:goes_visible_imagery', 0.7)],
+      [wT, () => new ArcExport('https://mapservices.weather.noaa.gov/raster/rest/services/NDFD/NDFD_temp/MapServer', { show: 8, opacity: 0.55, attribution: 'NOAA NDFD' })],
+      [wL, () => wms('lightning_detection:ldn_lightning_strike_density', 0.85)], [wW, () => wms('alerts:watches_warnings_advisories', 0.55)],
+      [wC, () => L.layerGroup([wms('tropical_cyclones:tropical_cyclone_cone_of_uncertainty_forecast', 0.5), wms('tropical_cyclones:tropical_cyclone_track_forecast', 0.9), wms('tropical_cyclones:tropical_cyclone_current_wind_extent', 0.5)])],
+      [wSu, () => wms('tropical_storm_surge:inundation', 0.6)], [wSst, () => wms('sea_surface_temperature:global_sea_surface_temperature', 0.55)]];
+    const wxMade = new Map();
+    const showWeather = () => WX.forEach(([c, make]) => { if (c.checked) { if (!wxMade.has(c)) wxMade.set(c, make()); const l = wxMade.get(c); if (!map.hasLayer(l)) l.addTo(map); } else if (wxMade.has(c) && map.hasLayer(wxMade.get(c))) map.removeLayer(wxMade.get(c)); });
+    WX.forEach(([c], i) => c.addEventListener('change', () => { put(['w-radar', 'w-radar-world', 'w-sat', 'w-vis', 'w-temp', 'w-lightning', 'w-warn', 'w-cyclone', 'w-surge', 'w-sst'][i], c.checked); showWeather(); }));
+    setInterval(() => { if (!document.body.contains(box)) return; [wR, wRw, wL, wW].forEach((c) => { if (c.checked && wxMade.has(c)) { map.removeLayer(wxMade.get(c)); wxMade.delete(c); } }); showWeather(); }, 600000);   // radar and lightning fresh every 10 minutes
+    // 🏛 Heritage, parks, craters, fireballs, water, airports (places.js; fireballs live from NASA/JPL)
+    let plcP = null; const PL = { unesco: L.layerGroup(), nps: L.layerGroup(), state: L.layerGroup(), craters: L.layerGroup(), fireballs: L.layerGroup(), water: L.layerGroup(), airports: L.layerGroup() };
+    const loadPlaces = () => plcP || (plcP = load('places.js').then(() => drawPlaces()).catch(() => { plcP = null; }));
+    function drawPlaces() {
+      const P = (window.CraftMapData || {}).places; if (!P) return; const z = map.getZoom(), v = map.getBounds().pad(0.1);
+      const put2 = (g, list, mk) => { g.clearLayers(); let n = 0; for (const r of list) { if (n > 700) break; const m = mk(r); if (m) { m.addTo(g); n++; } } };
+      if (pU.checked) put2(PL.unesco, P.unesco || [], ([nm, cc, lat, lon, , , danger, url]) => v.contains([lat, lon]) ? L.marker([lat, lon], { pane: 'shields', icon: badge('🏛', danger ? '#ef4444' : '#eab308', 16) }).bindTooltip(esc(nm), { direction: 'top', className: 'cmap-tip' }).bindPopup(`<div style="font:13px Segoe UI,sans-serif"><b>🏛 ${esc(nm)}</b><br>${esc(cc)}<br>UNESCO World Heritage site${danger ? ' · <b style="color:#ef4444">in danger</b>' : ''}${url ? `<br><a href="${esc(url)}" target="_blank" rel="noopener">its page</a>` : ''}</div>`) : null);
+      if (pN.checked) put2(PL.nps, P.nps || [], ([nm, kind, lat, lon]) => v.contains([lat, lon]) ? L.marker([lat, lon], { pane: 'shields', icon: badge(/park/i.test(kind) && !/historical|memorial/i.test(kind) ? '🏞' : '🗽', '#16a34a', 16) }).bindTooltip(esc(nm), { direction: 'top', className: 'cmap-tip' }).bindPopup(`<div style="font:13px Segoe UI,sans-serif"><b>🏞 ${esc(nm)}</b><br>${esc(kind)}<br><small style="color:#9aa0b0">Wikidata</small></div>`) : null);
+      if (pS.checked) put2(PL.state, z >= 6 ? P.stateparks || [] : [], ([nm, lat, lon]) => v.contains([lat, lon]) ? L.marker([lat, lon], { pane: 'shields', icon: badge('🌲', '#22c55e', 14) }).bindTooltip(esc(nm), { direction: 'top', className: 'cmap-tip' }) : null);
+      if (pC.checked) put2(PL.craters, P.craters || [], ([nm, cc, lat, lon, d]) => v.contains([lat, lon]) ? L.marker([lat, lon], { pane: 'shields', icon: badge('☄', '#a8a29e', 13 + Math.min(10, Math.round(Math.sqrt(d || 1) * 1.5))) }).bindTooltip(esc(nm), { direction: 'top', className: 'cmap-tip' }).bindPopup(`<div style="font:13px Segoe UI,sans-serif"><b>☄ ${esc(nm)}</b><br>impact crater${cc ? ' · ' + esc(cc) : ''}${d ? `<br>about ${d} km across` : ''}<br><small style="color:#9aa0b0">Wikidata</small></div>`) : null);
+      if (pW.checked) put2(PL.water, z >= 5 ? (P.water || []).slice().sort((a, b) => (b[4] || 0) - (a[4] || 0)) : [], ([nm, kind, lat, lon, cap, h]) => v.contains([lat, lon]) && (z >= 7 || cap > 1e8) ? L.marker([lat, lon], { pane: 'shields', icon: badge(kind === 'dam' ? '🧱' : '💧', '#3b82f6', cap > 1e9 ? 18 : 14) }).bindTooltip(esc(nm), { direction: 'top', className: 'cmap-tip' }).bindPopup(`<div style="font:13px Segoe UI,sans-serif"><b>${kind === 'dam' ? '🧱' : '💧'} ${esc(nm)}</b><br>${kind}${cap ? `<br>holds about ${(cap / 1e6).toLocaleString(undefined, { maximumFractionDigits: 0 })} million m³` : ''}${h ? ` · ${h} m high` : ''}<br><small style="color:#9aa0b0">Wikidata</small></div>`) : null);
+      if (pA.checked) put2(PL.airports, P.airports || [], ([nm, ty, code, town, cc, lat, lon, el]) => v.contains([lat, lon]) && (ty === 'l' || (ty === 'm' && z >= 5) || z >= 8) ? L.marker([lat, lon], { pane: 'shields', icon: badge('✈', ty === 'l' ? '#38bdf8' : '#94a3b8', ty === 'l' ? 18 : ty === 'm' ? 15 : 12) }).bindTooltip(`${esc(code)} · ${esc(nm)}`, { direction: 'top', className: 'cmap-tip' }).bindPopup(`<div style="font:13px Segoe UI,sans-serif"><b>✈ ${esc(nm)}</b> (${esc(code)})<br>${esc(town)}, ${esc(cc)} · ${{ l: 'large', m: 'medium', s: 'small' }[ty]} airport${el ? ` · ${el.toLocaleString()} ft` : ''}<br><small style="color:#9aa0b0">OurAirports</small></div>`) : null);
+    }
+    let fbDone = false;
+    const loadFireballs = () => { if (fbDone) return; fbDone = true; fetch('https://ssd-api.jpl.nasa.gov/fireball.api?req-loc=true').then((r) => r.json()).then((j) => { const F = j.fields; (j.data || []).forEach((r) => { const o = Object.fromEntries(F.map((f, i) => [f, r[i]])); if (!o.lat) return;
+      const lat = +o.lat * (o['lat-dir'] === 'S' ? -1 : 1), lon = +o.lon * (o['lon-dir'] === 'W' ? -1 : 1), kt = +o['impact-e'];
+      L.marker([lat, lon], { pane: 'shields', icon: badge('🌠', kt >= 1 ? '#f97316' : '#fde68a', 12 + Math.min(12, Math.round(Math.sqrt(kt) * 6))) }).bindTooltip(`fireball ${o.date.slice(0, 10)}`, { direction: 'top', className: 'cmap-tip' })
+        .bindPopup(`<div style="font:13px Segoe UI,sans-serif"><b>🌠 Fireball</b> ${esc(o.date)} UTC<br>about ${kt} kilotons of TNT${o.alt ? ` · burst ${o.alt} km up` : ''}${o.vel ? ` · ${o.vel} km/s` : ''}<br><small style="color:#9aa0b0">NASA/JPL CNEOS: a meteor that exploded in the air</small></div>`).addTo(PL.fireballs); }); }).catch(() => { fbDone = false; }); };
+    const showPlaces = () => { const pairs = [[pU, PL.unesco], [pN, PL.nps], [pS, PL.state], [pC, PL.craters], [pF, PL.fireballs], [pW, PL.water], [pA, PL.airports]];
+      pairs.forEach(([c, g]) => { if (c.checked && !map.hasLayer(g)) g.addTo(map); if (!c.checked && map.hasLayer(g)) map.removeLayer(g); });
+      if (pF.checked) loadFireballs(); if (pairs.some(([c], i) => c.checked && i !== 4)) { loadPlaces(); drawPlaces(); } };
+    [[pU, 'p-unesco'], [pN, 'p-nps'], [pS, 'p-state'], [pC, 'p-craters'], [pF, 'p-fireballs'], [pW, 'p-water'], [pA, 'p-airports']].forEach(([c, k]) => c.addEventListener('change', () => { put(k, c.checked); showPlaces(); }));
+    map.on('moveend', () => plcP && drawPlaces());
     // which borders show at this zoom (and as ticked)
     const show = () => {
       const z = map.getZoom();
@@ -698,7 +763,7 @@ CraftPlugins.define({
       showRoads(z);
       if (cP.checked && !map.hasLayer(pinLayer)) pinLayer.addTo(map); if (!cP.checked && map.hasLayer(pinLayer)) map.removeLayer(pinLayer);
       if (cT.checked && !map.hasLayer(routeLayer)) { routeLayer.addTo(map); drawRoutes(); } if (!cT.checked && map.hasLayer(routeLayer)) map.removeLayer(routeLayer);
-      showGeo(); showPower(); if (cD.checked) showDefense();
+      showGeo(); showPower(); if (cD.checked) showDefense(); showWeather(); showPlaces();
       if (cQ.checked) { if (!map.hasLayer(plantLayer)) plantLayer.addTo(map); loadPlants(); }
       if (cY.checked) { if (!map.hasLayer(cityLayer)) cityLayer.addTo(map); loadCities(); } else if (map.hasLayer(cityLayer)) map.removeLayer(cityLayer);
       if (cH.checked) { if (!map.hasLayer(hzLayer)) hzLayer.addTo(map); if (!hazards) loadHazards(); } else if (map.hasLayer(hzLayer)) map.removeLayer(hzLayer);
@@ -729,7 +794,7 @@ CraftPlugins.define({
     map.on('zoomend', () => { show(); if (kept) coords.textContent = '📍 ' + fmt(kept) + ` · zoom ${map.getZoom()}`; });
     map.on('moveend', () => { const c = map.getCenter(); put('view', [c.lat, c.lng, map.getZoom()]); });
 
-    new KeyCtl().addTo(map);
+    new KeyCtl().addTo(map); new LayersCtl().addTo(map);
     countries.addTo(map); setBase(); loadPins(); loadPublic(); window.addEventListener('craft-account', loadPins);
     const v = get('view', null), m = String((input && input.value) || '').match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
     setTimeout(() => {   // the window has its size now
