@@ -903,12 +903,12 @@ CraftPlugins.define({
     // 🌐 Main sites: a button on the left that opens a dialog: the problem ones first, the stable ones folded by group; each site's servers as numbers (green up, red down)
     let sites = null, sitesBox = null;
     const loadSites = async () => { try { sites = await (await fetch(api.base + 'server/sites.php', { cache: 'no-store' })).json(); drawSites(); } catch (e) { /* none yet */ } };
-    const SitesCtl = L.Control.extend({ options: { position: 'topleft' }, onAdd() { const d = L.DomUtil.create('div'); d.style.marginTop = '4px'; L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); sitesBox = d; drawSites(); return d; } });
+    const SitesCtl = L.Control.extend({ options: { position: 'topright' }, onAdd() { const d = L.DomUtil.create('div'); d.style.marginTop = '6px'; L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); sitesBox = d; drawSites(); return d; } });
     function drawSites() {
       if (!sitesBox) return; sitesBox.replaceChildren(); const dk = dark(), open = get('sitesOpen', false);
       const card = { background: dk ? 'rgba(24,26,33,.96)' : 'rgba(255,255,255,.98)', color: dk ? '#e8e9ee' : '#111', border: '1px solid ' + (dk ? '#3a3e4c' : '#ccc'), borderRadius: '8px', boxShadow: '0 2px 12px rgba(0,0,0,.4)', font: '12px Segoe UI, Arial, sans-serif' };
       const S = sites ? Object.entries(sites.sites) : [], bad = S.filter(([, s]) => s.state !== 'up' || (s.each || []).some((m) => m < 0)), up = S.filter(([, s]) => s.state === 'up').length;
-      sitesBox.append(E('button', { style: { ...card, cursor: 'pointer', padding: '4px 10px', fontWeight: 700, display: 'flex', gap: '6px', alignItems: 'center' }, title: 'The main sites everyone uses, checked from home every 5 minutes', onclick: () => { put('sitesOpen', !open); drawSites(); if (!sites) loadSites(); } },
+      sitesBox.append(E('button', { style: { ...card, cursor: 'pointer', padding: '4px 10px', fontWeight: 700, display: 'flex', gap: '6px', alignItems: 'center', marginLeft: 'auto' }, title: 'The main sites everyone uses, checked from home every 5 minutes', onclick: () => { put('sitesOpen', !open); drawSites(); if (!sites) loadSites(); } },
         E('span', { style: { color: !sites ? '#888' : bad.some(([, s]) => s.state !== 'up') ? '#ef4444' : bad.length ? '#f59e0b' : '#22c55e' } }, '●'), sites ? `🌐 Sites ${up}/${S.length}` : '🌐 Sites'));
       if (!open) return; if (!sites) { loadSites(); return; }
       const nums = (s) => E('span', { style: { display: 'inline-flex', gap: '2px' } }, ...(s.each || []).map((m, i) => E('span', { title: `server ${i + 1}${s.servers && s.servers.ips ? ' (' + s.servers.ips[i] + ')' : ''}: ${m < 0 ? 'not answering' : m + ' ms to connect'}`, style: { width: '14px', height: '14px', borderRadius: '3px', fontSize: '9.5px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#fff', background: m < 0 ? '#ef4444' : '#16a34a' } }, String(i + 1))));
@@ -925,7 +925,7 @@ CraftPlugins.define({
           return E('div', { style: { marginTop: '3px' } }, E('div', { style: { cursor: 'pointer', fontWeight: 600 }, onclick: () => { const o = body.style.display === 'none'; body.style.display = o ? '' : 'none'; put(k, o); } }, `${get(k, false) ? '▾' : '▸'} ${g} `, E('span', { style: { color: ok.length === list.length ? '#22c55e' : '#f59e0b', fontWeight: 400 } }, `✓ ${ok.length} of ${list.length} stable`)), body); }),
         E('div', { style: { color: '#888', fontSize: '10.5px', marginTop: '6px' } }, 'Numbers: each of a site’s servers (up to 5 of its addresses), checked on its own: green answers, red not. Hover a site for its addresses, its host and its day.')));
     }
-    new KeyCtl().addTo(map); new SitesCtl().addTo(map); new LayersCtl().addTo(map); loadSites();   // Sites above Layers (the layers panel is long)
+    new KeyCtl().addTo(map); new LayersCtl().addTo(map); new SitesCtl().addTo(map); loadSites();   // Sites on the right, with outages and hazards
     setInterval(() => { if (document.body.contains(box) && get('sitesOpen', false)) loadSites(); }, 60000);
     countries.addTo(map); setBase(); loadPins(); loadPublic(); window.addEventListener('craft-account', loadPins);
     const v = get('view', null), m = String((input && input.value) || '').match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
