@@ -74,7 +74,7 @@ CraftPlugins.define({
     const setAll = (labels, on) => labels.forEach((l) => { const c = l.querySelector && l.querySelector('input[type=checkbox]'); if (c && c.checked !== on) { c.checked = on; c.dispatchEvent(new Event('change')); } });
     const LayersCtl = L.Control.extend({ options: { position: 'topleft' }, onAdd() { const d = L.DomUtil.create('div'); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
       const card = () => { const dk = dark(); return { background: dk ? 'rgba(24,26,33,.95)' : 'rgba(255,255,255,.97)', color: dk ? '#e8e9ee' : '#111', border: '1px solid ' + (dk ? '#3a3e4c' : '#ccc'), borderRadius: '8px', boxShadow: '0 2px 10px rgba(0,0,0,.35)', font: '12.5px Segoe UI, Arial, sans-serif' }; };
-      const small = { padding: '0 6px', fontSize: '11px', cursor: 'pointer', borderRadius: '5px' };
+      const small = { padding: '0 6px', fontSize: '11px', cursor: 'pointer', borderRadius: '5px', background: 'rgba(127,127,127,.16)', color: 'inherit', border: '1px solid rgba(127,127,127,.45)' };
       const panel = E('div', { style: { ...card(), padding: '6px 8px', marginTop: '4px', width: 'min(250px, 62vw)', maxHeight: Math.round(box.clientHeight * 0.78) + 'px', overflow: 'auto', display: get('layersOpen', true) ? '' : 'none' } },
         E('div', { style: { display: 'flex', gap: '4px', marginBottom: '4px' } }, E('b', { style: { flex: 1 } }, 'Layers'),
           E('button', { style: small, title: 'Turn every layer off', onclick: () => SECTIONS.forEach(([, ls]) => setAll(ls, false)) }, 'All off')),
@@ -579,6 +579,18 @@ CraftPlugins.define({
       drawHzBox();
     }
     const HzCtl = L.Control.extend({ options: { position: 'topright' }, onAdd() { const d = L.DomUtil.create('div'); d.style.marginTop = '6px'; L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); hzBox = d; drawHzBox(); return d; } });
+    const moonAt = (ms) => { const jd = ms / 86400000 + 2440587.5, d = jd - 2451545, r = Math.PI / 180;
+      const age = (((jd - 2451550.26) % 29.530588853) + 29.530588853) % 29.530588853, M = (134.963 + 13.064993 * d) * r, D = (297.85 + 12.190749 * d) * r;
+      return { age, lit: (1 - Math.cos(2 * Math.PI * age / 29.530588853)) / 2, km: 385001 - 20905 * Math.cos(M) - 3699 * Math.cos(2 * D - M) - 2956 * Math.cos(2 * D) }; };
+    const moonNow = () => { const now = Date.now(), m = moonAt(now), H = 3600000;
+      const names = ['new moon', 'waxing crescent', 'first quarter', 'waxing gibbous', 'full moon', 'waning gibbous', 'last quarter', 'waning crescent'];
+      const name = names[Math.round(m.age / 29.530588853 * 8) % 8], icon = ['🌑', '🌒', '🌓', '🌔', '🌕', '🌖', '🌗', '🌘'][Math.round(m.age / 29.530588853 * 8) % 8];
+      const toFull = ((14.765 - m.age) + 29.530588853) % 29.530588853, toNew = (29.530588853 - m.age) % 29.530588853;
+      let peri = null; for (let h = 1, prev = m.km, falling = true; h < 24 * 32; h++) { const k = moonAt(now + h * H).km; if (falling && k > prev) { peri = now + (h - 1) * H; break; } falling = k <= prev; prev = k; }
+      const day = (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      const spring = Math.min(toFull, toNew, m.age, Math.abs(m.age - 14.765)) < 2, nearPeri = m.km < 362000 || (peri && peri - now < 2 * 86400000);
+      return { icon, name, lit: Math.round(m.lit * 100), km: Math.round(m.km), full: now + toFull * 86400000, new: now + toNew * 86400000, peri, day,
+        tide: spring && nearPeri ? 'perigean spring tide: the strongest tidal pull' : spring ? 'spring tide (full or new moon): stronger tidal pull' : nearPeri ? 'near perigee: stronger tidal pull' : 'ordinary tides' }; };
     async function drawHzBox() {
       if (!hzBox) return; hzBox.replaceChildren(); if (!hazards || !cH.checked) { hzBox.style.display = 'none'; return; } hzBox.style.display = '';
       const s = hazards.space || {}, open = get('hzOpen', false), dk = dark(), sev = Math.max(s.G || 0, s.R || 0, s.S || 0), scol = sev >= 3 ? '#ef4444' : sev >= 1 ? '#f59e0b' : '#22c55e';
@@ -590,6 +602,10 @@ CraftPlugins.define({
       const panel = E('div', { style: { ...card, marginTop: '4px', padding: '6px 8px', width: 'min(360px, 62vw)', maxHeight: Math.round(box.clientHeight * 0.6) + 'px', overflow: 'auto' } },
         E('div', { style: { fontWeight: 700 } }, '☀ Space weather (NOAA SWPC)'),
         E('div', null, `Geomagnetic storms G${s.G} · radio blackouts R${s.R} · solar radiation S${s.S}${s.kp != null ? ' · Kp ' + s.kp : ''}`, E('small', { style: { color: '#888' } }, ' (0 quiet, 5 extreme; Kp 5+ is a storm)')),
+        (() => { const mo = moonNow(); return E('div', { style: { margin: '6px 0 2px' }, title: 'Worked out in the page from the Moon’s orbit (low-precision formulas). Tidal stress is strongest near full and new moon and when the Moon is closest (perigee); studies find it can nudge faults already close to slipping.' },
+          E('b', null, `${mo.icon} Moon: ${mo.name}`), `, ${mo.lit}% lit · ${mo.km.toLocaleString()} km away`, E('br'),
+          E('span', { style: { color: /strong/.test(mo.tide) ? '#f59e0b' : '#888' } }, mo.tide), E('br'),
+          E('small', { style: { color: '#888' } }, `next full ${mo.day(mo.full)} · next new ${mo.day(mo.new)}${mo.peri ? ' · next perigee ' + mo.day(mo.peri) : ''}`)); })(),
         ...(s.alerts || []).slice(0, 4).map((a) => E('div', { style: { fontSize: '11px', color: '#9aa0b0', margin: '3px 0' }, title: a.text }, `${a.at.slice(0, 16)}: ${a.text.slice(0, 120)}…`)),
         E('div', { style: { fontWeight: 700, margin: '8px 0 3px' } }, '🌪 What they touch (worst first)'), E('div', { class: 'hz-list', style: { color: '#888' } }, 'checking…'));
       hzBox.append(panel);
