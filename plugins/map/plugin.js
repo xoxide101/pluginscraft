@@ -598,11 +598,13 @@ CraftPlugins.define({
     const THREAT = ['not ranked', 'very low', 'low', 'moderate', 'high', 'very high'], ACOL = { green: '#22c55e', yellow: '#eab308', orange: '#f97316', red: '#ef4444' };
     function drawVolcanoes() {
       vLayer.clearLayers(); const V = (window.CraftMapData || {}).volcanoes; if (!V) return; const live = (hazards && hazards.volcanoes) || {};
-      V.us.forEach(([nm, lat, lon, th, obs, page, vnum]) => { const a = live[vnum], col = a ? ACOL[a.color] || '#9aa0b0' : '#9aa0b0', sz = 8 + th * 2.2;
+      const z = map.getZoom(), vz = map.getBounds().pad(0.1);
+      V.us.forEach(([nm, lat, lon, th, obs, page, vnum]) => { const a = live[vnum], raised = a && a.color !== 'green'; if (z < 5 && th < 4 && !raised) return; if (!vz.contains([lat, lon])) return;
+        const col = a ? ACOL[a.color] || '#9aa0b0' : '#9aa0b0', sz = (z < 5 ? 5 : 8) + th * (z < 5 ? 1.6 : 2.2);
         L.marker([lat, lon], { pane: 'shields', icon: L.divIcon({ className: '', iconSize: null, html: `<div style="transform:translate(-50%,-60%);width:0;height:0;border-left:${sz / 2}px solid transparent;border-right:${sz / 2}px solid transparent;border-bottom:${sz}px solid ${col};filter:drop-shadow(0 0 2px #000)${a && a.color !== 'green' ? ' drop-shadow(0 0 6px ' + col + ')' : ''}"></div>` }) })
           .bindTooltip(`${esc(nm)}${a && a.color !== 'green' ? ' · ' + esc(a.level) : ''}`, { direction: 'top', className: 'cmap-tip' })
           .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:220px"><b>🌋 ${esc(nm)}</b><br>National threat: <b>${THREAT[th] || '?'}</b>${a ? `<br>Now: <b style="color:${col}">${esc(a.level)} / ${esc(a.color.toUpperCase())}</b> <small>(since ${esc(a.since)})</small>${a.notice ? `<br><a href="${esc(a.notice)}" target="_blank" rel="noopener">latest notice</a>` : ''}` : '<br><small>not on the monitored list</small>'}<br>Watched by ${esc(obs || 'USGS')}${page ? ` · <a href="${esc(page)}" target="_blank" rel="noopener">its page</a>` : ''}</div>`).addTo(vLayer); });
-      V.world.forEach(([nm, cc, lat, lon, recent, el]) => L.marker([lat, lon], { pane: 'shields', icon: badge('🌋', recent ? '#f97316' : '#78716c', recent ? 15 : 12) })
+      V.world.filter(([, , lat, lon, recent]) => (recent || z >= 6) && vz.contains([lat, lon])).forEach(([nm, cc, lat, lon, recent, el]) => L.marker([lat, lon], { pane: 'shields', icon: badge('🌋', recent ? '#f97316' : '#78716c', z < 4 ? 11 : z < 6 ? 13 : recent ? 15 : 12) })
         .bindTooltip(esc(nm), { direction: 'top', className: 'cmap-tip' }).bindPopup(`<div style="font:13px Segoe UI,sans-serif"><b>🌋 ${esc(nm)}</b><br>${esc(cc)}${el ? ' · ' + el + ' m' : ''}<br>${recent ? 'erupted since 1800' : 'no eruption since 1800 on record'}<br><small style="color:#9aa0b0">NOAA NCEI</small></div>`).addTo(vLayer));
     }
     // minor faults: asked from USGS for the area on screen (zoom 8 and closer), a moment after the map stops
@@ -614,6 +616,7 @@ CraftPlugins.define({
           L.geoJSON(g, { style: { color: FSTYLE.minor[0], weight: FSTYLE.minor[1], opacity: 0.9 }, onEachFeature: (f, l) => { const pr = f.properties; l.bindTooltip(esc(pr.fault_name || 'fault'), { sticky: true, className: 'cmap-tip' }).bindPopup(faultPopup([pr.fault_name || 'unnamed fault', pr.slip_sense, pr.age, pr.fault_url], 'minor')); } }).addTo(fLayers.minor);
         } catch (e) { api.toast('USGS faults did not answer'); } }, 700); };
     map.on('moveend', loadMinor);
+    map.on('moveend', () => gV.checked && geoP && window.CraftMapData.volcanoes && drawVolcanoes());
     const showGeo = () => { const on = [[plLayer, gP], [fLayers.large, gL], [fLayers.medium, gM], [fLayers.minor, gN], [vLayer, gV], [sLayer, gS]];
       if (on.some(([, c]) => c.checked)) loadGeo(); on.forEach(([l, c]) => { if (c.checked && !map.hasLayer(l)) l.addTo(map); if (!c.checked && map.hasLayer(l)) map.removeLayer(l); }); loadMinor(); };
     [[gP, 'g-plates'], [gL, 'g-large'], [gM, 'g-medium'], [gN, 'g-minor'], [gV, 'g-volc'], [gS, 'g-super']].forEach(([c, k]) => c.addEventListener('change', () => { put(k, c.checked); showGeo(); }));
