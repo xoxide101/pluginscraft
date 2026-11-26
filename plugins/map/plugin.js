@@ -488,9 +488,10 @@ CraftPlugins.define({
     function drawOutages() {
       outLayer.clearLayers(); if (!outages || !cO.checked) { drawOutBox(); return; }
       [['countries', false], ['regions', true]].forEach(([k, isR]) => outages[k].forEach((o) => { const ll = outPlace(o, isR); if (!ll) return; o.ll = ll;
-        L.marker(ll, { pane: 'shields', icon: badge('⚠', '#ef4444', Math.round(12 + outR(o.score)), true) })
+        const srcs = o.sources.map((s) => s.replace(/\.\w+$/, '')), radarSays = !!(radar && radar.radar && (radar.radar.outages || []).some((r) => r.where.some((w) => w === o.name || w === o.country))), sure = srcs.length >= 2 || radarSays;
+        L.marker(ll, { pane: 'shields', icon: badge('⚠', sure ? '#ef4444' : '#9ca3af', Math.round((sure ? 12 : 9) + outR(o.score) * (sure ? 1 : 0.6)), sure) })
           .bindTooltip(`⚠ ${esc(o.name)}${isR ? ', ' + esc(o.country) : ''}`, { direction: 'top', className: 'cmap-tip' })
-          .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:220px"><b style="color:#ef4444">⚠ Internet outage</b><br>${esc(o.name)}${isR ? ', ' + esc(o.country) : ''}<br>${o.events} event${o.events === 1 ? '' : 's'} in the last day · seen by ${esc(o.sources.join(', ').replace(/\.median/g, '') || 'IODA')}<br><small style="color:#9aa0b0">IODA (Georgia Tech); the size shows how bad</small></div>`).addTo(outLayer); }));
+          .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:220px"><b style="color:${sure ? '#ef4444' : '#9ca3af'}">⚠ ${sure ? 'Internet outage' : 'Possible outage (one signal, unconfirmed)'}</b><br>${esc(o.name)}${isR ? ', ' + esc(o.country) : ''}<br>${o.events} event${o.events === 1 ? '' : 's'} in the last day · seen by: ${esc(srcs.map((s) => ({ bgp: 'routing (BGP)', 'ping-slash24': 'active pings', 'merit-nt': 'background traffic (Merit telescope)', gtr: 'Google traffic', 'ucsd-nt': 'background traffic (UCSD telescope)' })[s] || s).join(', ') || 'IODA')}${radarSays ? '<br><b>Cloudflare Radar reports an outage here too</b>' : ''}${sure ? '' : '<br><small>One signal alone is often a measurement change (scanners moving, a network filtering), not people losing service.</small>'}<br><small style="color:#9aa0b0">IODA (Georgia Tech); the size shows how bad</small></div>`).addTo(outLayer); }));
       drawOutBox();
     }
     function drawOutBox() {
