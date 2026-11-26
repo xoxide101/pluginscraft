@@ -51,6 +51,7 @@ CraftPlugins.define({
       [wW, lwW] = chk('w-warn', '⚠ All NWS warnings', false), [wC, lwC] = chk('w-cyclone', '🌀 Hurricane cones & tracks', false), [wSu, lwSu] = chk('w-surge', '🌊 Storm surge', false), [wSst, lwSst] = chk('w-sst', '🌡 Sea temperature', false),
       [wCo, lwCo] = chk('w-co-radar', '🌧 Colorado radars (super-res)', false), [wQ, lwQ] = chk('w-mrms', '🌧 Rain totals (MRMS)', false),
       [wBu, lwBu] = chk('w-buoys', '🛟 Buoys (NOAA)', false), [wDa, lwDa] = chk('w-dart', '🌊 Tsunami buoys (DART)', false),
+      [kB, lkB] = chk('k-bridges', '🌉 Bridges: poor or closed', false), [kD, lkD] = chk('k-dams', '🧱 Dams: poor or unsatisfactory', false),
       [hQ, lhQ] = chk('g-quakes', '📜 Historic earthquakes (since 1900)', false),
       [oG, loG] = chk('o-gebco', '🌊 Ocean floor (GEBCO, latest)', false), [oI, loI] = chk('o-ice', '🧊 Under the ice (GEBCO)', false), [oB, loB] = chk('o-bluetopo', '🇺🇸 US seafloor detail (NOAA BlueTopo)', false);
     const [pU, lpU] = chk('p-unesco', '🏛 UNESCO World Heritage', false), [pN, lpN] = chk('p-nps', '🏞 National parks & monuments', false), [pS, lpS] = chk('p-state', '🌲 State parks', false),
@@ -72,10 +73,11 @@ CraftPlugins.define({
       ['Power and defense', [['⚡', '#f97316', 'substation (colour: voltage)'], ['🏭', '#44403c', 'power plant (icon: fuel; 🔥 gas, 💧 hydro, 💨 wind, ☀ solar, ☢ nuclear…)'], ['🛡', '#65a30d', 'military installation'], ['☢️', '#facc15', 'nuclear power plant']]],
       ['Earth', [['🌋', '#f97316', 'volcano (US: coloured by its alert)'], ['⬢', '#dc2626', 'supervolcano / great caldera (dotted red: the Yellowstone hotspot track)'], ['〰', '#d946ef', 'earthquake swarm'], ['●', '#ef4444', 'historic earthquake by depth: red shallow, orange, yellow, green, blue deep'], ['☢️', '#a855f7', 'nuclear test (USGS)'], ['🌐', '#ef4444', 'earthquake'], ['🔥', '#f97316', 'wildfire'], ['🌀', '#ef4444', 'tropical cyclone'], ['🌊', '#3b82f6', 'flood / tsunami']]],
       ['Roads (each with its own on/off: Interstates, Highways, Secondary)', [['<span style="background:#1d4ed8;color:#fff;border-top:2px solid #dc2626;border-radius:2px 2px 5px 5px;font:700 7px Arial;padding:0 1px">25</span>', '#dc2626', 'interstate (red line)'], ['<span style="background:#fff;color:#111;border:1px solid #111;border-radius:2px;font:700 7px Arial;padding:0 1px">85</span>', '#2563eb', 'US route (blue line)'], ['<span style="background:#fff;color:#14532d;border:1px solid #16a34a;border-radius:4px;font:700 7px Arial;padding:0 1px">86</span>', '#16a34a', 'state highway and other secondary roads (green line; Colorado so far; its own on/off: Secondary)'], ['━', '#d97706', 'other freeway (amber line)']]],
+      ['Infrastructure health', [['🌉', '#ef4444', 'bridge closed (red), poor and scour critical (orange), poor (amber)'], ['🧱', '#ef4444', 'dam in poor or unsatisfactory condition (ring: what is at risk if it failed)']]],
       ['Places', [['★', '#fbbf24', 'state capital'], ['●', '#f1f5f9', 'county seat or biggest town'], ['🖥', '#7c3aed', 'your server (login)']]]];
     const qpeSel = E('select', { title: 'Rain over the last…', style: { marginLeft: '18px', fontSize: '11px' }, onchange: (e) => { put('w-mrms-h', e.target.value); if (wxMade.has(wQ)) { map.removeLayer(wxMade.get(wQ)); wxMade.delete(wQ); } showWeather(); } },
       ...[['1hr', 'last hour'], ['3hr', '3 hours'], ['6hr', '6 hours'], ['12hr', '12 hours'], ['24hr', '24 hours'], ['48hr', '48 hours'], ['72hr', '72 hours']].map(([v, l]) => E('option', { value: v, selected: v === get('w-mrms-h', '24hr') }, l)));
-    const SECTIONS = [['🗺 Map', [lC, lS, lK, lY]], ['🛣 Roads', [lI, lR, lZ]], ['🌐 Internet', [lNw, lB, lW, lE, lA, lO, lX, lU]], ['🔒 Mine (login)', [lP, lT, rMode]],
+    const SECTIONS = [['🔑 Key: infrastructure health', [lkB, lkD]], ['🗺 Map', [lC, lS, lK, lY]], ['🛣 Roads', [lI, lR, lZ]], ['🌐 Internet', [lNw, lB, lW, lE, lA, lO, lX, lU]], ['🔒 Mine (login)', [lP, lT, rMode]],
       ['⚡ Power & defense', [lG, lQ, lD]], ['⛰ Earth', [lH, lhQ, lgP, lgL, lgM, lgN, lgV, lgS, loG, loI, loB]], ['🌦 Weather & sky', [lwR, lwCo, lwQ, qpeSel, lwRw, lwSat, lwVis, lwT, lwL, lwW, lwC, lwSu, lwSst, lwBu, lwDa]],
       ['🏛 Heritage & parks', [lpU, lpN, lpS, lpC, lpF]], ['💧 Water', [lpW]], ['✈ Transport', [lpA]]];
     const setAll = (labels, on) => labels.forEach((l) => { const c = l.querySelector && l.querySelector('input[type=checkbox]'); if (c && c.checked !== on) { c.checked = on; c.dispatchEvent(new Event('change')); } });
@@ -760,6 +762,32 @@ CraftPlugins.define({
     const showWeather = () => WX.forEach(([c, make]) => { if (c.checked) { if (!wxMade.has(c)) wxMade.set(c, make()); const l = wxMade.get(c); if (!map.hasLayer(l)) l.addTo(map); } else if (wxMade.has(c) && map.hasLayer(wxMade.get(c))) map.removeLayer(wxMade.get(c)); });
     WX.forEach(([c], i) => c.addEventListener('change', () => { put(['w-radar', 'w-radar-world', 'w-sat', 'w-vis', 'w-temp', 'w-lightning', 'w-warn', 'w-cyclone', 'w-surge', 'w-sst', 'w-co-radar', 'w-mrms', 'o-gebco', 'o-ice', 'o-bluetopo'][i], c.checked); showWeather(); }));
     setInterval(() => { if (!document.body.contains(box)) return; [wR, wRw, wL, wW, wCo, wQ].forEach((c) => { if (c.checked && wxMade.has(c)) { map.removeLayer(wxMade.get(c)); wxMade.delete(c); } }); showWeather(); }, 600000);   // radar and lightning fresh every 10 minutes
+    // 🔑 Infrastructure health (the federal inspections): bridges rated Poor or closed (FHWA National Bridge Inventory), dams rated Poor or Unsatisfactory (USACE NID)
+    const RATING = { 9: 'excellent', 8: 'very good', 7: 'good', 6: 'satisfactory', 5: 'fair', 4: 'poor', 3: 'serious', 2: 'critical', 1: 'imminent failure', 0: 'failed' };
+    const STATUS = { A: 'open', B: 'open, posting recommended', D: 'open, temporary shoring or repairs', E: 'open, temporary structure', G: 'new, not yet open', K: 'CLOSED', P: 'posted for load', R: 'posted, other limits' };
+    let brP = null; const brLayer = L.layerGroup(), dhLayer = L.layerGroup();
+    const scourBad = (c) => /^[0-3]$/.test(c);
+    function drawBridges() {
+      brLayer.clearLayers(); const BR = (window.CraftMapData || {}).bridges; if (!BR || !kB.checked) return; const z = map.getZoom(), v = map.getBounds().pad(0.05); let n = 0;
+      for (const b of BR) { const [no, carries, crosses, lat, lon, built, rebuilt, adt, low, rs, scour, insp, st, cond, len] = b, closed = st === 'K';
+        if (!v.contains([lat, lon])) continue; if (z < 5 && !(closed && adt >= 1000) && adt < 30000) continue; if (z < 7 && !closed && adt < 3000 && !scourBad(scour)) continue; if (++n > 900) break;
+        const col = closed ? '#ef4444' : scourBad(scour) ? '#f97316' : '#f59e0b';
+        L.marker([lat, lon], { pane: 'shields', icon: badge('🌉', col, adt >= 20000 ? 18 : 14, closed) }).bindTooltip(`${esc(carries)} over ${esc(crosses)}`, { direction: 'top', className: 'cmap-tip' })
+          .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:230px"><b style="color:${col}">🌉 ${closed ? 'CLOSED bridge' : 'Bridge in poor condition'}</b><br>carries <b>${esc(carries)}</b> over ${esc(crosses)}<br>built ${built}${rebuilt ? ', rebuilt ' + rebuilt : ''}${adt ? ` · ${(+adt).toLocaleString()} vehicles a day` : ''}${len ? ` · ${Math.round(len)} m long` : ''}
+            <br>Lowest rating: <b>${esc(low)} (${RATING[low] || '?'})</b><br><small>deck ${esc(rs[0] || '-')} · superstructure ${esc(rs[1] || '-')} · substructure ${esc(rs[2] || '-')}${rs[3] && rs[3] !== 'N' ? ' · culvert ' + esc(rs[3]) : ''} (0 failed … 9 excellent)</small>
+            ${scourBad(scour) ? '<br><b style="color:#f97316">Scour critical: floodwater could undermine it</b>' : ''}<br>Status: ${STATUS[st] || esc(st)} · last inspected ${esc(String(insp).replace(/^(\d{2})(\d{2})$/, '$1/20$2'))}<br><small style="color:#9aa0b0">FHWA National Bridge Inventory · no. ${esc(no)}</small></div>`).addTo(brLayer); }
+    }
+    function drawDamHealth() {
+      dhLayer.clearLayers(); const P = (window.CraftMapData || {}).places; if (!P || !kD.checked) return; const z = map.getZoom(), v = map.getBounds().pad(0.05); let n = 0;
+      for (const [nm, river, lat, lon, h, st, hz, cond, yr, purpose, state] of P.dams || []) { if (!/Poor|Unsatisfactory/.test(cond) || !v.contains([lat, lon])) continue; if (z < 6 && hz !== 'H') continue; if (++n > 800) break;
+        const col = hz === 'H' ? '#ef4444' : hz === 'S' ? '#f97316' : '#f59e0b';
+        L.marker([lat, lon], { pane: 'shields', icon: badge('🧱', col, cond === 'Unsatisfactory' ? 18 : 15, cond === 'Unsatisfactory') }).bindTooltip(`${esc(nm)} · ${esc(cond)}`, { direction: 'top', className: 'cmap-tip' })
+          .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:220px"><b style="color:${col}">🧱 ${esc(nm)}</b><br>Condition: <b>${esc(cond)}</b>${cond === 'Unsatisfactory' ? ' (a deficiency needing immediate action)' : ''}<br>Hazard if it failed: <b>${{ H: 'HIGH (lives likely lost)', S: 'significant', L: 'low', U: 'not rated' }[hz] || '?'}</b>${river ? '<br>on ' + esc(river) : ''}${state ? ', ' + esc(state) : ''}<br>${h ? h + ' ft high' : ''}${st ? ` · ${st.toLocaleString()} acre-ft` : ''}${yr ? ' · built ' + esc(yr) : ''}<br><small style="color:#9aa0b0">USACE National Inventory of Dams</small></div>`).addTo(dhLayer); }
+    }
+    const showKey = () => { [[kB, brLayer], [kD, dhLayer]].forEach(([c, g]) => { if (c.checked && !map.hasLayer(g)) g.addTo(map); if (!c.checked && map.hasLayer(g)) map.removeLayer(g); });
+      if (kB.checked) (brP || (brP = load('bridges.js'))).then(drawBridges); if (kD.checked) loadPlaces().then(drawDamHealth); };
+    [[kB, 'k-bridges'], [kD, 'k-dams']].forEach(([c, k]) => c.addEventListener('change', () => { put(k, c.checked); showKey(); }));
+    map.on('moveend', () => { if (kB.checked && brP) drawBridges(); if (kD.checked) drawDamHealth(); });
     // 📜 Historic earthquakes since 1900 (USGS): coloured by depth (shallow red → deep blue: the subducting slabs show as bands), sized by magnitude;
     // nuclear tests and other explosions as ☢ / ✸; the big ones zoomed out, all of them closer in
     let hqP = null; const hqLayer = L.layerGroup();
@@ -791,7 +819,7 @@ CraftPlugins.define({
     [[wBu, 'w-buoys'], [wDa, 'w-dart']].forEach(([c, k]) => c.addEventListener('change', () => { put(k, c.checked); showBuoys(); }));
     // 🏛 Heritage, parks, craters, fireballs, water, airports (places.js; fireballs live from NASA/JPL)
     let plcP = null; const PL = { unesco: L.layerGroup(), nps: L.layerGroup(), state: L.layerGroup(), craters: L.layerGroup(), fireballs: L.layerGroup(), water: L.layerGroup(), airports: L.layerGroup() };
-    const loadPlaces = () => plcP || (plcP = load('places.js').then(() => drawPlaces()).catch(() => { plcP = null; }));
+    const loadPlaces = () => plcP || (plcP = load('places.js').then(() => drawPlaces()).catch(() => { plcP = null; }));   // (also used by the dam-health layer)
     function drawPlaces() {
       const P = (window.CraftMapData || {}).places; if (!P) return; const z = map.getZoom(), v = map.getBounds().pad(0.1);
       const put2 = (g, list, mk) => { g.clearLayers(); let n = 0; for (const r of list) { if (n > 700) break; const m = mk(r); if (m) { m.addTo(g); n++; } } };
@@ -826,7 +854,7 @@ CraftPlugins.define({
       showRoads(z);
       if (cP.checked && !map.hasLayer(pinLayer)) pinLayer.addTo(map); if (!cP.checked && map.hasLayer(pinLayer)) map.removeLayer(pinLayer);
       if (cT.checked && !map.hasLayer(routeLayer)) { routeLayer.addTo(map); drawRoutes(); } if (!cT.checked && map.hasLayer(routeLayer)) map.removeLayer(routeLayer);
-      showGeo(); showPower(); if (cD.checked) showDefense(); showWeather(); showPlaces(); showBuoys(); showHistQuakes();
+      showGeo(); showPower(); if (cD.checked) showDefense(); showWeather(); showPlaces(); showBuoys(); showHistQuakes(); showKey();
       if (cQ.checked) { if (!map.hasLayer(plantLayer)) plantLayer.addTo(map); loadPlants(); }
       if (cY.checked) { if (!map.hasLayer(cityLayer)) cityLayer.addTo(map); loadCities(); } else if (map.hasLayer(cityLayer)) map.removeLayer(cityLayer);
       if (cH.checked) { if (!map.hasLayer(hzLayer)) hzLayer.addTo(map); if (!hazards) loadHazards(); } else if (map.hasLayer(hzLayer)) map.removeLayer(hzLayer);
