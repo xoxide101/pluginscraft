@@ -11,8 +11,8 @@ function sites_task(): string {
   // all at once (curl), 8 s each at most
   $mh = curl_multi_init(); $hs = [];
   foreach ($all as $i => $s) { $h = curl_init($s['u']);
-    curl_setopt_array($h, [CURLOPT_NOBODY => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 4, CURLOPT_CONNECTTIMEOUT => 6, CURLOPT_TIMEOUT => 8,
-      CURLOPT_USERAGENT => 'Mozilla/5.0 (PluginsCraft site check)', CURLOPT_ENCODING => '']);
+    curl_setopt_array($h, [CURLOPT_NOBODY => false, CURLOPT_RANGE => '0-1023', CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => ['Accept: text/html,application/xhtml+xml', 'Accept-Language: en-US,en;q=0.9'], CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 4, CURLOPT_CONNECTTIMEOUT => 6, CURLOPT_TIMEOUT => 8,
+      CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 (PluginsCraft site check)', CURLOPT_ENCODING => '']);
     curl_multi_add_handle($mh, $h); $hs[$i] = $h; }
   do { curl_multi_exec($mh, $run); if ($run) curl_multi_select($mh, 0.5); } while ($run);
   $res = [];
@@ -30,7 +30,7 @@ function sites_task(): string {
   $out = ['at' => $now, 'dnsAt' => $dnsDue ? $now : (int) $old['dnsAt'], 'sites' => []]; $up = 0; $bad = [];
   foreach ($all as $i => $s) { $r = $res[$i]; $o = $old['sites'][$s['n']] ?? ['hist' => '', 'ms' => []];
     $state = $r['code'] === 0 ? 'down' : ($r['code'] >= 500 ? 'trouble' : 'up'); if ($state === 'up') $up++; else $bad[] = $s['n'];
-    $hist = substr(($o['hist'] ?? '') . ($state === 'up' ? '1' : '0'), -288); $ms = array_slice(array_merge($o['ms'] ?? [], $state === 'up' ? [$r['ms']] : []), -48); $srt = $ms; sort($srt);
+    $hist = substr(($o['hist'] ?? '') . ($state === 'up' ? '1' : '0'), -288); $ms = array_slice(array_merge(is_array($o['ms_hist'] ?? null) ? $o['ms_hist'] : [], $state === 'up' ? [$r['ms']] : []), -48); $srt = $ms; sort($srt);
     $row = ['g' => $s['g'], 'u' => $s['u'], 'state' => $state, 'code' => $r['code'], 'ms' => $r['ms'], 'hist' => $hist, 'up24' => strlen($hist) ? round(100 * substr_count($hist, '1') / strlen($hist), 1) : null,
       'normal' => $srt ? $srt[intdiv(count($srt), 2)] : null, 'ms_hist' => $ms, 'servers' => $o['servers'] ?? null, 'each' => array_values($srv[$i] ?? []), 'host' => $o['host'] ?? null, 'since' => ($o['state'] ?? '') === $state ? ($o['since'] ?? $now) : $now];
     if ($dnsDue) { $host = parse_url($s['u'], PHP_URL_HOST); $a4 = doh($host, 'A'); $a4 = array_values(array_filter($a4, fn ($x) => preg_match('/^\d+\.\d+\.\d+\.\d+$/', $x))); $a6 = array_values(array_filter(doh($host, 'AAAA'), fn ($x) => strpos($x, ':') !== false));
