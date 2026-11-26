@@ -27,6 +27,7 @@ CraftPlugins.define({
     const BASES = {
       dark: ['Dark', 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', 'Esri, HERE, Garmin, © OpenStreetMap contributors', 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}'],
       light: ['Light', 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', 'Esri, HERE, Garmin, © OpenStreetMap contributors', 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}'],
+      ocean: ['Ocean floor (Esri)', 'https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}', 'Esri, GEBCO, NOAA, National Geographic, DeLorme, HERE, Geonames.org, and other contributors', 'https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}'],
       topo: ['Terrain (topographic)', 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', 'Esri, HERE, Garmin, USGS, © OpenStreetMap contributors'],
       street: ['Street (OpenStreetMap)', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', '© OpenStreetMap contributors'],
       satellite: ['Satellite', 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 'Imagery © Esri, Maxar, Earthstar Geographics'],
@@ -47,7 +48,8 @@ CraftPlugins.define({
     const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cY, lY] = chk('cities', '🏙 Cities', true), [cG, lG] = chk('power', '⚡ Power', false), [cQ, lQ] = chk('plants', '🏭 Power plants', false), [cD, lD] = chk('defense', '🛡 Defense & nuclear', false), [cI, lI] = chk('interstates', 'Interstates', true), [cR, lR] = chk('roads', 'Highways', true), [cZ, lZ] = chk('secondary', 'Secondary', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true), [cE, lE] = chk('exchanges', '🔗 Exchanges', true), [cB, lB] = chk('backbone', '🛤 Backbone', true), [cNw, lNw] = chk('networks-on', '🕸 Networks (the picked ones)', true), [cA, lA] = chk('probes', '📶 Probes', true), [cO, lO] = chk('outages', '⚠ Outages', true), [cW, lW] = chk('cables', '🌊 Cables', true), [cH, lH] = chk('hazards', '🌪 Hazards', true);
     const [wR, lwR] = chk('w-radar', '🌧 Radar (US)', false), [wRw, lwRw] = chk('w-radar-world', '🌧 Radar (world)', false), [wSat, lwSat] = chk('w-sat', '☁ Satellite (infrared)', false),
       [wVis, lwVis] = chk('w-vis', '☁ Satellite (visible)', false), [wT, lwT] = chk('w-temp', '🌡 Temperature (US)', false), [wL, lwL] = chk('w-lightning', '⚡ Lightning', false),
-      [wW, lwW] = chk('w-warn', '⚠ All NWS warnings', false), [wC, lwC] = chk('w-cyclone', '🌀 Hurricane cones & tracks', false), [wSu, lwSu] = chk('w-surge', '🌊 Storm surge', false), [wSst, lwSst] = chk('w-sst', '🌡 Sea temperature', false);
+      [wW, lwW] = chk('w-warn', '⚠ All NWS warnings', false), [wC, lwC] = chk('w-cyclone', '🌀 Hurricane cones & tracks', false), [wSu, lwSu] = chk('w-surge', '🌊 Storm surge', false), [wSst, lwSst] = chk('w-sst', '🌡 Sea temperature', false),
+      [oG, loG] = chk('o-gebco', '🌊 Ocean floor (GEBCO, latest)', false), [oI, loI] = chk('o-ice', '🧊 Under the ice (GEBCO)', false), [oB, loB] = chk('o-bluetopo', '🇺🇸 US seafloor detail (NOAA BlueTopo)', false);
     const [pU, lpU] = chk('p-unesco', '🏛 UNESCO World Heritage', false), [pN, lpN] = chk('p-nps', '🏞 National parks & monuments', false), [pS, lpS] = chk('p-state', '🌲 State parks', false),
       [pC, lpC] = chk('p-craters', '☄ Impact craters', false), [pF, lpF] = chk('p-fireballs', '🌠 Fireballs (NASA)', false), [pW, lpW] = chk('p-water', '🧱 Dams (big and high-hazard)', false), [pA, lpA] = chk('p-airports', '✈ Airports', false);
     const [gP, lgP] = chk('g-plates', 'Plates', true), [gL, lgL] = chk('g-large', 'Large', true), [gM, lgM] = chk('g-medium', 'Medium', true), [gN, lgN] = chk('g-minor', 'Minor', false),
@@ -69,7 +71,7 @@ CraftPlugins.define({
       ['Roads (each with its own on/off: Interstates, Highways, Secondary)', [['<span style="background:#1d4ed8;color:#fff;border-top:2px solid #dc2626;border-radius:2px 2px 5px 5px;font:700 7px Arial;padding:0 1px">25</span>', '#dc2626', 'interstate (red line)'], ['<span style="background:#fff;color:#111;border:1px solid #111;border-radius:2px;font:700 7px Arial;padding:0 1px">85</span>', '#2563eb', 'US route (blue line)'], ['<span style="background:#fff;color:#14532d;border:1px solid #16a34a;border-radius:4px;font:700 7px Arial;padding:0 1px">86</span>', '#16a34a', 'state highway and other secondary roads (green line; Colorado so far; its own on/off: Secondary)'], ['━', '#d97706', 'other freeway (amber line)']]],
       ['Places', [['★', '#fbbf24', 'state capital'], ['●', '#f1f5f9', 'county seat or biggest town'], ['🖥', '#7c3aed', 'your server (login)']]]];
     const SECTIONS = [['🗺 Map', [lC, lS, lK, lY]], ['🛣 Roads', [lI, lR, lZ]], ['🌐 Internet', [lNw, lB, lW, lE, lA, lO, lX, lU]], ['🔒 Mine (login)', [lP, lT, rMode]],
-      ['⚡ Power & defense', [lG, lQ, lD]], ['⛰ Earth', [lH, lgP, lgL, lgM, lgN, lgV, lgS]], ['🌦 Weather & sky', [lwR, lwRw, lwSat, lwVis, lwT, lwL, lwW, lwC, lwSu, lwSst]],
+      ['⚡ Power & defense', [lG, lQ, lD]], ['⛰ Earth', [lH, lgP, lgL, lgM, lgN, lgV, lgS, loG, loI, loB]], ['🌦 Weather & sky', [lwR, lwRw, lwSat, lwVis, lwT, lwL, lwW, lwC, lwSu, lwSst]],
       ['🏛 Heritage & parks', [lpU, lpN, lpS, lpC, lpF]], ['💧 Water', [lpW]], ['✈ Transport', [lpA]]];
     const setAll = (labels, on) => labels.forEach((l) => { const c = l.querySelector && l.querySelector('input[type=checkbox]'); if (c && c.checked !== on) { c.checked = on; c.dispatchEvent(new Event('change')); } });
     const LayersCtl = L.Control.extend({ options: { position: 'topleft' }, onAdd() { const d = L.DomUtil.create('div'); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
@@ -115,7 +117,7 @@ CraftPlugins.define({
     const setBase = () => { setTimeout(() => typeof drawHome === 'function' && drawHome()); if (tiles) map.removeLayer(tiles); if (labels) map.removeLayer(labels); tiles = labels = null; const b = BASES[baseSel.value]; put('base', baseSel.value); box.style.background = dark() ? '#1b1d24' : '#e8e4da';
       if (b[1]) tiles = L.tileLayer(b[1], { attribution: b[2], maxZoom: 19, maxNativeZoom: /street|voyager|^c/.test(baseSel.value) ? 19 : 16, detectRetina: false, crossOrigin: true }).addTo(map);
       if (b[3]) labels = L.tileLayer(b[3], { maxZoom: 19, maxNativeZoom: 16, pane: 'labels', crossOrigin: true }).addTo(map); restyle(); };
-    const dark = () => !/light|street|topo|voyager/.test(baseSel.value);
+    const dark = () => !/light|street|topo|voyager|ocean/.test(baseSel.value);
     const line = (kind) => ({ countries: dark() ? '#a5b4cc' : '#4b5563', states: dark() ? '#a78bfa' : '#6d28d9', counties: dark() ? '#8391aa' : '#9ca3af' })[kind];
     const style = (kind) => (f) => ({ color: line(kind), weight: kind === 'counties' ? 0.6 : kind === 'states' ? 1.1 : 1, opacity: kind === 'counties' ? 0.8 : 0.9, fill: !(kind === 'states' && countiesOn) && !(kind === 'countries' && statesOn && f && f.id === '840'), fillColor: '#7c3aed', fillOpacity: 0 });
 
@@ -741,10 +743,13 @@ CraftPlugins.define({
       [wT, () => new ArcExport('https://mapservices.weather.noaa.gov/raster/rest/services/NDFD/NDFD_temp/MapServer', { show: 8, opacity: 0.55, attribution: 'NOAA NDFD' })],
       [wL, () => wms('lightning_detection:ldn_lightning_strike_density', 0.85)], [wW, () => wms('alerts:watches_warnings_advisories', 0.55)],
       [wC, () => L.layerGroup([wms('tropical_cyclones:tropical_cyclone_cone_of_uncertainty_forecast', 0.5), wms('tropical_cyclones:tropical_cyclone_track_forecast', 0.9), wms('tropical_cyclones:tropical_cyclone_current_wind_extent', 0.5)])],
-      [wSu, () => wms('tropical_storm_surge:inundation', 0.6)], [wSst, () => wms('sea_surface_temperature:global_sea_surface_temperature', 0.55)]];
+      [wSu, () => wms('tropical_storm_surge:inundation', 0.6)], [wSst, () => wms('sea_surface_temperature:global_sea_surface_temperature', 0.55)],
+      [oG, () => L.tileLayer.wms('https://wms.gebco.net/mapserv', { layers: 'GEBCO_LATEST', format: 'image/png', version: '1.3.0', opacity: 0.85, attribution: 'GEBCO Compilation Group (latest grid)' })],
+      [oI, () => L.tileLayer.wms('https://wms.gebco.net/mapserv', { layers: 'GEBCO_LATEST_SUB_ICE_TOPO', format: 'image/png', version: '1.3.0', opacity: 0.85, attribution: 'GEBCO Compilation Group (sub-ice topography)' })],
+      [oB, () => wms('bluetopo:hillshade', 0.8)]];
     const wxMade = new Map();
     const showWeather = () => WX.forEach(([c, make]) => { if (c.checked) { if (!wxMade.has(c)) wxMade.set(c, make()); const l = wxMade.get(c); if (!map.hasLayer(l)) l.addTo(map); } else if (wxMade.has(c) && map.hasLayer(wxMade.get(c))) map.removeLayer(wxMade.get(c)); });
-    WX.forEach(([c], i) => c.addEventListener('change', () => { put(['w-radar', 'w-radar-world', 'w-sat', 'w-vis', 'w-temp', 'w-lightning', 'w-warn', 'w-cyclone', 'w-surge', 'w-sst'][i], c.checked); showWeather(); }));
+    WX.forEach(([c], i) => c.addEventListener('change', () => { put(['w-radar', 'w-radar-world', 'w-sat', 'w-vis', 'w-temp', 'w-lightning', 'w-warn', 'w-cyclone', 'w-surge', 'w-sst', 'o-gebco', 'o-ice', 'o-bluetopo'][i], c.checked); showWeather(); }));
     setInterval(() => { if (!document.body.contains(box)) return; [wR, wRw, wL, wW].forEach((c) => { if (c.checked && wxMade.has(c)) { map.removeLayer(wxMade.get(c)); wxMade.delete(c); } }); showWeather(); }, 600000);   // radar and lightning fresh every 10 minutes
     // 🏛 Heritage, parks, craters, fireballs, water, airports (places.js; fireballs live from NASA/JPL)
     let plcP = null; const PL = { unesco: L.layerGroup(), nps: L.layerGroup(), state: L.layerGroup(), craters: L.layerGroup(), fireballs: L.layerGroup(), water: L.layerGroup(), airports: L.layerGroup() };
