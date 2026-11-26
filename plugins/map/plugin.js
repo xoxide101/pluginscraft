@@ -44,7 +44,7 @@ CraftPlugins.define({
     const coords = E('code', { class: 'cpl-mono', style: { cursor: 'copy' }, title: 'The point under the mouse (click the map to keep one, click here to copy it)' }, '');
     const baseSel = E('select', { title: 'What is under the borders' }, Object.entries(BASES).map(([k, v]) => E('option', { value: k, selected: k === savedBase }, v[0])));
     const chk = (k, label, on) => { const c = E('input', { type: 'checkbox', checked: get(k, on) }); return [c, E('label', { style: { whiteSpace: 'nowrap' } }, c, ' ' + label)]; };
-    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cY, lY] = chk('cities', '🏙 Cities', true), [cG, lG] = chk('power', '⚡ Power', false), [cQ, lQ] = chk('plants', '🏭 Power plants', false), [cD, lD] = chk('defense', '🛡 Defense & nuclear', false), [cI, lI] = chk('interstates', 'Interstates', true), [cR, lR] = chk('roads', 'Highways', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true), [cE, lE] = chk('exchanges', '🔗 Exchanges', true), [cB, lB] = chk('backbone', '🛤 Backbone', true), [cA, lA] = chk('probes', '📶 Probes', true), [cO, lO] = chk('outages', '⚠ Outages', true), [cW, lW] = chk('cables', '🌊 Cables', true), [cH, lH] = chk('hazards', '🌪 Hazards', true);
+    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cY, lY] = chk('cities', '🏙 Cities', true), [cG, lG] = chk('power', '⚡ Power', false), [cQ, lQ] = chk('plants', '🏭 Power plants', false), [cD, lD] = chk('defense', '🛡 Defense & nuclear', false), [cI, lI] = chk('interstates', 'Interstates', true), [cR, lR] = chk('roads', 'Highways', true), [cZ, lZ] = chk('secondary', 'Secondary', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true), [cE, lE] = chk('exchanges', '🔗 Exchanges', true), [cB, lB] = chk('backbone', '🛤 Backbone', true), [cA, lA] = chk('probes', '📶 Probes', true), [cO, lO] = chk('outages', '⚠ Outages', true), [cW, lW] = chk('cables', '🌊 Cables', true), [cH, lH] = chk('hazards', '🌪 Hazards', true);
     const [gP, lgP] = chk('g-plates', 'Plates', true), [gL, lgL] = chk('g-large', 'Large', true), [gM, lgM] = chk('g-medium', 'Medium', true), [gN, lgN] = chk('g-minor', 'Minor (zoomed in)', false),
       [gV, lgV] = chk('g-volc', '🌋 Volcanoes', true), [gS, lgS] = chk('g-super', '⬢ Supervolcanoes', true);
     const geoRow = E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, E('span', { class: 'cpl-dim' }, '⛰ Geology:'), lgP, E('span', { class: 'cpl-dim' }, 'Faults:'), lgL, lgM, lgN, lgV, lgS);
@@ -61,7 +61,7 @@ CraftPlugins.define({
       ['Your routes', [['🏠', '#7c3aed', 'home'], ['📶', '#38bdf8', 'your Xfinity node'], ['📡', '#0ea5e9', 'Xfinity / Comcast'], ['🔀', '#f59e0b', 'another carrier'], ['🧭', '#22c55e', 'where a route ends (red: not answering)']]],
       ['Power and defense', [['⚡', '#f97316', 'substation (colour: voltage)'], ['🏭', '#44403c', 'power plant (icon: fuel; 🔥 gas, 💧 hydro, 💨 wind, ☀ solar, ☢ nuclear…)'], ['🛡', '#65a30d', 'military installation'], ['☢️', '#facc15', 'nuclear power plant']]],
       ['Earth', [['🌋', '#f97316', 'volcano (US: coloured by its alert)'], ['⬢', '#dc2626', 'supervolcano / great caldera'], ['〰', '#d946ef', 'earthquake swarm'], ['🌐', '#ef4444', 'earthquake'], ['🔥', '#f97316', 'wildfire'], ['🌀', '#ef4444', 'tropical cyclone'], ['🌊', '#3b82f6', 'flood / tsunami']]],
-      ['Roads (each with its own on/off: Interstates, Highways)', [['<span style="background:#1d4ed8;color:#fff;border-top:2px solid #dc2626;border-radius:2px 2px 5px 5px;font:700 7px Arial;padding:0 1px">25</span>', '#dc2626', 'interstate (red line)'], ['<span style="background:#fff;color:#111;border:1px solid #111;border-radius:2px;font:700 7px Arial;padding:0 1px">85</span>', '#2563eb', 'US route (blue line)'], ['<span style="background:#fff;color:#14532d;border:1px solid #16a34a;border-radius:4px;font:700 7px Arial;padding:0 1px">86</span>', '#16a34a', 'state highway (green line; Colorado so far)'], ['━', '#d97706', 'other freeway (amber line)']]],
+      ['Roads (each with its own on/off: Interstates, Highways, Secondary)', [['<span style="background:#1d4ed8;color:#fff;border-top:2px solid #dc2626;border-radius:2px 2px 5px 5px;font:700 7px Arial;padding:0 1px">25</span>', '#dc2626', 'interstate (red line)'], ['<span style="background:#fff;color:#111;border:1px solid #111;border-radius:2px;font:700 7px Arial;padding:0 1px">85</span>', '#2563eb', 'US route (blue line)'], ['<span style="background:#fff;color:#14532d;border:1px solid #16a34a;border-radius:4px;font:700 7px Arial;padding:0 1px">86</span>', '#16a34a', 'state highway and other secondary roads (green line; Colorado so far; its own on/off: Secondary)'], ['━', '#d97706', 'other freeway (amber line)']]],
       ['Places', [['★', '#fbbf24', 'state capital'], ['●', '#f1f5f9', 'county seat or biggest town'], ['🖥', '#7c3aed', 'your server (login)']]]];
     const KeyCtl = L.Control.extend({ options: { position: 'bottomleft' }, onAdd() { const d = L.DomUtil.create('div'); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
       const draw = () => { const open = get('keyOpen', false), dk = dark(); d.replaceChildren();
@@ -80,7 +80,7 @@ CraftPlugins.define({
     let netPicked = get('nets', [7922, 3356]);
     el.replaceChildren(
       E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: () => jump('world'), title: 'The whole world' }, '🌍 World'), E('button', { onclick: () => jump('usa'), title: 'The lower 48' }, '🇺🇸 USA'), E('button', { onclick: () => jump('colorado') }, '⛰ Colorado'),
-        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lY, lI, lR, lG, lQ, lD, lH, lW, lB, lA, lO, lX, lE, lU, lP, lT, rMode),
+        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Borders:'), lC, lS, lK, E('span', { class: 'cpl-dim', style: { marginLeft: '6px' } }, 'Landmarks:'), lY, lI, lR, lZ, lG, lQ, lD, lH, lW, lB, lA, lO, lX, lE, lU, lP, lT, rMode),
       netRow, geoRow, box, E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, where, E('span', { style: { marginLeft: 'auto' } }, coords)));
 
     const map = L.map(box, { preferCanvas: false, worldCopyJump: true, minZoom: 1, maxZoom: 19, zoomSnap: 0.25, wheelPxPerZoomLevel: 90 });
@@ -147,7 +147,7 @@ CraftPlugins.define({
     })().catch((e) => { roadP = null; throw e; }));
     map.createPane('shields'); map.getPane('shields').style.zIndex = 620; map.getPane('shields').style.pointerEvents = 'none';
     const showRoads = (z) => {
-      if ((!cR.checked && !cI.checked) || z < 4) { Object.values(roadSets).concat([shieldLayer, stLayer]).forEach((l) => map.hasLayer(l) && map.removeLayer(l)); return; }
+      if ((!cR.checked && !cI.checked && !cZ.checked) || z < 4) { Object.values(roadSets).concat([shieldLayer, stLayer]).forEach((l) => map.hasLayer(l) && map.removeLayer(l)); return; }
       if (!roads) { loadRoads().catch((e) => api.toast(e.message)); return; }
       Object.entries(roadSets).forEach(([k, l]) => { const on = z >= ROAD[k][2] && (k === 'I' ? cI.checked : cR.checked); if (on && !map.hasLayer(l)) l.addTo(map); if (!on && map.hasLayer(l)) map.removeLayer(l); });
       Object.entries(roadSets).forEach(([k, l]) => l.setStyle({ weight: rw(k) })); if (roadSets.I && map.hasLayer(roadSets.I)) roadSets.I.bringToFront();   // interstates over the US routes that share them
@@ -156,19 +156,19 @@ CraftPlugins.define({
     // shields only where they fit: none for the whole country, then each one at least ~150 px from any other and ~400 px from its own number
     const STATE_ROADS = { co: [[36.99, -109.06], [41.0, -102.04]] }, stRoads = {}, stLayer = L.layerGroup();
     const showStateRoads = () => { const z = map.getZoom(), v = map.getBounds();
-      if (!cR.checked || z < 7) { if (map.hasLayer(stLayer)) map.removeLayer(stLayer); return; } if (!map.hasLayer(stLayer)) stLayer.addTo(map);
+      if (!cZ.checked || z < 7) { if (map.hasLayer(stLayer)) map.removeLayer(stLayer); return; } if (!map.hasLayer(stLayer)) stLayer.addTo(map);
       Object.entries(STATE_ROADS).forEach(([st, bb]) => { if (stRoads[st] || !v.intersects(bb)) return; stRoads[st] = 'loading';
         load(`roads-${st}.js`).then(() => { const R = window.CraftMapData['roads_' + st];
           L.geoJSON(R, { style: (f) => ({ color: f.properties.t === 'S' ? '#16a34a' : '#2563eb', weight: f.properties.t === 'S' ? 1.6 : 1.9, opacity: 0.85 }),
             onEachFeature: (f, l) => l.on('click', (e) => { L.DomEvent.stopPropagation(e); trail.road = f.properties.n; tell(); keep(e.latlng); }) }).addTo(stLayer);
-          R.shields.forEach(([lat, lon, k, n, rank]) => shieldAll.push({ ll: L.latLng(lat, lon), k, n: k === 'S' ? n : n, rank: rank + 1 })); stRoads[st] = true; placeShields(); })
+          R.shields.forEach(([lat, lon, k, n, rank]) => shieldAll.push({ ll: L.latLng(lat, lon), k, n, rank: rank + 1, sec: true })); stRoads[st] = true; placeShields(); })
           .catch(() => { delete stRoads[st]; }); }); };
     map.on('moveend', showStateRoads);
     function placeShields() {
-      shieldLayer.clearLayers(); const z = map.getZoom(); if (!roads || (!cR.checked && !cI.checked) || z < 6) return;
+      shieldLayer.clearLayers(); const z = map.getZoom(); if (!roads || (!cR.checked && !cI.checked && !cZ.checked) || z < 6) return;
       const view = map.getBounds().pad(0.05), kept = [], far = z < 8 ? 150 : 110, same = z < 8 ? 420 : 300;
       for (const s of shieldAll) {
-        if ((s.k === 'U' || s.k === 'S') && (z < 8 || !cR.checked)) continue; if (s.k === 'I' && !cI.checked) continue; if (!view.contains(s.ll)) continue;
+        if (s.sec ? (z < 8 || !cZ.checked) : (s.k === 'U' && (z < 8 || !cR.checked))) continue; if (s.k === 'I' && !cI.checked) continue; if (!view.contains(s.ll)) continue;
         const p = map.latLngToContainerPoint(s.ll);
         if (kept.some((o) => { const d = o.p.distanceTo(p); return d < far || (o.n === s.n && o.k === s.k && d < same); })) continue;
         kept.push({ p, n: s.n, k: s.k }); L.marker(s.ll, { icon: (shieldIcons[s.k + s.n] = shieldIcons[s.k + s.n] || shieldIcon(s.k, s.n)), interactive: false, keyboard: false, pane: 'shields' }).addTo(shieldLayer);
@@ -716,6 +716,7 @@ CraftPlugins.define({
     };
     const restyle = () => { [[countries, 'countries'], [states, 'states']].forEach(([l, k]) => l && l.setStyle(style(k))); Object.values(countyLayers).forEach((l) => l.setStyle(style('counties'))); if (picked) picked.l.setStyle({ fillOpacity: 0.14 }); };
     cI.addEventListener('change', () => { put('interstates', cI.checked); show(); });
+    cZ.addEventListener('change', () => { put('secondary', cZ.checked); show(); showStateRoads(); placeShields(); });
     cY.addEventListener('change', () => { put('cities', cY.checked); show(); drawCities(); });
     [cC, cS, cK, cR, cP, cU, cT, cX, cE, cB, cA, cO, cW, cH].forEach((c, i) => c.addEventListener('change', () => { put(['countries', 'states', 'counties', 'roads', 'pins', 'status', 'routes', 'provider', 'exchanges', 'backbone', 'probes', 'outages', 'cables', 'hazards'][i], c.checked); if (i === 13) drawHazards(); show(); if (i === 8) drawEx(); if (i === 9) drawBbLabels(); if (i === 10) drawProbes(); if (i === 11) drawOutages(); }));
     baseSel.addEventListener('change', setBase);
