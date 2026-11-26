@@ -69,7 +69,7 @@ CraftPlugins.define({
         if (open) d.append(E('div', { style: { ...card, padding: '6px 9px', marginBottom: '4px', width: 'min(300px, 70vw)', maxHeight: Math.round(box.clientHeight * 0.65) + 'px', overflow: 'auto' } },
           ...MAPKEY.map(([group, rows]) => E('div', { style: { marginBottom: '5px' } }, E('div', { style: { fontWeight: 700, margin: '2px 0 3px' } }, group),
             ...rows.map(([emo, ring, txt]) => E('div', { style: { display: 'flex', alignItems: 'center', gap: '7px', margin: '2px 0' } },
-              E('span', { style: { width: '18px', height: '18px', flex: '0 0 18px', borderRadius: '50%', background: 'rgba(15,23,42,.88)', border: `1.6px solid ${ring}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10.5px' } }, emo), txt))))));
+              E('span', { style: { width: '18px', height: '18px', flex: '0 0 18px', borderRadius: '50%', background: 'rgba(15,23,42,.88)', border: `1.6px solid ${ring}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10.5px' }, ...(emo[0] === '<' ? { html: emo } : {}) }, emo[0] === '<' ? null : emo), txt))))));
         d.append(E('button', { style: { ...card, cursor: 'pointer', padding: '4px 10px', fontWeight: 700 }, onclick: () => { put('keyOpen', !open); draw(); } }, open ? '🗺 Key ▾' : '🗺 Key ▴')); };
       draw(); return d; } });
     // 🕸 one network's likely backbone: a network found at several buildings and exchanges most likely links them itself (PeeringDB)
