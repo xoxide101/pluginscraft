@@ -886,7 +886,33 @@ CraftPlugins.define({
     map.on('zoomend', () => { show(); if (kept) coords.textContent = '📍 ' + fmt(kept) + ` · zoom ${map.getZoom()}`; });
     map.on('moveend', () => { const c = map.getCenter(); put('view', [c.lat, c.lng, map.getZoom()]); });
 
-    new KeyCtl().addTo(map); new LayersCtl().addTo(map);
+    // 🌐 Main sites: a button on the left that opens a dialog: the problem ones first, the stable ones folded by group; each site's servers as numbers (green up, red down)
+    let sites = null, sitesBox = null;
+    const loadSites = async () => { try { sites = await (await fetch(api.base + 'server/sites.php', { cache: 'no-store' })).json(); drawSites(); } catch (e) { /* none yet */ } };
+    const SitesCtl = L.Control.extend({ options: { position: 'topleft' }, onAdd() { const d = L.DomUtil.create('div'); d.style.marginTop = '4px'; L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); sitesBox = d; drawSites(); return d; } });
+    function drawSites() {
+      if (!sitesBox) return; sitesBox.replaceChildren(); const dk = dark(), open = get('sitesOpen', false);
+      const card = { background: dk ? 'rgba(24,26,33,.96)' : 'rgba(255,255,255,.98)', color: dk ? '#e8e9ee' : '#111', border: '1px solid ' + (dk ? '#3a3e4c' : '#ccc'), borderRadius: '8px', boxShadow: '0 2px 12px rgba(0,0,0,.4)', font: '12px Segoe UI, Arial, sans-serif' };
+      const S = sites ? Object.entries(sites.sites) : [], bad = S.filter(([, s]) => s.state !== 'up' || (s.each || []).some((m) => m < 0)), up = S.filter(([, s]) => s.state === 'up').length;
+      sitesBox.append(E('button', { style: { ...card, cursor: 'pointer', padding: '4px 10px', fontWeight: 700, display: 'flex', gap: '6px', alignItems: 'center' }, title: 'The main sites everyone uses, checked from home every 5 minutes', onclick: () => { put('sitesOpen', !open); drawSites(); if (!sites) loadSites(); } },
+        E('span', { style: { color: !sites ? '#888' : bad.some(([, s]) => s.state !== 'up') ? '#ef4444' : bad.length ? '#f59e0b' : '#22c55e' } }, '●'), sites ? `🌐 Sites ${up}/${S.length}` : '🌐 Sites'));
+      if (!open) return; if (!sites) { loadSites(); return; }
+      const nums = (s) => E('span', { style: { display: 'inline-flex', gap: '2px' } }, ...(s.each || []).map((m, i) => E('span', { title: `server ${i + 1}${s.servers && s.servers.ips ? ' (' + s.servers.ips[i] + ')' : ''}: ${m < 0 ? 'not answering' : m + ' ms to connect'}`, style: { width: '14px', height: '14px', borderRadius: '3px', fontSize: '9.5px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#fff', background: m < 0 ? '#ef4444' : '#16a34a' } }, String(i + 1))));
+      const row = ([n, s]) => { const col = s.state === 'up' ? ((s.each || []).some((m) => m < 0) ? '#f59e0b' : '#22c55e') : '#ef4444', slow = s.normal && s.state === 'up' && s.ms > s.normal * 2 + 300;
+        return E('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', padding: '2px 0', borderBottom: '1px solid rgba(127,127,127,.12)' }, title: `${s.u}\n${s.state === 'up' ? 'answered ' + s.code : s.state === 'trouble' ? 'server error ' + s.code : 'no answer'} · ${s.ms} ms (normal ${s.normal ?? '?'} ms) · up ${s.up24 ?? '?'}% of the last day${s.servers ? `\n${s.servers.v4} IPv4 and ${s.servers.v6} IPv6 addresses` : ''}${s.host ? '\nhosted by ' + s.host.as + ' (AS' + s.host.asn + ')' : ''}` },
+          E('span', { style: { color: col } }, '●'), E('a', { href: s.u, target: '_blank', rel: 'noopener', style: { color: 'inherit', textDecoration: 'none', flex: '1 1 auto', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, n),
+          E('span', { style: { color: slow ? '#f59e0b' : '#888', fontSize: '11px', width: '52px', textAlign: 'right' } }, s.state === 'up' ? s.ms + ' ms' : s.state === 'trouble' ? 'error ' + s.code : 'down'), nums(s),
+          E('span', { style: { color: '#888', fontSize: '10.5px', width: '86px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, s.host ? s.host.as.replace(/^[A-Z0-9-]+ - /, '') : '')); };
+      const groups = {}; S.forEach((e) => (groups[e[1].g] = groups[e[1].g] || []).push(e));
+      sitesBox.append(E('div', { style: { ...card, marginTop: '4px', padding: '7px 9px', width: 'min(430px, 78vw)', maxHeight: Math.round(box.clientHeight * 0.72) + 'px', overflow: 'auto' } },
+        E('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' } }, E('b', { style: { flex: 1 } }, `🌐 Main sites: ${up} of ${S.length} up`), E('small', { style: { color: '#888' } }, `checked ${ago(sites.at)} from home`), E('button', { style: { cursor: 'pointer', background: 'none', border: 0, color: 'inherit', fontSize: '14px' }, onclick: () => { put('sitesOpen', false); drawSites(); } }, '✕')),
+        bad.length ? E('div', { style: { margin: '2px 0 6px' } }, E('div', { style: { fontWeight: 700, color: '#ef4444', margin: '2px 0' } }, `Needs a look (${bad.length})`), ...bad.map(row)) : E('div', { style: { color: '#22c55e', margin: '2px 0 6px' } }, '✓ Everything answering'),
+        ...Object.entries(groups).map(([g, list]) => { const ok = list.filter(([, s]) => s.state === 'up' && !(s.each || []).some((m) => m < 0)), k = 'sites:' + g, body = E('div', { style: { display: get(k, false) ? '' : 'none', paddingLeft: '4px' } }, ...list.map(row));
+          return E('div', { style: { marginTop: '3px' } }, E('div', { style: { cursor: 'pointer', fontWeight: 600 }, onclick: () => { const o = body.style.display === 'none'; body.style.display = o ? '' : 'none'; put(k, o); } }, `${get(k, false) ? '▾' : '▸'} ${g} `, E('span', { style: { color: ok.length === list.length ? '#22c55e' : '#f59e0b', fontWeight: 400 } }, `✓ ${ok.length} of ${list.length} stable`)), body); }),
+        E('div', { style: { color: '#888', fontSize: '10.5px', marginTop: '6px' } }, 'Numbers: each of a site’s servers (up to 5 of its addresses), checked on its own: green answers, red not. Hover a site for its addresses, its host and its day.')));
+    }
+    new KeyCtl().addTo(map); new LayersCtl().addTo(map); new SitesCtl().addTo(map); loadSites();
+    setInterval(() => { if (document.body.contains(box) && get('sitesOpen', false)) loadSites(); }, 60000);
     countries.addTo(map); setBase(); loadPins(); loadPublic(); window.addEventListener('craft-account', loadPins);
     const v = get('view', null), m = String((input && input.value) || '').match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
     setTimeout(() => {   // the window has its size now
