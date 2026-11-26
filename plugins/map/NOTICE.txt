@@ -23,3 +23,4 @@ Street map tiles are loaded from the web when chosen: OpenStreetMap (ODbL), CART
 - places.js: UNESCO World Heritage sites (Wikidata, CC0), US national park units and state parks and impact craters (Wikidata, CC0), US dams (USACE National Inventory of Dams, public), airports (OurAirports, public domain). Fireballs live from NASA/JPL CNEOS.
 - quakes-hist.js: historic earthquakes since 1900 (and explosions, nuclear tests), USGS ComCat (public domain)
 - bridges.js: US bridges rated Poor or closed, FHWA National Bridge Inventory via BTS NTAD (public)
+- datacenters.js: Data centers (c) Ringmast4r - Global-Data-Center-Map, https://github.com/Ringmast4r/Global-Data-Center-Map (ATLAS; attribution required; shown on the map when the layer is on)

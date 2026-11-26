@@ -45,7 +45,7 @@ CraftPlugins.define({
     const coords = E('code', { class: 'cpl-mono', style: { cursor: 'copy' }, title: 'The point under the mouse (click the map to keep one, click here to copy it)' }, '');
     const baseSel = E('select', { title: 'What is under the borders' }, Object.entries(BASES).map(([k, v]) => E('option', { value: k, selected: k === savedBase }, v[0])));
     const chk = (k, label, on) => { const c = E('input', { type: 'checkbox', checked: get(k, on) }); return [c, E('label', { style: { whiteSpace: 'nowrap' } }, c, ' ' + label)]; };
-    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cY, lY] = chk('cities', '🏙 Cities', true), [cG, lG] = chk('power', '⚡ Power', false), [cQ, lQ] = chk('plants', '🏭 Power plants', false), [cD, lD] = chk('defense', '🛡 Defense & nuclear', false), [cI, lI] = chk('interstates', 'Interstates', true), [cR, lR] = chk('roads', 'Highways', true), [cZ, lZ] = chk('secondary', 'Secondary', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true), [cE, lE] = chk('exchanges', '🔗 Exchanges', true), [cB, lB] = chk('backbone', '🛤 Backbone', true), [cNw, lNw] = chk('networks-on', '🕸 Networks (the picked ones)', true), [cA, lA] = chk('probes', '📶 Probes', true), [cO, lO] = chk('outages', '⚠ Outages', true), [cW, lW] = chk('cables', '🌊 Cables', true), [cH, lH] = chk('hazards', '🌪 Hazards', true);
+    const [cC, lC] = chk('countries', 'Countries', true), [cS, lS] = chk('states', 'States', true), [cK, lK] = chk('counties', 'Counties', true), [cY, lY] = chk('cities', '🏙 Cities', true), [cG, lG] = chk('power', '⚡ Power', false), [cQ, lQ] = chk('plants', '🏭 Power plants', false), [cD, lD] = chk('defense', '🛡 Defense & nuclear', false), [cI, lI] = chk('interstates', 'Interstates', true), [cR, lR] = chk('roads', 'Highways', true), [cZ, lZ] = chk('secondary', 'Secondary', true), [cP, lP] = chk('pins', '🔒 My places', true), [cU, lU] = chk('status', '🟢 Status', true), [cT, lT] = chk('routes', '🔒 Routes', true), [cX, lX] = chk('provider', '📡 Xfinity', true), [cE, lE] = chk('exchanges', '🔗 Exchanges', true), [cB, lB] = chk('backbone', '🛤 Backbone', true), [cNw, lNw] = chk('networks-on', '🕸 Networks (the picked ones)', true), [cAt, lAt] = chk('atlas', '🏢 Data centers (ATLAS)', false), [cA, lA] = chk('probes', '📶 Probes', true), [cO, lO] = chk('outages', '⚠ Outages', true), [cW, lW] = chk('cables', '🌊 Cables', true), [cH, lH] = chk('hazards', '🌪 Hazards', true);
     const [wR, lwR] = chk('w-radar', '🌧 Radar (US)', false), [wRw, lwRw] = chk('w-radar-world', '🌧 Radar (world)', false), [wSat, lwSat] = chk('w-sat', '☁ Satellite (infrared)', false),
       [wVis, lwVis] = chk('w-vis', '☁ Satellite (visible)', false), [wT, lwT] = chk('w-temp', '🌡 Temperature (US, next hours)', false), [wL, lwL] = chk('w-lightning', '⚡ Lightning', false),
       [wW, lwW] = chk('w-warn', '⚠ All NWS warnings', false), [wC, lwC] = chk('w-cyclone', '🌀 Hurricane cones & tracks', false), [wSu, lwSu] = chk('w-surge', '🌊 Storm surge', false), [wSst, lwSst] = chk('w-sst', '🌡 Sea temperature', false),
@@ -67,7 +67,7 @@ CraftPlugins.define({
     const badge = (emo, ring, size = 18, glow = false) => { const k = emo + ring + size + glow; return BADGES[k] || (BADGES[k] = L.divIcon({ className: '', iconSize: null,
       html: `<div style="transform:translate(-50%,-50%);width:${size}px;height:${size}px;border-radius:50%;background:rgba(15,23,42,.88);border:1.6px solid ${ring};display:flex;align-items:center;justify-content:center;font-size:${Math.round(size * 0.58)}px;line-height:1;box-shadow:0 0 ${glow ? 8 : 3}px ${ring};cursor:pointer">${emo}</div>` })); };
     // the key: every icon and what it means
-    const MAPKEY = [['Internet', [['🔗', '#a855f7', 'internet exchange (size: networks meeting)'], ['🏢', '#94a3b8', 'data center'], ['⚓', '#22d3ee', 'undersea cable landing'], ['🌐', '#06b6d4', 'backbone hub city'],
+    const MAPKEY = [['Internet', [['🔗', '#a855f7', 'internet exchange (size: networks meeting)'], ['🏢', '#94a3b8', 'data center (ATLAS ring: Amazon orange, Google blue, Microsoft sky, Meta, Oracle, Equinix red, Digital Realty violet)'], ['⚓', '#22d3ee', 'undersea cable landing'], ['🌐', '#06b6d4', 'backbone hub city'],
         ['📶', '#22c55e', 'probe (RIPE anchor): green fine, amber slow, red down'], ['🤝', '#a78bfa', 'where Comcast peers'], ['📡', '#0ea5e9', 'Comcast data center / Xfinity regional hub'], ['⚠', '#ef4444', 'internet outage (IODA)']]],
       ['Your routes', [['🏠', '#7c3aed', 'home'], ['📶', '#38bdf8', 'your Xfinity node'], ['📡', '#0ea5e9', 'Xfinity / Comcast'], ['🔀', '#f59e0b', 'another carrier'], ['🧭', '#22c55e', 'where a route ends (red: not answering)']]],
       ['Power and defense', [['⚡', '#f97316', 'substation (colour: voltage)'], ['🏭', '#44403c', 'power plant (icon: fuel; 🔥 gas, 💧 hydro, 💨 wind, ☀ solar, ☢ nuclear…)'], ['🛡', '#65a30d', 'military installation'], ['☢️', '#facc15', 'nuclear power plant']]],
@@ -77,7 +77,7 @@ CraftPlugins.define({
       ['Places', [['★', '#fbbf24', 'state capital'], ['●', '#f1f5f9', 'county seat or biggest town'], ['🖥', '#7c3aed', 'your server (login)']]]];
     const qpeSel = E('select', { title: 'Rain over the last…', style: { marginLeft: '18px', fontSize: '11px' }, onchange: (e) => { put('w-mrms-h', e.target.value); if (wxMade.has(wQ)) { map.removeLayer(wxMade.get(wQ)); wxMade.delete(wQ); } showWeather(); } },
       ...[['1hr', 'last hour'], ['3hr', '3 hours'], ['6hr', '6 hours'], ['12hr', '12 hours'], ['24hr', '24 hours'], ['48hr', '48 hours'], ['72hr', '72 hours']].map(([v, l]) => E('option', { value: v, selected: v === get('w-mrms-h', '24hr') }, l)));
-    const SECTIONS = [['🔑 Key: infrastructure health', [lkB, lkD]], ['🗺 Map', [lC, lS, lK, lY]], ['🛣 Roads', [lI, lR, lZ]], ['🌐 Internet', [lNw, lB, lW, lE, lA, lO, lX, lU]], ['🔒 Mine (login)', [lP, lT, rMode]],
+    const SECTIONS = [['🔑 Key: infrastructure health', [lkB, lkD]], ['🗺 Map', [lC, lS, lK, lY]], ['🛣 Roads', [lI, lR, lZ]], ['🌐 Internet', [lNw, lAt, lB, lW, lE, lA, lO, lX, lU]], ['🔒 Mine (login)', [lP, lT, rMode]],
       ['⚡ Power & defense', [lG, lQ, lD]], ['⛰ Earth', [lH, lhQ, lgP, lgL, lgM, lgN, lgV, lgS, loG, loI, loB]], ['🌦 Weather & sky', [lwR, lwCo, lwQ, qpeSel, lwRw, lwSat, lwVis, lwT, lwL, lwW, lwC, lwSu, lwSst, lwBu, lwDa]],
       ['🏛 Heritage & parks', [lpU, lpN, lpS, lpC, lpF]], ['💧 Water', [lpW]], ['✈ Transport', [lpA]]];
     const setAll = (labels, on) => labels.forEach((l) => { const c = l.querySelector && l.querySelector('input[type=checkbox]'); if (c && c.checked !== on) { c.checked = on; c.dispatchEvent(new Event('change')); } });
@@ -788,6 +788,20 @@ CraftPlugins.define({
       if (kB.checked) (brP || (brP = load('bridges.js'))).then(drawBridges); if (kD.checked) loadPlaces().then(drawDamHealth); };
     [[kB, 'k-bridges'], [kD, 'k-dams']].forEach(([c, k]) => c.addEventListener('change', () => { put(k, c.checked); showKey(); }));
     map.on('moveend', () => { if (kB.checked && brP) drawBridges(); if (kD.checked) drawDamHealth(); });
+    // 🏢 Data centers (ATLAS, Ringmast4r's Global-Data-Center-Map, with its credit): the big clouds in their colours; hyperscalers zoomed out, all of them closer in
+    let atP = null; const atLayer = L.layerGroup(), ATCRED = 'Data centers © Ringmast4r – <a href="https://github.com/Ringmast4r/Global-Data-Center-Map" target="_blank" rel="noopener">Global-Data-Center-Map</a>';
+    const OPS = [[/amazon|aws/i, '#ff9900', 'Amazon'], [/google/i, '#4285f4', 'Google'], [/microsoft|azure/i, '#00a4ef', 'Microsoft'], [/meta|facebook/i, '#0866ff', 'Meta'], [/oracle/i, '#c74634', 'Oracle'], [/apple/i, '#a3a3a3', 'Apple'],
+      [/equinix/i, '#ed1c24', 'Equinix'], [/digital realty/i, '#7c3aed', 'Digital Realty']];
+    function drawAtlas() {
+      atLayer.clearLayers(); const A = (window.CraftMapData || {}).atlas; if (!A || !cAt.checked) return; const z = map.getZoom(), v = map.getBounds().pad(0.05); let n = 0;
+      for (const [nm, co, city, st, cc, lat, lon] of A) { if (!v.contains([lat, lon])) continue; const op = OPS.find(([re]) => re.test(co)), hyper = op && OPS.indexOf(op) < 6;
+        if (z < 4 && !hyper) continue; if (z < 6 && !op) continue; if (++n > 900) break;
+        L.marker([lat, lon], { pane: 'shields', icon: badge('🏢', op ? op[1] : '#94a3b8', hyper ? 17 : 14, hyper) }).bindTooltip(`${esc(co)} · ${esc(nm)}`, { direction: 'top', className: 'cmap-tip' })
+          .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:200px"><b>🏢 ${esc(nm)}</b><br><b style="color:${op ? op[1] : 'inherit'}">${esc(co)}</b><br>${esc([city, st, cc].filter(Boolean).join(', '))}<br><small style="color:#9aa0b0">${ATCRED} · locations vary from building to city level</small></div>`).addTo(atLayer); }
+    }
+    const showAtlas = () => { if (cAt.checked) { if (!map.hasLayer(atLayer)) { atLayer.addTo(map); map.attributionControl.addAttribution(ATCRED); } (atP || (atP = load('datacenters.js'))).then(drawAtlas); } else if (map.hasLayer(atLayer)) { map.removeLayer(atLayer); map.attributionControl.removeAttribution(ATCRED); } };
+    cAt.addEventListener('change', () => { put('atlas', cAt.checked); showAtlas(); });
+    map.on('moveend', () => cAt.checked && atP && drawAtlas());
     // 📜 Historic earthquakes since 1900 (USGS): coloured by depth (shallow red → deep blue: the subducting slabs show as bands), sized by magnitude;
     // nuclear tests and other explosions as ☢ / ✸; the big ones zoomed out, all of them closer in
     let hqP = null; const hqLayer = L.layerGroup();
@@ -854,7 +868,7 @@ CraftPlugins.define({
       showRoads(z);
       if (cP.checked && !map.hasLayer(pinLayer)) pinLayer.addTo(map); if (!cP.checked && map.hasLayer(pinLayer)) map.removeLayer(pinLayer);
       if (cT.checked && !map.hasLayer(routeLayer)) { routeLayer.addTo(map); drawRoutes(); } if (!cT.checked && map.hasLayer(routeLayer)) map.removeLayer(routeLayer);
-      showGeo(); showPower(); if (cD.checked) showDefense(); showWeather(); showPlaces(); showBuoys(); showHistQuakes(); showKey();
+      showGeo(); showPower(); if (cD.checked) showDefense(); showWeather(); showPlaces(); showBuoys(); showHistQuakes(); showKey(); showAtlas();
       if (cQ.checked) { if (!map.hasLayer(plantLayer)) plantLayer.addTo(map); loadPlants(); }
       if (cY.checked) { if (!map.hasLayer(cityLayer)) cityLayer.addTo(map); loadCities(); } else if (map.hasLayer(cityLayer)) map.removeLayer(cityLayer);
       if (cH.checked) { if (!map.hasLayer(hzLayer)) hzLayer.addTo(map); if (!hazards) loadHazards(); } else if (map.hasLayer(hzLayer)) map.removeLayer(hzLayer);
