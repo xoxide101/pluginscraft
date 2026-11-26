@@ -51,6 +51,7 @@ CraftPlugins.define({
       [wW, lwW] = chk('w-warn', '⚠ All NWS warnings', false), [wC, lwC] = chk('w-cyclone', '🌀 Hurricane cones & tracks', false), [wSu, lwSu] = chk('w-surge', '🌊 Storm surge', false), [wSst, lwSst] = chk('w-sst', '🌡 Sea temperature', false),
       [wCo, lwCo] = chk('w-co-radar', '🌧 Colorado radars (super-res)', false), [wQ, lwQ] = chk('w-mrms', '🌧 Rain totals (MRMS)', false),
       [wBu, lwBu] = chk('w-buoys', '🛟 Buoys (NOAA)', false), [wDa, lwDa] = chk('w-dart', '🌊 Tsunami buoys (DART)', false),
+      [hQ, lhQ] = chk('g-quakes', '📜 Historic earthquakes (since 1900)', false),
       [oG, loG] = chk('o-gebco', '🌊 Ocean floor (GEBCO, latest)', false), [oI, loI] = chk('o-ice', '🧊 Under the ice (GEBCO)', false), [oB, loB] = chk('o-bluetopo', '🇺🇸 US seafloor detail (NOAA BlueTopo)', false);
     const [pU, lpU] = chk('p-unesco', '🏛 UNESCO World Heritage', false), [pN, lpN] = chk('p-nps', '🏞 National parks & monuments', false), [pS, lpS] = chk('p-state', '🌲 State parks', false),
       [pC, lpC] = chk('p-craters', '☄ Impact craters', false), [pF, lpF] = chk('p-fireballs', '🌠 Fireballs (NASA)', false), [pW, lpW] = chk('p-water', '🧱 Dams (big and high-hazard)', false), [pA, lpA] = chk('p-airports', '✈ Airports', false);
@@ -69,13 +70,13 @@ CraftPlugins.define({
         ['📶', '#22c55e', 'probe (RIPE anchor): green fine, amber slow, red down'], ['🤝', '#a78bfa', 'where Comcast peers'], ['📡', '#0ea5e9', 'Comcast data center / Xfinity regional hub'], ['⚠', '#ef4444', 'internet outage (IODA)']]],
       ['Your routes', [['🏠', '#7c3aed', 'home'], ['📶', '#38bdf8', 'your Xfinity node'], ['📡', '#0ea5e9', 'Xfinity / Comcast'], ['🔀', '#f59e0b', 'another carrier'], ['🧭', '#22c55e', 'where a route ends (red: not answering)']]],
       ['Power and defense', [['⚡', '#f97316', 'substation (colour: voltage)'], ['🏭', '#44403c', 'power plant (icon: fuel; 🔥 gas, 💧 hydro, 💨 wind, ☀ solar, ☢ nuclear…)'], ['🛡', '#65a30d', 'military installation'], ['☢️', '#facc15', 'nuclear power plant']]],
-      ['Earth', [['🌋', '#f97316', 'volcano (US: coloured by its alert)'], ['⬢', '#dc2626', 'supervolcano / great caldera (dotted red: the Yellowstone hotspot track)'], ['〰', '#d946ef', 'earthquake swarm'], ['🌐', '#ef4444', 'earthquake'], ['🔥', '#f97316', 'wildfire'], ['🌀', '#ef4444', 'tropical cyclone'], ['🌊', '#3b82f6', 'flood / tsunami']]],
+      ['Earth', [['🌋', '#f97316', 'volcano (US: coloured by its alert)'], ['⬢', '#dc2626', 'supervolcano / great caldera (dotted red: the Yellowstone hotspot track)'], ['〰', '#d946ef', 'earthquake swarm'], ['●', '#ef4444', 'historic earthquake by depth: red shallow, orange, yellow, green, blue deep'], ['☢️', '#a855f7', 'nuclear test (USGS)'], ['🌐', '#ef4444', 'earthquake'], ['🔥', '#f97316', 'wildfire'], ['🌀', '#ef4444', 'tropical cyclone'], ['🌊', '#3b82f6', 'flood / tsunami']]],
       ['Roads (each with its own on/off: Interstates, Highways, Secondary)', [['<span style="background:#1d4ed8;color:#fff;border-top:2px solid #dc2626;border-radius:2px 2px 5px 5px;font:700 7px Arial;padding:0 1px">25</span>', '#dc2626', 'interstate (red line)'], ['<span style="background:#fff;color:#111;border:1px solid #111;border-radius:2px;font:700 7px Arial;padding:0 1px">85</span>', '#2563eb', 'US route (blue line)'], ['<span style="background:#fff;color:#14532d;border:1px solid #16a34a;border-radius:4px;font:700 7px Arial;padding:0 1px">86</span>', '#16a34a', 'state highway and other secondary roads (green line; Colorado so far; its own on/off: Secondary)'], ['━', '#d97706', 'other freeway (amber line)']]],
       ['Places', [['★', '#fbbf24', 'state capital'], ['●', '#f1f5f9', 'county seat or biggest town'], ['🖥', '#7c3aed', 'your server (login)']]]];
     const qpeSel = E('select', { title: 'Rain over the last…', style: { marginLeft: '18px', fontSize: '11px' }, onchange: (e) => { put('w-mrms-h', e.target.value); if (wxMade.has(wQ)) { map.removeLayer(wxMade.get(wQ)); wxMade.delete(wQ); } showWeather(); } },
       ...[['1hr', 'last hour'], ['3hr', '3 hours'], ['6hr', '6 hours'], ['12hr', '12 hours'], ['24hr', '24 hours'], ['48hr', '48 hours'], ['72hr', '72 hours']].map(([v, l]) => E('option', { value: v, selected: v === get('w-mrms-h', '24hr') }, l)));
     const SECTIONS = [['🗺 Map', [lC, lS, lK, lY]], ['🛣 Roads', [lI, lR, lZ]], ['🌐 Internet', [lNw, lB, lW, lE, lA, lO, lX, lU]], ['🔒 Mine (login)', [lP, lT, rMode]],
-      ['⚡ Power & defense', [lG, lQ, lD]], ['⛰ Earth', [lH, lgP, lgL, lgM, lgN, lgV, lgS, loG, loI, loB]], ['🌦 Weather & sky', [lwR, lwCo, lwQ, qpeSel, lwRw, lwSat, lwVis, lwT, lwL, lwW, lwC, lwSu, lwSst, lwBu, lwDa]],
+      ['⚡ Power & defense', [lG, lQ, lD]], ['⛰ Earth', [lH, lhQ, lgP, lgL, lgM, lgN, lgV, lgS, loG, loI, loB]], ['🌦 Weather & sky', [lwR, lwCo, lwQ, qpeSel, lwRw, lwSat, lwVis, lwT, lwL, lwW, lwC, lwSu, lwSst, lwBu, lwDa]],
       ['🏛 Heritage & parks', [lpU, lpN, lpS, lpC, lpF]], ['💧 Water', [lpW]], ['✈ Transport', [lpA]]];
     const setAll = (labels, on) => labels.forEach((l) => { const c = l.querySelector && l.querySelector('input[type=checkbox]'); if (c && c.checked !== on) { c.checked = on; c.dispatchEvent(new Event('change')); } });
     const LayersCtl = L.Control.extend({ options: { position: 'topleft' }, onAdd() { const d = L.DomUtil.create('div'); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
@@ -746,7 +747,7 @@ CraftPlugins.define({
       [wRw, () => { const g = L.layerGroup(); fetch('https://api.rainviewer.com/public/weather-maps.json').then((r) => r.json()).then((j) => { const f = j.radar.past[j.radar.past.length - 1]; L.tileLayer(`${j.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`, { opacity: 0.7, maxNativeZoom: 7, attribution: 'RainViewer' }).addTo(g); }); return g; }],
       [wSat, () => wms('satellite:global_longwave_imagery_mosaic', 0.6)], [wVis, () => wms('satellite:goes_visible_imagery', 0.7)],
       [wT, () => new ArcExport('https://mapservices.weather.noaa.gov/raster/rest/services/NDFD/NDFD_temp/MapServer', { show: 12, opacity: 0.65, attribution: 'NOAA NDFD (the next hours)' })],
-      [wL, () => wms('lightning_detection:ldn_lightning_strike_density', 0.85)], [wW, () => wms('alerts:watches_warnings_advisories', 0.55)],
+      [wL, () => wms('lightning_detection:ldn_lightning_strike_density', 1)], [wW, () => wms('alerts:watches_warnings_advisories', 0.55)],
       [wC, () => L.layerGroup([wms('tropical_cyclones:tropical_cyclone_cone_of_uncertainty_forecast', 0.5), wms('tropical_cyclones:tropical_cyclone_track_forecast', 0.9), wms('tropical_cyclones:tropical_cyclone_current_wind_extent', 0.5)])],
       [wSu, () => wms('tropical_storm_surge:inundation', 0.6)], [wSst, () => wms('sea_surface_temperature:global_sea_surface_temperature', 0.55)],
       [wCo, () => L.layerGroup(['FTG', 'PUX', 'GJX', 'CYS'].map((s) => L.tileLayer(`https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/ridge::${s}-N0B-0/{z}/{x}/{y}.png?_=${Math.floor(Date.now() / 300000)}`, { opacity: 0.75, attribution: 'NWS radars K' + s + ' via Iowa Environmental Mesonet' })))],
@@ -759,6 +760,21 @@ CraftPlugins.define({
     const showWeather = () => WX.forEach(([c, make]) => { if (c.checked) { if (!wxMade.has(c)) wxMade.set(c, make()); const l = wxMade.get(c); if (!map.hasLayer(l)) l.addTo(map); } else if (wxMade.has(c) && map.hasLayer(wxMade.get(c))) map.removeLayer(wxMade.get(c)); });
     WX.forEach(([c], i) => c.addEventListener('change', () => { put(['w-radar', 'w-radar-world', 'w-sat', 'w-vis', 'w-temp', 'w-lightning', 'w-warn', 'w-cyclone', 'w-surge', 'w-sst', 'w-co-radar', 'w-mrms', 'o-gebco', 'o-ice', 'o-bluetopo'][i], c.checked); showWeather(); }));
     setInterval(() => { if (!document.body.contains(box)) return; [wR, wRw, wL, wW, wCo, wQ].forEach((c) => { if (c.checked && wxMade.has(c)) { map.removeLayer(wxMade.get(c)); wxMade.delete(c); } }); showWeather(); }, 600000);   // radar and lightning fresh every 10 minutes
+    // 📜 Historic earthquakes since 1900 (USGS): coloured by depth (shallow red → deep blue: the subducting slabs show as bands), sized by magnitude;
+    // nuclear tests and other explosions as ☢ / ✸; the big ones zoomed out, all of them closer in
+    let hqP = null; const hqLayer = L.layerGroup();
+    const DEPTH = (km) => (km < 35 ? '#ef4444' : km < 70 ? '#f97316' : km < 150 ? '#eab308' : km < 300 ? '#22c55e' : km < 500 ? '#3b82f6' : '#6366f1');
+    function drawHistQuakes() {
+      hqLayer.clearLayers(); const Q = (window.CraftMapData || {}).quakesHist; if (!Q || !hQ.checked) return;
+      const z = map.getZoom(), v = map.getBounds().pad(0.1), min = z < 3 ? 7 : z < 4 ? 6.5 : z < 5 ? 6 : z < 6 ? 5 : 0; let n = 0;
+      for (const [date, lat, lon, mag, dep, place, id, type] of Q) { if (mag < min) break; if (!v.contains([lat, lon])) continue; if (++n > 2500) break;
+        const pop = `<div style="font:13px Segoe UI,sans-serif;min-width:200px"><b>${type === 'N' ? '☢ Nuclear test' : type ? '✸ ' + ({ X: 'explosion', Q: 'quarry blast', R: 'rock burst' }[type] || esc(type)) : '📜 Earthquake'} M${mag}</b><br>${esc(place)}<br>${esc(date)} · ${dep} km deep<br><a href="https://earthquake.usgs.gov/earthquakes/eventpage/${esc(id)}" target="_blank" rel="noopener">USGS event page</a></div>`;
+        if (type) L.marker([lat, lon], { pane: 'shields', icon: badge(type === 'N' ? '☢️' : '✸', '#a855f7', 12 + Math.round((mag - 4) * 2)) }).bindPopup(pop).addTo(hqLayer);
+        else L.circleMarker([lat, lon], { radius: Math.max(2, (mag - 3.5) * 2.4), color: '#111', weight: 0.5, fillColor: DEPTH(dep), fillOpacity: 0.75, pane: 'shields' }).bindTooltip(`M${mag} · ${esc(date.slice(0, 4))}`, { direction: 'top', className: 'cmap-tip' }).bindPopup(pop).addTo(hqLayer); }
+    }
+    const showHistQuakes = () => { if (hQ.checked) { if (!map.hasLayer(hqLayer)) hqLayer.addTo(map); (hqP || (hqP = load('quakes-hist.js'))).then(drawHistQuakes); } else if (map.hasLayer(hqLayer)) map.removeLayer(hqLayer); };
+    hQ.addEventListener('change', () => { put('g-quakes', hQ.checked); showHistQuakes(); });
+    map.on('moveend', () => hQ.checked && hqP && drawHistQuakes());
     // 🛟 Buoys (NOAA NDBC, from the hazards feed): wind, gusts, waves, pressure, air and water temperature; 🌊 DART tsunami buoys
     const buoyLayer = L.layerGroup(), dartLayer = L.layerGroup(), C2F = (c) => Math.round(c * 9 / 5 + 32), MS2MPH = (v) => Math.round(v * 2.237);
     function drawBuoys() {
@@ -810,7 +826,7 @@ CraftPlugins.define({
       showRoads(z);
       if (cP.checked && !map.hasLayer(pinLayer)) pinLayer.addTo(map); if (!cP.checked && map.hasLayer(pinLayer)) map.removeLayer(pinLayer);
       if (cT.checked && !map.hasLayer(routeLayer)) { routeLayer.addTo(map); drawRoutes(); } if (!cT.checked && map.hasLayer(routeLayer)) map.removeLayer(routeLayer);
-      showGeo(); showPower(); if (cD.checked) showDefense(); showWeather(); showPlaces(); showBuoys();
+      showGeo(); showPower(); if (cD.checked) showDefense(); showWeather(); showPlaces(); showBuoys(); showHistQuakes();
       if (cQ.checked) { if (!map.hasLayer(plantLayer)) plantLayer.addTo(map); loadPlants(); }
       if (cY.checked) { if (!map.hasLayer(cityLayer)) cityLayer.addTo(map); loadCities(); } else if (map.hasLayer(cityLayer)) map.removeLayer(cityLayer);
       if (cH.checked) { if (!map.hasLayer(hzLayer)) hzLayer.addTo(map); if (!hazards) loadHazards(); } else if (map.hasLayer(hzLayer)) map.removeLayer(hzLayer);

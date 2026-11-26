@@ -21,3 +21,4 @@ Street map tiles are loaded from the web when chosen: OpenStreetMap (ODbL), CART
 - plants.js: power plants from the Global Power Plant Database (World Resources Institute, CC BY 4.0; US data from the EIA)
 - roads-co.js: Colorado's US and state highways, US Census TIGER/Line 2024 primary and secondary roads (public domain)
 - places.js: UNESCO World Heritage sites (Wikidata, CC0), US national park units and state parks and impact craters (Wikidata, CC0), US dams (USACE National Inventory of Dams, public), airports (OurAirports, public domain). Fireballs live from NASA/JPL CNEOS.
+- quakes-hist.js: historic earthquakes since 1900 (and explosions, nuclear tests), USGS ComCat (public domain)
