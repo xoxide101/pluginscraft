@@ -57,6 +57,21 @@ function hazards_task(): string {
   // USGS volcano observatories: each monitored US volcano's alert level and colour code (HANS)
   if ($v = hz_json('https://volcanoes.usgs.gov/hans-public/api/volcano/getMonitoredVolcanoes')) { $got[] = 'USGS volcanoes'; $out['volcanoes'] = [];
     foreach ($v as $x) $out['volcanoes'][(string) $x['vnum']] = ['level' => (string) $x['alert_level'], 'color' => strtolower((string) $x['color_code']), 'since' => (string) $x['sent_utc'], 'notice' => (string) ($x['notice_url'] ?? ''), 'obs' => (string) ($x['obs_abbr'] ?? '')]; }
+  // NOAA National Data Buoy Center: every station's latest reading (one file), and the station list (names, kinds; DART tsunami buoys) kept a day
+  $st = jread('buoy-stations', ['at' => 0, 's' => []]);
+  if (time() - (int) $st['at'] > 86400) { [$c, $x] = http('https://www.ndbc.noaa.gov/activestations.xml', false, 40);
+    if ($c === 200 && preg_match_all('/<station ([^>]*)\/>/', $x, $m)) { $S = [];
+      foreach ($m[1] as $attrs) { preg_match_all('/(\w+)="([^"]*)"/', $attrs, $kv); $a = array_combine($kv[1], array_map('html_entity_decode', $kv[2]));
+        $S[$a['id']] = ['n' => substr($a['name'] ?? '', 0, 60), 't' => $a['type'] ?? '', 'o' => substr($a['owner'] ?? '', 0, 50), 'lat' => (float) ($a['lat'] ?? 0), 'lon' => (float) ($a['lon'] ?? 0)]; }
+      $st = ['at' => time(), 's' => $S]; jwrite('buoy-stations', $st); } }
+  [$c, $txt] = http('https://www.ndbc.noaa.gov/data/latest_obs/latest_obs.txt', false, 40);
+  if ($c === 200) { $got[] = 'NDBC'; $out['buoys'] = []; $seenB = [];
+    $num = fn ($v) => ($v === 'MM' || $v === '' ? null : (float) $v);
+    foreach (preg_split('/\r?\n/', $txt) as $l) { if ($l === '' || $l[0] === '#') continue; $f = preg_split('/\s+/', trim($l)); if (count($f) < 22) continue;
+      $id = $f[0]; $seenB[$id] = true; $s = $st['s'][$id] ?? [];
+      $out['buoys'][] = ['id' => $id, 'n' => $s['n'] ?? '', 't' => $s['t'] ?? '', 'lat' => (float) $f[1], 'lon' => (float) $f[2], 'at' => gmmktime((int) $f[6], (int) $f[7], 0, (int) $f[4], (int) $f[5], (int) $f[3]),
+        'wdir' => $num($f[8]), 'wspd' => $num($f[9]), 'gst' => $num($f[10]), 'wvht' => $num($f[11]), 'dpd' => $num($f[12]), 'pres' => $num($f[15]), 'ptdy' => $num($f[16]), 'atmp' => $num($f[17]), 'wtmp' => $num($f[18])]; }
+    foreach ($st['s'] as $id => $s) if (($s['t'] ?? '') === 'dart' && !isset($seenB[$id])) $out['buoys'][] = ['id' => $id, 'n' => $s['n'], 't' => 'dart', 'lat' => $s['lat'], 'lon' => $s['lon'], 'o' => $s['o']]; }
   // NOAA SWPC: space weather
   $sc = hz_json('https://services.swpc.noaa.gov/products/noaa-scales.json'); $kp = hz_json('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json'); $al = hz_json('https://services.swpc.noaa.gov/products/alerts.json');
   if ($sc || $kp || $al) { $got[] = 'SWPC';

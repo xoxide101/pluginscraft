@@ -49,6 +49,7 @@ CraftPlugins.define({
     const [wR, lwR] = chk('w-radar', '🌧 Radar (US)', false), [wRw, lwRw] = chk('w-radar-world', '🌧 Radar (world)', false), [wSat, lwSat] = chk('w-sat', '☁ Satellite (infrared)', false),
       [wVis, lwVis] = chk('w-vis', '☁ Satellite (visible)', false), [wT, lwT] = chk('w-temp', '🌡 Temperature (US)', false), [wL, lwL] = chk('w-lightning', '⚡ Lightning', false),
       [wW, lwW] = chk('w-warn', '⚠ All NWS warnings', false), [wC, lwC] = chk('w-cyclone', '🌀 Hurricane cones & tracks', false), [wSu, lwSu] = chk('w-surge', '🌊 Storm surge', false), [wSst, lwSst] = chk('w-sst', '🌡 Sea temperature', false),
+      [wBu, lwBu] = chk('w-buoys', '🛟 Buoys (NOAA)', false), [wDa, lwDa] = chk('w-dart', '🌊 Tsunami buoys (DART)', false),
       [oG, loG] = chk('o-gebco', '🌊 Ocean floor (GEBCO, latest)', false), [oI, loI] = chk('o-ice', '🧊 Under the ice (GEBCO)', false), [oB, loB] = chk('o-bluetopo', '🇺🇸 US seafloor detail (NOAA BlueTopo)', false);
     const [pU, lpU] = chk('p-unesco', '🏛 UNESCO World Heritage', false), [pN, lpN] = chk('p-nps', '🏞 National parks & monuments', false), [pS, lpS] = chk('p-state', '🌲 State parks', false),
       [pC, lpC] = chk('p-craters', '☄ Impact craters', false), [pF, lpF] = chk('p-fireballs', '🌠 Fireballs (NASA)', false), [pW, lpW] = chk('p-water', '🧱 Dams (big and high-hazard)', false), [pA, lpA] = chk('p-airports', '✈ Airports', false);
@@ -71,7 +72,7 @@ CraftPlugins.define({
       ['Roads (each with its own on/off: Interstates, Highways, Secondary)', [['<span style="background:#1d4ed8;color:#fff;border-top:2px solid #dc2626;border-radius:2px 2px 5px 5px;font:700 7px Arial;padding:0 1px">25</span>', '#dc2626', 'interstate (red line)'], ['<span style="background:#fff;color:#111;border:1px solid #111;border-radius:2px;font:700 7px Arial;padding:0 1px">85</span>', '#2563eb', 'US route (blue line)'], ['<span style="background:#fff;color:#14532d;border:1px solid #16a34a;border-radius:4px;font:700 7px Arial;padding:0 1px">86</span>', '#16a34a', 'state highway and other secondary roads (green line; Colorado so far; its own on/off: Secondary)'], ['━', '#d97706', 'other freeway (amber line)']]],
       ['Places', [['★', '#fbbf24', 'state capital'], ['●', '#f1f5f9', 'county seat or biggest town'], ['🖥', '#7c3aed', 'your server (login)']]]];
     const SECTIONS = [['🗺 Map', [lC, lS, lK, lY]], ['🛣 Roads', [lI, lR, lZ]], ['🌐 Internet', [lNw, lB, lW, lE, lA, lO, lX, lU]], ['🔒 Mine (login)', [lP, lT, rMode]],
-      ['⚡ Power & defense', [lG, lQ, lD]], ['⛰ Earth', [lH, lgP, lgL, lgM, lgN, lgV, lgS, loG, loI, loB]], ['🌦 Weather & sky', [lwR, lwRw, lwSat, lwVis, lwT, lwL, lwW, lwC, lwSu, lwSst]],
+      ['⚡ Power & defense', [lG, lQ, lD]], ['⛰ Earth', [lH, lgP, lgL, lgM, lgN, lgV, lgS, loG, loI, loB]], ['🌦 Weather & sky', [lwR, lwRw, lwSat, lwVis, lwT, lwL, lwW, lwC, lwSu, lwSst, lwBu, lwDa]],
       ['🏛 Heritage & parks', [lpU, lpN, lpS, lpC, lpF]], ['💧 Water', [lpW]], ['✈ Transport', [lpA]]];
     const setAll = (labels, on) => labels.forEach((l) => { const c = l.querySelector && l.querySelector('input[type=checkbox]'); if (c && c.checked !== on) { c.checked = on; c.dispatchEvent(new Event('change')); } });
     const LayersCtl = L.Control.extend({ options: { position: 'topleft' }, onAdd() { const d = L.DomUtil.create('div'); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
@@ -541,7 +542,7 @@ CraftPlugins.define({
     const HZC = { red: '#ef4444', orange: '#f97316', yellow: '#eab308', green: '#22c55e', extreme: '#ef4444', severe: '#f97316' };
     const hzReach = (e) => e.kind === 'swarm' ? Math.max(30, (e.spread || 0) + 20) + (e.mag >= 5 ? 60 : 0) : e.kind === 'earthquake' ? (e.mag >= 7.5 ? 400 : e.mag >= 7 ? 250 : e.mag >= 6 ? 120 : e.mag >= 5 ? 50 : e.mag ? 20 : ({ red: 250, orange: 120 }[e.level] || 40))
       : e.src === 'NIFC' ? 5 + Math.sqrt(e.acres || 0) / 20 : e.src === 'NHC' ? 400 : (({ red: 300, orange: 150 }[e.level] || 60) * (/cyclone|flood|drought/.test(e.kind) ? 2 : 1));
-    const loadHazards = async () => { try { hazards = await (await fetch(api.base + 'server/hazards.php', { cache: 'no-store' })).json(); drawHazards(); if (typeof drawVolcanoes === 'function' && geoP) drawVolcanoes(); } catch (e) { /* none yet */ } };
+    const loadHazards = async () => { try { hazards = await (await fetch(api.base + 'server/hazards.php', { cache: 'no-store' })).json(); drawHazards(); if (typeof drawVolcanoes === 'function' && geoP) drawVolcanoes(); if (typeof drawBuoys === 'function') drawBuoys(); } catch (e) { /* none yet */ } };
     // the places we know, for the impact check (loaded when first asked)
     let placesP = null;
     const places = () => placesP || (placesP = Promise.all(['cables.js', 'backbone.js', 'exchanges.js', 'anchors.js', 'provider-us.js', 'power-us.js', 'defense.js', 'plants.js'].map((f) => load(f).catch(() => null))).then(() => {
@@ -751,6 +752,20 @@ CraftPlugins.define({
     const showWeather = () => WX.forEach(([c, make]) => { if (c.checked) { if (!wxMade.has(c)) wxMade.set(c, make()); const l = wxMade.get(c); if (!map.hasLayer(l)) l.addTo(map); } else if (wxMade.has(c) && map.hasLayer(wxMade.get(c))) map.removeLayer(wxMade.get(c)); });
     WX.forEach(([c], i) => c.addEventListener('change', () => { put(['w-radar', 'w-radar-world', 'w-sat', 'w-vis', 'w-temp', 'w-lightning', 'w-warn', 'w-cyclone', 'w-surge', 'w-sst', 'o-gebco', 'o-ice', 'o-bluetopo'][i], c.checked); showWeather(); }));
     setInterval(() => { if (!document.body.contains(box)) return; [wR, wRw, wL, wW].forEach((c) => { if (c.checked && wxMade.has(c)) { map.removeLayer(wxMade.get(c)); wxMade.delete(c); } }); showWeather(); }, 600000);   // radar and lightning fresh every 10 minutes
+    // 🛟 Buoys (NOAA NDBC, from the hazards feed): wind, gusts, waves, pressure, air and water temperature; 🌊 DART tsunami buoys
+    const buoyLayer = L.layerGroup(), dartLayer = L.layerGroup(), C2F = (c) => Math.round(c * 9 / 5 + 32), MS2MPH = (v) => Math.round(v * 2.237);
+    function drawBuoys() {
+      buoyLayer.clearLayers(); dartLayer.clearLayers(); const B = (hazards && hazards.buoys) || [];
+      B.forEach((b) => { if (b.t === 'dart') { if (!wDa.checked) return;
+          L.marker([b.lat, b.lon], { pane: 'shields', icon: badge('🌊', '#0ea5e9', 15) }).bindTooltip(`DART ${esc(b.id)}`, { direction: 'top', className: 'cmap-tip' })
+            .bindPopup(`<div style="font:13px Segoe UI,sans-serif"><b>🌊 DART tsunami buoy ${esc(b.id)}</b><br>${esc(b.n)}<br>A deep-ocean pressure sensor that confirms tsunamis<br><a href="https://www.ndbc.noaa.gov/station_page.php?station=${esc(b.id)}" target="_blank" rel="noopener">its live readings</a></div>`).addTo(dartLayer); return; }
+        if (!wBu.checked) return; const w = b.wvht, big = w != null && w >= 6 ? '#ef4444' : w != null && w >= 3.5 ? '#f97316' : '#38bdf8';
+        L.marker([b.lat, b.lon], { pane: 'shields', icon: badge('🛟', big, w != null && w >= 3.5 ? 17 : 13, w != null && w >= 3.5) }).bindTooltip(`${esc(b.id)}${w != null ? ' · waves ' + (w * 3.281).toFixed(1) + ' ft' : ''}`, { direction: 'top', className: 'cmap-tip' })
+          .bindPopup(`<div style="font:13px Segoe UI,sans-serif;min-width:210px"><b>🛟 Buoy ${esc(b.id)}</b>${b.n ? '<br>' + esc(b.n) : ''}${w != null ? `<br>Waves <b>${(w * 3.281).toFixed(1)} ft</b> (${w} m)${b.dpd ? `, every ${b.dpd} s` : ''}` : ''}${b.wspd != null ? `<br>Wind ${MS2MPH(b.wspd)} mph${b.wdir != null ? ' from ' + b.wdir + '°' : ''}${b.gst != null ? `, gusts ${MS2MPH(b.gst)}` : ''}` : ''}${b.pres != null ? `<br>Pressure ${b.pres} hPa${b.ptdy != null ? ` (${b.ptdy > 0 ? '+' : ''}${b.ptdy} in 3 h)` : ''}` : ''}${b.atmp != null ? `<br>Air ${C2F(b.atmp)}°F` : ''}${b.wtmp != null ? ` · water ${C2F(b.wtmp)}°F` : ''}${b.at ? `<br><small style="color:#9aa0b0">${ago(b.at)} · NOAA NDBC</small>` : ''}<br><a href="https://www.ndbc.noaa.gov/station_page.php?station=${esc(b.id)}" target="_blank" rel="noopener">its page</a></div>`).addTo(buoyLayer); });
+    }
+    const showBuoys = () => { [[wBu, buoyLayer], [wDa, dartLayer]].forEach(([c, g]) => { if (c.checked && !map.hasLayer(g)) g.addTo(map); if (!c.checked && map.hasLayer(g)) map.removeLayer(g); });
+      if (wBu.checked || wDa.checked) { if (!hazards) loadHazards(); else drawBuoys(); } };
+    [[wBu, 'w-buoys'], [wDa, 'w-dart']].forEach(([c, k]) => c.addEventListener('change', () => { put(k, c.checked); showBuoys(); }));
     // 🏛 Heritage, parks, craters, fireballs, water, airports (places.js; fireballs live from NASA/JPL)
     let plcP = null; const PL = { unesco: L.layerGroup(), nps: L.layerGroup(), state: L.layerGroup(), craters: L.layerGroup(), fireballs: L.layerGroup(), water: L.layerGroup(), airports: L.layerGroup() };
     const loadPlaces = () => plcP || (plcP = load('places.js').then(() => drawPlaces()).catch(() => { plcP = null; }));
@@ -788,7 +803,7 @@ CraftPlugins.define({
       showRoads(z);
       if (cP.checked && !map.hasLayer(pinLayer)) pinLayer.addTo(map); if (!cP.checked && map.hasLayer(pinLayer)) map.removeLayer(pinLayer);
       if (cT.checked && !map.hasLayer(routeLayer)) { routeLayer.addTo(map); drawRoutes(); } if (!cT.checked && map.hasLayer(routeLayer)) map.removeLayer(routeLayer);
-      showGeo(); showPower(); if (cD.checked) showDefense(); showWeather(); showPlaces();
+      showGeo(); showPower(); if (cD.checked) showDefense(); showWeather(); showPlaces(); showBuoys();
       if (cQ.checked) { if (!map.hasLayer(plantLayer)) plantLayer.addTo(map); loadPlants(); }
       if (cY.checked) { if (!map.hasLayer(cityLayer)) cityLayer.addTo(map); loadCities(); } else if (map.hasLayer(cityLayer)) map.removeLayer(cityLayer);
       if (cH.checked) { if (!map.hasLayer(hzLayer)) hzLayer.addTo(map); if (!hazards) loadHazards(); } else if (map.hasLayer(hzLayer)) map.removeLayer(hzLayer);
