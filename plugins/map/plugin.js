@@ -925,7 +925,7 @@ CraftPlugins.define({
           return E('div', { style: { marginTop: '3px' } }, E('div', { style: { cursor: 'pointer', fontWeight: 600 }, onclick: () => { const o = body.style.display === 'none'; body.style.display = o ? '' : 'none'; put(k, o); } }, `${get(k, false) ? '▾' : '▸'} ${g} `, E('span', { style: { color: ok.length === list.length ? '#22c55e' : '#f59e0b', fontWeight: 400 } }, `✓ ${ok.length} of ${list.length} stable`)), body); }),
         E('div', { style: { color: '#888', fontSize: '10.5px', marginTop: '6px' } }, 'Numbers: each of a site’s servers (up to 5 of its addresses), checked on its own: green answers, red not. Hover a site for its addresses, its host and its day.')));
     }
-    new KeyCtl().addTo(map); new LayersCtl().addTo(map); new SitesCtl().addTo(map); loadSites();
+    new KeyCtl().addTo(map); new SitesCtl().addTo(map); new LayersCtl().addTo(map); loadSites();   // Sites above Layers (the layers panel is long)
     setInterval(() => { if (document.body.contains(box) && get('sitesOpen', false)) loadSites(); }, 60000);
     countries.addTo(map); setBase(); loadPins(); loadPublic(); window.addEventListener('craft-account', loadPins);
     const v = get('view', null), m = String((input && input.value) || '').match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
