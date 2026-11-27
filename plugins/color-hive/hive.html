@@ -82,7 +82,7 @@ function hslToRgb(h, s, l) {
 }
 
 let t = 0;
-const hexSize = 30;
+const hexSize = 14;   // (Craft: smaller cells, a finer pick; was 30)
 const hexHeight = hexSize * 1.732;
 
 function drawHex(x, y, color) {

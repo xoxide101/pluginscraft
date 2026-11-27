@@ -100,7 +100,7 @@ function rgbToCmyk(r,g,b) {
 
 function lerp(a,b,t){ return a + (b-a)*t; }
 
-const hexSize = 24;
+const hexSize = 12;   // (Craft: smaller cells, a finer pick; was 24)
 const hexHeight = hexSize * Math.sqrt(3);
 let hiveCells = [];
 
