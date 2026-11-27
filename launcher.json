@@ -1,0 +1,9 @@
+{
+ "name": "PluginsCraft",
+ "icon": "🧩",
+ "about": "Mini tools: domains, DNS, map, weather, encoders, passwords",
+ "group": "Your account and everyday",
+ "order": 60,
+ "entry": "index.html",
+ "status": "beta"
+}
