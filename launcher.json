@@ -2,8 +2,10 @@
  "name": "PluginsCraft",
  "icon": "🧩",
  "about": "Mini tools: domains, DNS, map, weather, encoders, passwords",
+ "details": "A box of mini tools every Craft app can use: domain and DNS checks, whois, IP info, your own domains and addresses, a world map with live hazards and outages, weather, encoders, hashes, a text cleaner and a password maker.",
  "group": "Your account and everyday",
  "order": 60,
  "entry": "index.html",
- "status": "beta"
+ "status": "beta",
+ "shot": "launcher.png"
 }
