@@ -50,11 +50,13 @@
       "bytes": 30744
     },
     "craft-plugins.js": {
-      "sha256": "a10b4ed71ecf8d5fe2cc534525394a279a6dc19762db3c25a5dd059c112ef6f8",
-      "history": [],
-      "updated": "2026-11-25 10:01",
+      "sha256": "e3dd71451e010efff12957de9feccc098fc0d9ee1708306e486b22cc2e44a346",
+      "history": [
+        "a10b4ed71ecf8d5fe2cc534525394a279a6dc19762db3c25a5dd059c112ef6f8"
+      ],
+      "updated": "2026-11-27 14:35",
       "about": "the mini tools (PluginsCraft)",
-      "bytes": 22368
+      "bytes": 22788
     },
     "craft-rail.js": {
       "sha256": "eace9eae57092d5c13c04f4ee7b344a578f7bbf7efd5d344e443de4777ec84c3",
