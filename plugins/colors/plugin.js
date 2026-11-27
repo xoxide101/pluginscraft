@@ -26,13 +26,52 @@
       const near = (hex) => { let best = null, bd = 1e9; const [r, g, b] = C.hex2rgb(hex); for (const w of web) { const [x, y, z] = C.hex2rgb(w[1]), d = (r - x) ** 2 + (g - y) ** 2 + (b - z) ** 2; if (d < bd) { bd = d; best = w; } } return best; };
       const copy = (v) => navigator.clipboard.writeText(v).then(() => api.toast && api.toast('Copied ' + v), () => {});
       let shown = [];   // the colours on screen, in order: the viewer moves through these
-      const chip = (x, i) => { const [name, hex, html] = x, c = C.info(C.hex2rgb(hex)), row = (k, v) => E('div', { style: { display: 'flex', gap: '6px' } }, E('span', { style: { width: '34px', opacity: '.55' } }, k), E('span', null, v));
+      // ---- the Craft guides: our own numbered books, laid out like the printers' guides (solids, process CMYK, pastels and neons, metallics)
+      const cmyk2hex = (c, m, y, k) => C.rgb2hex(255 * (1 - c / 100) * (1 - k / 100), 255 * (1 - m / 100) * (1 - k / 100), 255 * (1 - y / 100) * (1 - k / 100));
+      const HUES = ['Red', 'Vermilion', 'Orange', 'Amber', 'Yellow', 'Lime', 'Green', 'Emerald', 'Teal', 'Cyan', 'Sky', 'Azure', 'Blue', 'Indigo', 'Violet', 'Purple', 'Magenta', 'Rose'];
+      const guides = {
+        solids: () => { const out = [], TONES = [[95, 28], [92, 38], [88, 48], [82, 58], [72, 68], [62, 78], [52, 87]];
+          HUES.forEach((hn, i) => { const h = i * 20; TONES.forEach(([s, l], j) => out.push(['CS ' + (100 + i * 10) + '-' + (j + 1), hsl2hex(h, s, l), '', hn + ' \u00b7 CS ' + (100 + i * 10), {}])); });
+          [[0, 'White'], [8, ''], [20, ''], [35, ''], [50, ''], [65, ''], [80, ''], [92, 'Black']].forEach(([k], j) => out.push(['CS 900-' + (j + 1), cmyk2hex(0, 0, 0, k), '', 'Neutrals \u00b7 CS 900', { cmyk: [0, 0, 0, k] }]));
+          [[10, 12, 18], [22, 25, 34], [36, 38, 48], [50, 52, 62]].forEach(([c, m, y], j) => out.push(['CS 910-' + (j + 1), cmyk2hex(c * .4, m * .45, y * .6, c * .9), '', 'Warm greys \u00b7 CS 910', {}]));
+          [[12, 0, 4], [24, 4, 8], [36, 10, 12], [48, 18, 16]].forEach(([c, m, y], j) => out.push(['CS 920-' + (j + 1), cmyk2hex(c * .5, m, y, c * .9), '', 'Cool greys \u00b7 CS 920', {}]));
+          return out; },
+        process: () => { const out = [], L = [0, 25, 50, 75, 100];
+          for (const k of [0, 30, 60]) for (const c of L) for (const m of L) for (const y of L) { if (k && (c + m + y) === 0) continue;
+            out.push(['CP ' + [c, m, y, k].map((v) => String(v).padStart(2, '0')).join('\u00b7'), cmyk2hex(c, m, y, k), '', k ? k + '% black' : 'No black', { cmyk: [c, m, y, k] }]); }
+          return out; },
+        pastneon: () => { const out = [];
+          HUES.forEach((hn, i) => { out.push(['CPN P' + String(i * 2 + 1).padStart(2, '0'), hsl2hex(i * 20, 78, 86), '', 'Pastels', {}]); out.push(['CPN P' + String(i * 2 + 2).padStart(2, '0'), hsl2hex(i * 20, 70, 78), '', 'Pastels', {}]); });
+          [[0, 'Red'], [14, 'Coral'], [28, 'Orange'], [48, 'Yellow'], [75, 'Chartreuse'], [110, 'Green'], [150, 'Mint'], [180, 'Aqua'], [200, 'Blue'], [275, 'Purple'], [300, 'Magenta'], [325, 'Pink']]
+            .forEach(([h, n], i) => out.push(['CPN N' + String(i + 1).padStart(2, '0') + ' ' + n, hsl2hex(h, 100, h > 40 && h < 190 ? 52 : 57), '', 'Neons (a screen can only hint at the glow)', { neon: true }]));
+          return out; },
+        metal: () => { const B = [['Gold', '#C9A43A'], ['Pale gold', '#D8C27A'], ['Antique gold', '#A8862F'], ['Silver', '#B8BCC2'], ['Bright silver', '#D5D9DE'], ['Gunmetal', '#5C6168'], ['Pewter', '#8E9092'], ['Copper', '#B8693E'], ['Bronze', '#9A6B35'], ['Brass', '#B5A042'], ['Rose gold', '#C98E82'], ['Champagne', '#D9C4A0']];
+          const out = B.map(([n, h], i) => ['CM ' + (800 + i * 5) + ' ' + n, h, '', 'Metals', { metal: true }]);
+          HUES.forEach((hn, i) => { if (i % 2) return; out.push(['CM ' + (900 + i * 5) + ' ' + hn, hsl2hex(i * 20, 45, 52), '', 'Tinted metallics', { metal: true }]); });
+          return out; },
+        mine: () => mine().map((s) => [s.name, s.hex, '', 'My swatches', { mine: true, note: s.note || '' }])
+      };
+      const MINE = 'craft-my-swatches';
+      const mine = () => { try { return JSON.parse(localStorage.getItem(MINE)) || []; } catch (e) { return []; } };
+      const saveMine = (l) => { try { localStorage.setItem(MINE, JSON.stringify(l)); } catch (e) { api.toast && api.toast('This browser will not keep it (private window?)'); } };
+      const addMine = (name, hex, note) => { const l = mine().filter((s) => !(s.name === name && s.hex === hex)); l.push({ name, hex, note: note || '' }); saveMine(l); };
+      // ---- the paper: coated as is, uncoated (ink sinks into the paper: softer, a little lighter), bridge (the solid next to its CMYK process build)
+      const paperOf = (hex) => { const P = paper && paper.value; if (P !== 'uncoated') return hex; const [r, g, b] = C.hex2rgb(hex), m = (r + g + b) / 3, d = (v) => v + (m - v) * 0.18, pw = [244, 241, 234]; return C.rgb2hex(...[d(r), d(g), d(b)].map((v, i) => v + (pw[i] - v) * 0.12)); };
+      const processOf = (hex, cm) => { const [c, m, y, k] = (cm || C.rgb2cmyk(...C.hex2rgb(hex))).map((v) => Math.round(v / 5) * 5), [r, g, b] = C.hex2rgb(cmyk2hex(c, m, y, k)), mm = (r + g + b) / 3; return C.rgb2hex(...[r, g, b].map((v) => (v + (mm - v) * 0.12) * 0.97)); };
+      const face = (hex, o) => { o = o || {}; const h = paperOf(hex);
+        if (o.metal) return { background: `linear-gradient(135deg, ${shade(h, -.35)} 0%, ${shade(h, .45)} 28%, ${h} 46%, ${shade(h, -.25)} 62%, ${shade(h, .35)} 82%, ${shade(h, -.3)} 100%)` };
+        if (o.neon) return { background: `radial-gradient(circle at 50% 45%, ${shade(h, .35)}, ${h} 62%)`, boxShadow: `inset 0 0 22px ${shade(h, .5)}` };
+        return { background: h }; };
+      const shade = (hex, f) => { const [r, g, b] = C.hex2rgb(hex), to = f > 0 ? 255 : 0, a = Math.abs(f); return C.rgb2hex(r + (to - r) * a, g + (to - g) * a, b + (to - b) * a); };
+      let paper = null;
+      const chip = (x, i) => { const [name, hex, html, , o] = x, c = C.info(C.hex2rgb(hex)), ink = (o && o.cmyk) || c.cmyk, row = (k, v) => E('div', { style: { display: 'flex', gap: '6px' } }, E('span', { style: { width: '34px', opacity: '.55' } }, k), E('span', null, v));
         return E('button', { title: name + ' ' + hex + ': click to view', class: 'ccard', onclick: () => view(i) },
-          E('div', { style: { height: '92px', background: hex, borderBottom: '1px solid rgba(0,0,0,.12)' } }),
+          paper && paper.value === 'bridge' ? E('div', { style: { height: '92px', display: 'flex', borderBottom: '1px solid rgba(0,0,0,.12)' } }, E('div', { style: Object.assign({ flex: '1' }, face(hex, o)), title: 'solid' }), E('div', { style: { flex: '1', background: processOf(hex, o && o.cmyk) }, title: 'process (CMYK build)' }))
+            : E('div', { style: Object.assign({ height: '92px', borderBottom: '1px solid rgba(0,0,0,.12)' }, face(hex, o)) }),
           E('div', { style: { padding: '7px 9px 8px', background: '#fbfbf7', color: '#1d1d1f', textAlign: 'left' } },
             E('div', { style: { fontWeight: '800', fontSize: '12.5px', marginBottom: '3px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, name),
             E('div', { style: { font: '10.5px/1.45 ui-monospace, Consolas, monospace' } },
-              row('HTML', html || '-'), row('HEX', c.hex), row('RGB', c.rgb.join(' ')), row('CMYK', c.cmyk.join(' ')), row('HSL', c.hsl[0] + '\u00b0 ' + c.hsl[1] + '% ' + c.hsl[2] + '%')))); };
+              row('HTML', html || '-'), row('HEX', c.hex), row('RGB', c.rgb.join(' ')), row('CMYK', ink.join(' ')), row('HSL', c.hsl[0] + '\u00b0 ' + c.hsl[1] + '% ' + c.hsl[2] + '%')))); };
       const st = E('style', null, `.ccard{display:block;padding:0;border:1px solid rgba(127,127,127,.35);border-radius:10px;overflow:hidden;cursor:pointer;background:#fbfbf7;font:inherit;box-shadow:0 2px 6px rgba(0,0,0,.25);transition:transform .12s, box-shadow .12s}
         .ccard:hover{transform:translateY(-3px);box-shadow:0 8px 18px rgba(0,0,0,.35)} .cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:10px}
         .cview{position:fixed;inset:0;z-index:99999;background:rgba(5,8,12,.78);display:flex;align-items:center;justify-content:center;padding:16px}
@@ -49,15 +88,15 @@
       function close() { ov.hidden = true; vi = -1; }
       function view(i, adhoc) {
         if (!adhoc) { vi = (i + shown.length) % shown.length; }
-        const [name, hex, html, fam] = adhoc || shown[vi], c = C.info(C.hex2rgb(hex)), [H, S, L] = c.hsl, dark = L < 55;
+        const [name, hex, html, fam, o] = adhoc || shown[vi], c = C.info(C.hex2rgb(hex)), [H, S, L] = c.hsl, dark = L < 55, ink = (o && o.cmyk) || c.cmyk;
         const strip = (list) => E('div', { class: 'strip' }, ...list.map((h) => E('div', { title: h + (near(h) ? ' (closest web colour: ' + near(h)[0] + ')' : ''), style: { background: h }, onclick: () => { const w = near(h); view(0, [w && w[1] === h ? w[0] : h, h, w && w[1] === h ? w[2] : '', 'Shade of ' + name]); } })));
         const tints = [92, 82, 72, 62, 52, 42, 32, 22, 12].map((l) => hsl2hex(H, S, l));
         const sats = [10, 25, 40, 55, 70, 85, 100].map((s) => hsl2hex(H, s, L));
         const goes = [['Complement', 180], ['Split', 150], ['Split', 210], ['Triad', 120], ['Triad', 240], ['Next door', 30], ['Next door', 330]].map(([k, d]) => hsl2hex((H + d) % 360, S, L));
-        const rows = [['HTML', html || '(no HTML name)', html], ['HEX', c.hex, c.hex], ['RGB', c.rgb.join(', '), 'rgb(' + c.rgb.join(', ') + ')'], ['CMYK', c.cmyk.join('%, ') + '%', 'cmyk(' + c.cmyk.join('%, ') + '%)'], ['HSL', H + '\u00b0, ' + S + '%, ' + L + '%', 'hsl(' + H + ', ' + S + '%, ' + L + '%)']];
+        const rows = [['HTML', html || '(no HTML name)', html], ['HEX', c.hex, c.hex], ['RGB', c.rgb.join(', '), 'rgb(' + c.rgb.join(', ') + ')'], ['CMYK', ink.join('%, ') + '%' + (o && o.cmyk ? '  (the ink recipe)' : ''), 'cmyk(' + ink.join('%, ') + '%)'], ['HSL', H + '\u00b0, ' + S + '%, ' + L + '%', 'hsl(' + H + ', ' + S + '%, ' + L + '%)']];
         const w = near(hex);
         ov.replaceChildren(E('div', { class: 'box' },
-          E('div', { class: 'big', style: { background: hex } },
+          E('div', { class: 'big', style: face(hex, o) },
             E('button', { class: 'nav', style: { left: '12px' }, title: 'Previous colour (\u2190)', onclick: () => view(vi - 1), hidden: !!adhoc && vi < 0 }, '\u2039'),
             E('button', { class: 'nav', style: { right: '12px' }, title: 'Next colour (\u2192)', onclick: () => view(vi + 1), hidden: !!adhoc && vi < 0 }, '\u203a'),
             E('button', { class: 'nav', style: { top: '30px', right: '12px', width: '34px', height: '34px', fontSize: '18px' }, title: 'Close (Esc)', onclick: close }, '\u2715'),
@@ -70,6 +109,8 @@
             E('h4', null, 'Greyer to stronger'), strip(sats),
             E('h4', null, 'Goes with: complement, split, triad, next door'), strip(goes),
             E('div', { class: 'tools', style: { display: 'flex', gap: '8px', marginTop: '14px', justifyContent: 'flex-end' } },
+              o && o.mine ? E('button', { onclick: () => { saveMine(mine().filter((s) => !(s.name === name && s.hex === hex))); close(); draw(); } }, '\ud83d\uddd1 Remove from My swatches')
+                : E('button', { onclick: () => { addMine(name, c.hex, fam); api.toast && api.toast('Added to My swatches'); } }, '\uff0b Add to My swatches'),
               E('button', { onclick: () => { bar.show(c.rgb, name); close(); } }, '\u2714 Pick this colour'), E('button', { onclick: close }, 'Close')))));
         ov.hidden = false; if (adhoc) vi = -1;
       }
@@ -77,25 +118,39 @@
         if (e.key === 'Escape') { e.stopPropagation(); close(); } else if (vi >= 0 && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); view(vi + (e.key === 'ArrowRight' ? 1 : -1)); } }, true);
       // ---- the book
       const q = E('input', { class: 'cpl-input', placeholder: 'Find by name or HEX, or type any colour: #22D3EE or 34, 211, 238', style: { flex: '1', minWidth: '200px' } });
-      const set = E('select', { class: 'cpl-input', style: { width: 'auto' } }, ...[['web', 'Web colours (' + web.length + ')'], ['craft', 'Craft palette (21)'], ['all', 'Both']].map(([v, tx]) => E('option', { value: v }, tx)));
+      const set = E('select', { class: 'cpl-input', style: { width: 'auto' }, title: 'Which book' },
+        E('optgroup', { label: 'Named colours' }, ...[['web', 'Web colours (' + web.length + ')'], ['craft', 'Craft palette (21)'], ['all', 'Web + Craft']].map(([v, tx]) => E('option', { value: v }, tx))),
+        E('optgroup', { label: 'Craft guides (our own numbering)' }, ...[['solids', 'Craft Solids (formula-style)'], ['process', 'Craft Process (CMYK builds)'], ['pastneon', 'Pastels & Neons'], ['metal', 'Metallics']].map(([v, tx]) => E('option', { value: v }, tx))),
+        E('optgroup', { label: 'Yours' }, E('option', { value: 'mine' }, 'My swatches')));
+      paper = E('select', { class: 'cpl-input', style: { width: 'auto' }, title: 'How the chips are shown' }, ...[['coated', 'Paper: coated'], ['uncoated', 'Paper: uncoated'], ['bridge', 'Bridge: solid | process']].map(([v, tx]) => E('option', { value: v }, tx)));
+      const mineBar = E('div', { style: { display: 'none', gap: '8px', flexWrap: 'wrap', alignItems: 'center', margin: '0 0 8px', padding: '8px', border: '1px dashed rgba(127,127,127,.45)', borderRadius: '10px' } });
+      const mName = E('input', { class: 'cpl-input', placeholder: 'Name or number (from your own guide)', style: { flex: '1', minWidth: '160px' } });
+      const mCol = E('input', { class: 'cpl-input', placeholder: 'Colour: #HEX or R G B', style: { width: '170px' } });
+      const mNote = E('input', { class: 'cpl-input', placeholder: 'Note (guide, paper, job)', style: { flex: '1', minWidth: '140px' } });
+      const mAdd = E('button', { class: 'cpl-btn', onclick: () => { const rgb = C.parse(mCol.value); if (!mName.value.trim() || !rgb) return api.toast && api.toast('A name and a colour, please'); addMine(mName.value.trim(), C.info(rgb).hex, mNote.value.trim()); mName.value = mCol.value = ''; draw(); } }, '\uff0b Add');
+      const mOut = E('button', { class: 'cpl-btn', title: 'Save My swatches as a file', onclick: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(mine(), null, 1)], { type: 'application/json' })); a.download = 'my-swatches.json'; a.click(); } }, '\u2b07 Save as file');
+      const mFile = E('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' }, onchange: async () => { try { const l = JSON.parse(await mFile.files[0].text()); if (!Array.isArray(l)) throw 0; const have = mine(); for (const s of l) if (s && s.name && C.parse(s.hex)) have.push({ name: String(s.name), hex: C.info(C.parse(s.hex)).hex, note: String(s.note || '') }); saveMine(have); draw(); } catch (e) { api.toast && api.toast('Not a My swatches file'); } mFile.value = ''; } });
+      const mIn = E('button', { class: 'cpl-btn', title: 'Add swatches from a file', onclick: () => mFile.click() }, '\u2b06 Load file');
+      mineBar.append(mName, mCol, mNote, mAdd, mOut, mIn, mFile, E('div', { style: { width: '100%', fontSize: '11.5px', opacity: '.7' } }, 'Kept in this browser. Type in the colours you use from your own guides (any name or number) to keep them here with their codes.'));
       const big = E('select', { class: 'cpl-input', style: { width: 'auto' }, title: 'Chip size' }, ...[['138', 'Chips: normal'], ['104', 'Chips: small (see more)'], ['180', 'Chips: large']].map(([v, tx]) => E('option', { value: v }, tx)));
       const slide = E('button', { class: 'cpl-btn', title: 'Look through the colours one at a time (\u2190 \u2192)' }, '\u25b6 View one by one');
       const book = E('div'), count = E('div', { style: { fontSize: '12px', opacity: '.7', margin: '0 2px 8px' } });
       function draw() {
         const f = q.value.trim().toLowerCase().replace(/\s+/g, ''), which = set.value;
-        let list = (which === 'craft' ? [] : web.map((x) => [...x, family(x[1])])).concat(which === 'web' ? [] : craft);
+        const guide = guides[which]; mineBar.style.display = which === 'mine' ? 'flex' : 'none';
+        let list = guide ? guide() : (which === 'craft' ? [] : web.map((x) => [...x, family(x[1])])).concat(which === 'web' ? [] : craft);
         if (f) list = list.filter(([n, h, html]) => n.toLowerCase().replace(/\s+/g, '').includes(f) || h.toLowerCase().includes(f.replace('#', '')) || (html || '').includes(f));
         const groups = new Map(); for (const x of list) { if (!groups.has(x[3])) groups.set(x[3], []); groups.get(x[3]).push(x); }
-        const order = [...groups.keys()].sort((p, r) => (FAM.indexOf(p) + 1 || 99) - (FAM.indexOf(r) + 1 || 99) || p.localeCompare(r));
-        for (const g of order) groups.get(g).sort((p, r) => hsl(r[1])[2] - hsl(p[1])[2]);   // (light to dark in each family)
+        const order = guide ? [...groups.keys()] : [...groups.keys()].sort((p, r) => (FAM.indexOf(p) + 1 || 99) - (FAM.indexOf(r) + 1 || 99) || p.localeCompare(r));
+        if (!guide) for (const g of order) groups.get(g).sort((p, r) => hsl(r[1])[2] - hsl(p[1])[2]);   // (light to dark in each family; the guides keep their own order)
         shown = order.flatMap((g) => groups.get(g)); let k = 0;
-        count.textContent = list.length + ' colour' + (list.length === 1 ? '' : 's') + ' \u00b7 click a chip to view it large \u00b7 CMYK here is the plain screen conversion, not a print-press match';
+        count.textContent = list.length + ' colour' + (list.length === 1 ? '' : 's') + ' \u00b7 click a chip to view it large \u00b7 ' + (guide && which !== 'mine' ? 'Craft guides use our own numbers: close in spirit to the printers\u2019 guides, not their licensed colours; ' : '') + 'screen colours and plain CMYK, not a print-press proof';
         book.style.setProperty('--chip', big.value + 'px');
         book.replaceChildren(...order.map((g) => E('div', { style: { marginBottom: '16px' } }, E('div', { style: { fontWeight: '700', margin: '4px 2px 8px', opacity: '.85' } }, g + ' \u00b7 ' + groups.get(g).length), E('div', { class: 'cgrid', style: { gridTemplateColumns: 'repeat(auto-fill,minmax(' + big.value + 'px,1fr))' } }, ...groups.get(g).map((x) => chip(x, k++))))));
       }
-      q.addEventListener('input', () => { const rgb = C.parse(q.value); if (rgb) bar.show(rgb); draw(); }); set.onchange = draw; big.onchange = draw;
+      q.addEventListener('input', () => { const rgb = C.parse(q.value); if (rgb) bar.show(rgb); draw(); }); set.onchange = draw; big.onchange = draw; paper.onchange = draw;
       slide.onclick = () => { if (shown.length) view(0); };
-      el.append(st, bar, E('div', { style: { display: 'flex', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' } }, q, set, big, slide), count, book); document.body.append(ov); draw();
+      el.append(st, bar, E('div', { style: { display: 'flex', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' } }, q, set, paper, big, slide), mineBar, count, book); document.body.append(ov); draw();
       const start = C.parse(input && input.value); if (start) { q.value = input.value; bar.show(start); }
     }
   });
