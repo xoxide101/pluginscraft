@@ -59,15 +59,16 @@
       "bytes": 22788
     },
     "craft-rail.js": {
-      "sha256": "eace9eae57092d5c13c04f4ee7b344a578f7bbf7efd5d344e443de4777ec84c3",
+      "sha256": "80501a2174d4d183b49012cbe9427dc45ddab91039549f5fbb8c38dcf30ea5fd",
       "history": [
         "f5bbfa725b07ebc08145c2fbc9b6af21e78b85b2d326bcd15b85d63e9cc238d9",
         "a63269ad763af08881412182329ba5545c10d6baa26eb8c626d7850eb86d6896",
-        "f728ccfb9a79923fe5f8e45d8dd430232128b5becf8f7eb28bfa37ccb2bbe31a"
+        "f728ccfb9a79923fe5f8e45d8dd430232128b5becf8f7eb28bfa37ccb2bbe31a",
+        "eace9eae57092d5c13c04f4ee7b344a578f7bbf7efd5d344e443de4777ec84c3"
       ],
-      "updated": "2026-11-27 14:11",
+      "updated": "2026-11-27 14:39",
       "about": "the left bar: going from one Craft app to another",
-      "bytes": 14797
+      "bytes": 15124
     },
     "craft-titlebar.js": {
       "sha256": "c44123eb0074edd2c93631c65158ac38561f3b257e22fb0effe891b5a4d9ae15",
