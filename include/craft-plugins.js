@@ -192,6 +192,10 @@
     catch (e) { body.replaceChildren(api.el('div', { class: 'cpl-bad' }, e.message)); }
     return { close };
   }
+  async function mount(id, el, input) {   // the tool drawn into an element of the page (a full-page view), not in a window
+    css(); el.replaceChildren(api.el('div', { class: 'cpl-dim' }, 'Starting the tool…'));
+    const d = await get(id); el.replaceChildren(); if (d.ui) await d.ui(el, input, api); else el.append(api.el('pre', { class: 'cpl-mono' }, JSON.stringify(await d.run(input, api), null, 2)));
+  }
   async function run(id, input) { const d = await get(id); if (!d.run) throw new Error('The tool ' + id + ' has no command form (open it instead)'); return d.run(input, api); }
   function define(d) { if (d && /^[a-z0-9-]{1,40}$/.test(d.id || '')) defs[d.id] = d; }
   // tools that take this type, for a right-click menu (the list is ready once the catalog was loaded: warm() loads it)
@@ -207,6 +211,6 @@
   }
   function warm() { catalog().catch(() => {}); }
   function setOff(id, on) { const l = offList().filter((x) => x !== id); if (on) l.push(id); try { localStorage.setItem(OFF(), JSON.stringify(l)); } catch (e) { /* blocked */ } }
-  window.CraftPlugins = { base: BASE, define, list: async ({ takes } = {}) => (await catalog()).filter((c) => !takes || (c.takes || []).includes(takes)), open, run, offer, menu, warm, setOff, isOff: (id) => offList().includes(id), api, css };
+  window.CraftPlugins = { base: BASE, define, list: async ({ takes } = {}) => (await catalog()).filter((c) => !takes || (c.takes || []).includes(takes)), open, mount, run, offer, menu, warm, setOff, isOff: (id) => offList().includes(id), api, css };
   warm();
 })();

@@ -7,6 +7,7 @@ CraftPlugins.define({
   id: 'map',
   async ui(el, input, api) {
     const E = api.el, B = api.base + 'plugins/map/', KEY = 'craft-map-view';
+    const FIXED = (input && input.preset) || null;   // a quick view (view.html): fixed choices, nothing saved, no layer panel; your own map is untouched
     const LOADS = (window.CraftMapLoads = window.CraftMapLoads || {});   // one promise per file: a second ask waits for the first
     const load = (f) => LOADS[f] || (LOADS[f] = new Promise((ok, no) => { const s = document.createElement('script'); s.src = B + f; s.onload = ok; s.onerror = () => { delete LOADS[f]; no(new Error('Could not load ' + f)); }; document.head.append(s); }));
     if (!document.querySelector('link[data-cmap]')) document.head.append(E('link', { rel: 'stylesheet', href: B + 'lib/leaflet.css', 'data-cmap': '1' }),
@@ -19,8 +20,8 @@ CraftPlugins.define({
     el.append(E('div', { class: 'cpl-dim' }, 'Loading the map…'));
     await load('lib/leaflet.js'); await load('lib/topojson-client.min.js'); await load('world.js'); await load('keys.local.js').catch(() => null);   // keys.local.js: this server's map keys (not in git)
     const L = window.L, T = window.topojson, D = window.CraftMapData;
-    const get = (k, d) => { try { return JSON.parse(localStorage.getItem(KEY))[k] ?? d; } catch (e) { return d; } };
-    const put = (k, v) => { try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); o[k] = v; localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* private window */ } };
+    const get = (k, d) => { if (FIXED) return k in FIXED ? FIXED[k] : (typeof d === 'boolean' ? false : d); try { return JSON.parse(localStorage.getItem(KEY))[k] ?? d; } catch (e) { return d; } };
+    const put = (k, v) => { if (FIXED) return; try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); o[k] = v; localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* private window */ } };
 
     // the places we jump to (the USA as the lower 48: its real bounds run round the world through Alaska's islands)
     const VIEWS = { world: [[-58, -170], [78, 190]], usa: [[24.4, -125], [49.5, -66.9]], colorado: [[36.99, -109.06], [41.0, -102.04]] };
@@ -61,7 +62,7 @@ CraftPlugins.define({
     const geoRow = E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, E('span', { class: 'cpl-dim' }, '⛰ Geology:'), lgP, E('span', { class: 'cpl-dim' }, 'Faults:'), lgL, lgM, lgN, lgV, lgS);
     const rMode = E('select', { title: 'Routes on the real map (hops at their buildings and cities), or as rings round home', style: { marginLeft: '2px' }, onchange: (e) => { put('routesMode', e.target.value); typeof drawRoutes === 'function' && drawRoutes(); } },
       E('option', { value: 'map', selected: get('routesMode', 'map') === 'map' }, 'on the map'), E('option', { value: 'rings', selected: get('routesMode', 'map') === 'rings' }, 'as rings'));
-    const box = E('div', { class: 'cmap', style: { height: 'min(74vh, 820px)', minHeight: '320px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--line,#3a3e4c)', background: '#1b1d24' } });
+    const box = E('div', { class: 'cmap', style: { height: FIXED ? '100%' : 'min(74vh, 820px)', minHeight: '320px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--line,#3a3e4c)', background: '#1b1d24' } });
     const jump = (k) => map.fitBounds(VIEWS[k], { animate: true });
     const BADGES = {};
     const badge = (emo, ring, size = 18, glow = false) => { const k = emo + ring + size + glow; return BADGES[k] || (BADGES[k] = L.divIcon({ className: '', iconSize: null,
@@ -109,13 +110,14 @@ CraftPlugins.define({
     // 🕸 one network's likely backbone: a network found at several buildings and exchanges most likely links them itself (PeeringDB)
     const NET_COLORS = ['#f43f5e', '#22d3ee', '#a3e635', '#fbbf24'], netQ = E('input', { type: 'search', placeholder: 'A network: Yahoo, Comcast, AS3356…', style: { width: '230px' } });
     const netHits = E('span'), netChips = E('span', { style: { display: 'inline-flex', gap: '4px', flexWrap: 'wrap' } });
-    const netRow = E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, E('span', { class: 'cpl-dim' }, '🕸 Networks:'), netQ, netHits, netChips,
+    const netRow = E('div', { class: 'cpl-row', style: { fontSize: '12.5px', display: FIXED ? 'none' : '' } },   // (a quick view: no picking)
+      E('span', { class: 'cpl-dim' }, '🕸 Networks:'), netQ, netHits, netChips,
       E('span', { class: 'cpl-dim', title: 'Where a network is (its buildings and exchanges, from PeeringDB) joined into its likely backbone: the shortest set of links joining them all, plus a link to each place’s next nearest for the second paths networks keep' }, 'ⓘ'));
     let netPicked = get('nets', [7922, 3356]);
     el.replaceChildren(
       E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: () => jump('world'), title: 'The whole world' }, '🌍 World'), E('button', { onclick: () => jump('usa'), title: 'The lower 48' }, '🇺🇸 USA'), E('button', { onclick: () => jump('colorado') }, '⛰ Colorado'),
         E('button', { onclick: () => map.fitBounds([[-55, 105], [66, 300]]), title: 'The whole Pacific and its Ring of Fire' }, '🌏 Pacific'),
-        E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '8px', fontSize: '12px' } }, 'Layers: ☰ on the map')),
+        ...(FIXED ? [] : [E('span', { style: { marginLeft: '8px' } }, 'Map: '), baseSel, E('span', { class: 'cpl-dim', style: { marginLeft: '8px', fontSize: '12px' } }, 'Layers: ☰ on the map')])),   // (a quick view: the base map is fixed too)
       netRow, box, E('div', { class: 'cpl-row', style: { fontSize: '12.5px' } }, where, E('span', { style: { marginLeft: 'auto' } }, coords)));
 
     const map = L.map(box, { preferCanvas: false, worldCopyJump: true, minZoom: 1, maxZoom: 19, zoomSnap: 0.25, wheelPxPerZoomLevel: 90 });
@@ -925,7 +927,7 @@ CraftPlugins.define({
           return E('div', { style: { marginTop: '3px' } }, E('div', { style: { cursor: 'pointer', fontWeight: 600 }, onclick: () => { const o = body.style.display === 'none'; body.style.display = o ? '' : 'none'; put(k, o); } }, `${get(k, false) ? '▾' : '▸'} ${g} `, E('span', { style: { color: ok.length === list.length ? '#22c55e' : '#f59e0b', fontWeight: 400 } }, `✓ ${ok.length} of ${list.length} stable`)), body); }),
         E('div', { style: { color: '#888', fontSize: '10.5px', marginTop: '6px' } }, 'Numbers: each of a site’s servers (up to 5 of its addresses), checked on its own: green answers, red not. Hover a site for its addresses, its host and its day.')));
     }
-    new KeyCtl().addTo(map); new LayersCtl().addTo(map); new SitesCtl().addTo(map); loadSites();   // Sites on the right, with outages and hazards
+    new KeyCtl().addTo(map); if (!FIXED) new LayersCtl().addTo(map); new SitesCtl().addTo(map); loadSites();   // Sites on the right, with outages and hazards
     setInterval(() => { if (document.body.contains(box) && get('sitesOpen', false)) loadSites(); }, 60000);
     countries.addTo(map); setBase(); loadPins(); loadPublic(); window.addEventListener('craft-account', loadPins);
     const v = get('view', null), m = String((input && input.value) || '').match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);

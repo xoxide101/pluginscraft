@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Craft view</title>
+<!-- A quick view: one PluginsCraft tool, full screen, with fixed choices (nothing to set, nothing saved). view.html?v=weather-map … -->
+<style>
+  :root { color-scheme: dark; } html, body { height: 100%; margin: 0; background: #090c10; color: #e8eaf0; font: 14px "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+  .bar { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: linear-gradient(180deg, #121821, #0d1117); border-bottom: 1px solid #30363d; position: relative; }
+  .bar::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: linear-gradient(90deg, transparent, rgba(34,211,238,.7), rgba(168,85,247,.7), transparent); }
+  .bar .ic { font-size: 20px; } .bar b { font-size: 15px; } .bar small { color: #8b949e; margin-left: 4px; } .bar .fixed { font: 600 10px ui-monospace, Consolas, monospace; letter-spacing: 1px; color: #22d3ee; border: 1px solid rgba(34,211,238,.4); border-radius: 99px; padding: 1px 7px; }
+  .bar a { margin-left: auto; color: #e8eaf0; text-decoration: none; border: 1px solid #30363d; border-radius: 9px; padding: 5px 10px; font-size: 13px; } .bar a:hover { border-color: #22d3ee; }
+  .others { display: flex; gap: 4px; } .others a { margin: 0; padding: 4px 8px; }
+  #view { position: absolute; top: 45px; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; padding: 6px; gap: 6px; box-sizing: border-box; }
+  #view > * { flex: 0 0 auto; } #view > .cmap { flex: 1 1 auto; height: auto !important; min-height: 0 !important; }
+</style></head><body>
+<div class="bar"><span class="ic" id="ic"></span><b id="nm"></b><small id="ab"></small><span class="fixed">QUICK VIEW</span><span class="others" id="others" style="margin-left:auto"></span><a href="../" title="Back to the Craft Hub">✦ Craft Hub</a></div>
+<div id="view"></div>
+<script src="craft-account.js"></script>
+<script src="craft-plugins.js"></script>
+<script>
+(function () {
+  'use strict';
+  const VIEWS = {"weather-map": {"tool": "map", "name": "Weather map", "icon": "🌦", "about": "Radar, satellite, warnings, lightning and hurricanes, live", "preset": {"countries": true, "states": true, "interstates": true, "cities": true, "w-radar": true, "w-radar-world": true, "w-sat": true, "w-warn": true, "w-lightning": true, "w-cyclone": true, "keyOpen": true}}, "hazards-map": {"tool": "map", "name": "Hazards map", "icon": "⚠", "about": "Earthquakes, fires, storms, volcanoes, warnings and tsunami buoys, live", "preset": {"countries": true, "states": true, "cities": true, "hazards": true, "g-volc": true, "g-plates": true, "w-warn": true, "w-cyclone": true, "w-dart": true, "outages": true, "keyOpen": true}}, "network-status": {"tool": "map", "name": "Network status", "icon": "🛰", "about": "The main sites up or down, internet outages, cables, exchanges and data centers", "preset": {"countries": true, "states": true, "sitesOpen": true, "outages": true, "cables": true, "exchanges": true, "backbone": true, "atlas": true, "keyOpen": false}}, "weather-outlook": {"tool": "weather", "name": "Weather outlook", "icon": "🌤", "about": "30 days ahead for your places: forecasts, models and history blended", "preset": {}}};
+  const id = new URLSearchParams(location.search).get('v') || 'weather-map', v = VIEWS[id] || VIEWS['weather-map'];
+  document.title = v.name + ' · Craft'; document.getElementById('ic').textContent = v.icon; document.getElementById('nm').textContent = v.name; document.getElementById('ab').textContent = v.about;
+  document.getElementById('others').append(...Object.entries(VIEWS).filter(([k]) => k !== id).map(([k, o]) => Object.assign(document.createElement('a'), { href: '?v=' + k, textContent: o.icon, title: o.name })));
+  const ic = document.createElement('link'); ic.rel = 'icon'; ic.href = 'data:image/svg+xml,' + encodeURIComponent('<svg viewBox="0 0 40 40" width="24" height="24" aria-hidden="true"><defs><linearGradient id="plc-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a78bfa"/><stop offset=".5" stop-color="#7c3aed"/><stop offset="1" stop-color="#4c1d95"/></linearGradient><linearGradient id="plc-h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><rect x="1" y="1" width="38" height="38" rx="11" fill="url(#plc-g)"/><rect x="2" y="2" width="36" height="17" rx="10" fill="url(#plc-h)"/><path d="M9 16h6v-3.2a3.2 3.2 0 1 1 6.4 0V16h6v6h-1.6a3.2 3.2 0 1 0 0 6.4H27.4V34H9v-5.6h4.4a3.2 3.2 0 1 0 0-6.4H9Z" fill="#fff"/><path d="M31 5.5l1.1 2.9 2.9 1.1-2.9 1.1L31 13.5l-1.1-2.9L27 9.5l2.9-1.1Z" fill="#fde68a"/></svg>'.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')); document.head.append(ic);
+  CraftPlugins.mount(v.tool, document.getElementById('view'), { preset: Object.freeze(Object.assign({}, v.preset)) }).catch((e) => { document.getElementById('view').textContent = e.message; });
+})();
+</script>
+</body></html>

@@ -7,5 +7,31 @@
  "order": 60,
  "entry": "index.html",
  "status": "beta",
- "shot": "launcher.png"
+ "shot": "launcher.png",
+ "quick": [
+  {
+   "name": "Weather map",
+   "icon": "🌦",
+   "about": "Radar, satellite, warnings, lightning and hurricanes, live",
+   "entry": "view.html?v=weather-map"
+  },
+  {
+   "name": "Hazards map",
+   "icon": "⚠",
+   "about": "Earthquakes, fires, storms, volcanoes, warnings and tsunami buoys, live",
+   "entry": "view.html?v=hazards-map"
+  },
+  {
+   "name": "Network status",
+   "icon": "🛰",
+   "about": "The main sites up or down, internet outages, cables, exchanges and data centers",
+   "entry": "view.html?v=network-status"
+  },
+  {
+   "name": "Weather outlook",
+   "icon": "🌤",
+   "about": "30 days ahead for your places: forecasts, models and history blended",
+   "entry": "view.html?v=weather-outlook"
+  }
+ ]
 }
