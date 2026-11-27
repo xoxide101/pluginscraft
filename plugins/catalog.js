@@ -41,4 +41,10 @@ window.CraftPluginCatalog = [
   { id: 'password', name: 'Password maker', icon: '🔑', group: 'Security',
     about: 'Strong passwords and passphrases, made in this browser (nothing is sent)',
     takes: [], gives: ['text'] },
+  { id: 'colors', name: 'Colour reference', icon: '🎨', group: 'Colour', example: '#22D3EE',
+    about: 'Named colours with HEX, RGB, CMYK and HSL; type any colour to see its codes. A picker: click one to pick it',
+    takes: ['text'], gives: ['color'], verbs: { text: 'Show this colour' } },
+  { id: 'color-hive', name: 'Colour hive', icon: '⬢', group: 'Colour',
+    about: 'A hive of colours to pick from: the Hive, the RGB / CMYK hive and the Fluid hex cockpit; click a hexagon to pick its colour',
+    takes: [], gives: ['color'] },
 ];

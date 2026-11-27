@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>RGB / CMYK Hive – Working Version</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  body {
+    margin: 0;
+    background: #050509;
+    color: #e0e0f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+  }
+  #controls {
+    position: fixed;
+    left: 10px;
+    top: 10px;
+    background: rgba(10,10,20,0.95);
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid #33334a;
+    font-size: 0.8rem;
+    z-index: 10;
+    max-width: 260px;
+  }
+  #controls label {
+    display: block;
+    margin-top: 6px;
+  }
+  #controls input[type="range"] {
+    width: 100%;
+  }
+  #infoBox {
+    position: fixed;
+    left: 10px;
+    bottom: 10px;
+    background: rgba(10,10,20,0.95);
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid #33334a;
+    font-size: 0.8rem;
+    white-space: pre-line;
+    pointer-events: none;
+    display: none;
+    max-width: 260px;
+    z-index: 10;
+  }
+  canvas {
+    display: block;
+  }
+</style>
+</head>
+<body>
+
+<div id="controls">
+  <div><strong>RGB / CMYK Hive</strong></div>
+  <label>
+    RGB Influence
+    <input id="rgbSlider" type="range" min="0" max="100" value="50">
+  </label>
+  <label>
+    CMYK Influence
+    <input id="cmykSlider" type="range" min="0" max="100" value="50">
+  </label>
+  <div style="margin-top:6px;">
+    Static hive; sliders recompute colors using distance‑weighted math.
+  </div>
+</div>
+
+<canvas id="hiveCanvas"></canvas>
+<div id="infoBox"></div>
+
+<script>
+const canvas = document.getElementById("hiveCanvas");
+const ctx = canvas.getContext("2d");
+const infoBox = document.getElementById("infoBox");
+const rgbSlider = document.getElementById("rgbSlider");
+const cmykSlider = document.getElementById("cmykSlider");
+
+function rgbToHex(r,g,b) {
+  const toHex = v => v.toString(16).padStart(2,"0").toUpperCase();
+  return "#" + toHex(r) + toHex(g) + toHex(b);
+}
+
+function rgbToCmyk(r,g,b) {
+  const rp = r/255, gp = g/255, bp = b/255;
+  const k = 1 - Math.max(rp, gp, bp);
+  if (k === 1) return {c:0,m:0,y:0,k:100};
+  const c = (1 - rp - k) / (1 - k);
+  const m = (1 - gp - k) / (1 - k);
+  const y = (1 - bp - k) / (1 - k);
+  return {
+    c: Math.round(c*100),
+    m: Math.round(m*100),
+    y: Math.round(y*100),
+    k: Math.round(k*100)
+  };
+}
+
+function lerp(a,b,t){ return a + (b-a)*t; }
+
+const hexSize = 24;
+const hexHeight = hexSize * Math.sqrt(3);
+let hiveCells = [];
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  computeHive();
+}
+window.addEventListener("resize", resize);
+resize();
+
+function setupVertices() {
+  const w = canvas.width;
+  const h = canvas.height;
+  const cx = w / 2;
+  const cy = h / 2;
+  const radius = Math.min(w,h) * 0.3;
+
+  const rgbVertices = [
+    { x: cx,               y: cy - radius,       color: {r:255,g:0,b:0} },
+    { x: cx - radius*0.87, y: cy + radius*0.5,  color: {r:0,g:255,b:0} },
+    { x: cx + radius*0.87, y: cy + radius*0.5,  color: {r:0,g:0,b:255} }
+  ];
+
+  const cmykVertices = [
+    { x: cx - radius*0.7, y: cy - radius*0.7, color: {r:0,g:255,b:255} },
+    { x: cx + radius*0.7, y: cy - radius*0.7, color: {r:255,g:0,b:255} },
+    { x: cx + radius*0.7, y: cy + radius*0.7, color: {r:255,g:255,b:0} },
+    { x: cx - radius*0.7, y: cy + radius*0.7, color: {r:0,g:0,b:0} }
+  ];
+
+  return { rgbVertices, cmykVertices };
+}
+
+function distanceWeightedColor(x,y,vertices) {
+  let totalWeight = 0;
+  let r = 0, g = 0, b = 0;
+
+  vertices.forEach(v => {
+    const dx = x - v.x;
+    const dy = y - v.y;
+    const dist = Math.sqrt(dx*dx + dy*dy) + 1;
+    const weight = 1 / dist;
+    totalWeight += weight;
+    r += v.color.r * weight;
+    g += v.color.g * weight;
+    b += v.color.b * weight;
+  });
+
+  return {
+    r: r / totalWeight,
+    g: g / totalWeight,
+    b: b / totalWeight
+  };
+}
+
+function drawHex(x,y,color) {
+  const s = hexSize;
+  const h = hexHeight;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x + s * 0.5, y);
+  ctx.lineTo(x + s * 1.5, y);
+  ctx.lineTo(x + s * 2,   y + h * 0.5);
+  ctx.lineTo(x + s * 1.5, y + h);
+  ctx.lineTo(x + s * 0.5, y + h);
+  ctx.lineTo(x,           y + h * 0.5);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function computeHive() {
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  hiveCells = [];
+
+  const { rgbVertices, cmykVertices } = setupVertices();
+
+  const rgbInfluence = parseInt(rgbSlider.value,10) / 100;
+  const cmykInfluence = parseInt(cmykSlider.value,10) / 100;
+  const totalInfluence = rgbInfluence + cmykInfluence || 1;
+  const rgbWeight = rgbInfluence / totalInfluence;
+  const cmykWeight = cmykInfluence / totalInfluence;
+
+  const cols = Math.ceil(canvas.width / (hexSize * 1.5));
+  const rows = Math.ceil(canvas.height / hexHeight);
+
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const x = col * hexSize * 1.5 + (row % 2 ? hexSize * 0.75 : 0);
+      const y = row * (hexHeight * 0.9);
+
+      const rgbColor = distanceWeightedColor(x,y,rgbVertices);
+      const cmykColor = distanceWeightedColor(x,y,cmykVertices);
+
+      const r = Math.round(lerp(rgbColor.r, cmykColor.r, cmykWeight));
+      const g = Math.round(lerp(rgbColor.g, cmykColor.g, cmykWeight));
+      const b = Math.round(lerp(rgbColor.b, cmykColor.b, cmykWeight));
+
+      const hex = rgbToHex(r,g,b);
+      const cmyk = rgbToCmyk(r,g,b);
+
+      drawHex(x,y,hex);
+
+      hiveCells.push({
+        x, y, r, g, b, hex, cmyk
+      });
+    }
+  }
+}
+
+rgbSlider.addEventListener("input", computeHive);
+cmykSlider.addEventListener("input", computeHive);
+
+canvas.addEventListener("mousemove", (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+
+  let closest = null;
+  let minDist = Infinity;
+
+  hiveCells.forEach(cell => {
+    const cx = cell.x + hexSize;
+    const cy = cell.y + hexHeight * 0.5;
+    const dx = mx - cx;
+    const dy = my - cy;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    if (dist < minDist) {
+      minDist = dist;
+      closest = cell;
+    }
+  });
+
+  if (closest) {
+    const cmyk = closest.cmyk;
+    infoBox.style.display = "block";
+    infoBox.textContent =
+      `HEX: ${closest.hex}\n` +
+      `RGB: ${closest.r}, ${closest.g}, ${closest.b}\n` +
+      `CMYK: ${cmyk.c}%, ${cmyk.m}%, ${cmyk.y}%, ${cmyk.k}%`;
+  } else {
+    infoBox.style.display = "none";
+  }
+});
+
+canvas.addEventListener("mouseleave", () => {
+  infoBox.style.display = "none";
+});
+
+computeHive();
+</script>
+
+<script>
+// Craft: a click picks the colour shown (its HEX in the info box) and hands it to the Colour hive tool around this page
+(function () { const box = document.getElementById('infoBox') || document.getElementById('detailsBox'); let last = '';
+  const hexOf = () => { const m = ((box && box.textContent) || '').match(/#[0-9A-Fa-f]{6}/); return m ? m[0].toUpperCase() : ''; };
+  document.addEventListener('mousemove', () => { const x = hexOf(); if (x) last = x; }, true);
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('input, select, button, label')) return;
+    setTimeout(() => { const x = hexOf() || last; if (x && parent !== window) parent.postMessage({ craftColor: x }, '*'); }, 40); }, true);
+})();
+</script>
+</body>
+</html>

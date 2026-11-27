@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Morphing Color Hive – Canvas Engine</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+  body {
+    margin: 0;
+    background: #050509;
+    color: #e0e0f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+  }
+
+  #infoBox {
+    position: fixed;
+    left: 10px;
+    bottom: 10px;
+    background: rgba(10,10,20,0.95);
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid #33334a;
+    font-size: 0.8rem;
+    white-space: pre-line;
+    pointer-events: none;
+    display: none;
+    max-width: 260px;
+  }
+</style>
+</head>
+
+<body>
+
+<canvas id="hiveCanvas"></canvas>
+<div id="infoBox"></div>
+
+<script>
+const canvas = document.getElementById("hiveCanvas");
+const ctx = canvas.getContext("2d");
+const infoBox = document.getElementById("infoBox");
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resize();
+window.onresize = resize;
+
+function rgbToHex(r,g,b) {
+  const toHex = v => v.toString(16).padStart(2,"0").toUpperCase();
+  return "#" + toHex(r) + toHex(g) + toHex(b);
+}
+
+function rgbToCmyk(r,g,b) {
+  const rp = r/255, gp = g/255, bp = b/255;
+  const k = 1 - Math.max(rp, gp, bp);
+  if (k === 1) return {c:0,m:0,y:0,k:100};
+  const c = (1 - rp - k) / (1 - k);
+  const m = (1 - gp - k) / (1 - k);
+  const y = (1 - bp - k) / (1 - k);
+  return {
+    c: Math.round(c*100),
+    m: Math.round(m*100),
+    y: Math.round(y*100),
+    k: Math.round(k*100)
+  };
+}
+
+function hslToRgb(h, s, l) {
+  s /= 100;
+  l /= 100;
+  const k = n => (n + h/30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return {
+    r: Math.round(255 * f(0)),
+    g: Math.round(255 * f(8)),
+    b: Math.round(255 * f(4))
+  };
+}
+
+let t = 0;
+const hexSize = 30;
+const hexHeight = hexSize * 1.732;
+
+function drawHex(x, y, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x + hexSize * 0.5, y);
+  ctx.lineTo(x + hexSize * 1.5, y);
+  ctx.lineTo(x + hexSize * 2, y + hexHeight * 0.5);
+  ctx.lineTo(x + hexSize * 1.5, y + hexHeight);
+  ctx.lineTo(x + hexSize * 0.5, y + hexHeight);
+  ctx.lineTo(x, y + hexHeight * 0.5);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function animate() {
+  t += 0.5;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  const cols = Math.ceil(canvas.width / (hexSize * 2));
+  const rows = Math.ceil(canvas.height / hexHeight);
+
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+
+      const x = col * hexSize * 2 + (row % 2 ? hexSize : 0);
+      const y = row * hexHeight;
+
+      const h = (t + col * 10 + row * 5) % 360;
+      const s = 60 + 20 * Math.sin((t + col + row) * 0.02);
+      const l = 40 + 20 * Math.cos((t * 0.02) + row * 0.3);
+
+      const rgb = hslToRgb(h, s, l);
+      const hex = rgbToHex(rgb.r, rgb.g, rgb.b);
+
+      drawHex(x, y, hex);
+    }
+  }
+
+  requestAnimationFrame(animate);
+}
+animate();
+
+canvas.addEventListener("mousemove", (e) => {
+  const col = Math.floor(e.offsetX / (hexSize * 2));
+  const row = Math.floor(e.offsetY / hexHeight);
+
+  const h = (t + col * 10 + row * 5) % 360;
+  const s = 60 + 20 * Math.sin((t + col + row) * 0.02);
+  const l = 40 + 20 * Math.cos((t * 0.02) + row * 0.3);
+
+  const rgb = hslToRgb(h, s, l);
+  const hex = rgbToHex(rgb.r, rgb.g, rgb.b);
+  const cmyk = rgbToCmyk(rgb.r, rgb.g, rgb.b);
+
+  infoBox.style.display = "block";
+  infoBox.textContent =
+    `HEX: ${hex}\nRGB: ${rgb.r}, ${rgb.g}, ${rgb.b}\nCMYK: ${cmyk.c}%, ${cmyk.m}%, ${cmyk.y}%, ${cmyk.k}%`;
+});
+
+canvas.addEventListener("mouseleave", () => {
+  infoBox.style.display = "none";
+});
+</script>
+
+<script>
+// Craft: a click picks the colour shown (its HEX in the info box) and hands it to the Colour hive tool around this page
+(function () { const box = document.getElementById('infoBox') || document.getElementById('detailsBox'); let last = '';
+  const hexOf = () => { const m = ((box && box.textContent) || '').match(/#[0-9A-Fa-f]{6}/); return m ? m[0].toUpperCase() : ''; };
+  document.addEventListener('mousemove', () => { const x = hexOf(); if (x) last = x; }, true);
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('input, select, button, label')) return;
+    setTimeout(() => { const x = hexOf() || last; if (x && parent !== window) parent.postMessage({ craftColor: x }, '*'); }, 40); }, true);
+})();
+</script>
+</body>
+</html>

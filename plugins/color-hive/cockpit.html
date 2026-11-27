@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Fluid Hex Cockpit (Patched)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  body {
+    margin: 0;
+    background: #050509;
+    color: #e0e0f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+  }
+
+  #leftPanel, #rightPanel {
+    position: fixed;
+    top: 10px;
+    background: rgba(10,10,20,0.95);
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid #33334a;
+    font-size: 0.8rem;
+    z-index: 10;
+    max-width: 260px;
+  }
+
+  #leftPanel {
+    left: 10px;
+  }
+
+  #rightPanel {
+    right: 10px;
+  }
+
+  #leftPanel h3, #rightPanel h3 {
+    margin: 0 0 6px 0;
+    font-size: 0.9rem;
+  }
+
+  .slider-group {
+    margin-bottom: 8px;
+  }
+
+  .slider-group label {
+    display: block;
+    margin-bottom: 2px;
+  }
+
+  .slider-group input[type="range"] {
+    width: 100%;
+  }
+
+  .section-separator {
+    margin: 10px 0 6px 0;
+    border-top: 1px solid #33334a;
+    padding-top: 6px;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #a0a0c0;
+  }
+
+  .color-row {
+    display: flex;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+
+  .color-hex {
+    width: 22px;
+    height: 22px;
+    margin-right: 6px;
+  }
+
+  #canvasContainer {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    z-index: 1;
+  }
+
+  #hiveCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  #rightPanel pre {
+    white-space: pre-wrap;
+    font-size: 0.75rem;
+    margin: 4px 0 0 0;
+  }
+</style>
+</head>
+<body>
+
+<div id="leftPanel">
+  <h3>RGB / CMYK Controls</h3>
+
+  <!-- Blend & geometry sliders -->
+  <div class="slider-group">
+    <label>Blend Type</label>
+    <input id="blendType" type="range" min="0" max="4" value="2">
+  </div>
+
+  <div class="slider-group">
+    <label>RGB Influence</label>
+    <input id="rgbInfluence" type="range" min="0" max="100" value="50">
+  </div>
+
+  <div class="slider-group">
+    <label>CMYK Influence</label>
+    <input id="cmykInfluence" type="range" min="0" max="100" value="50">
+  </div>
+
+  <div class="slider-group">
+    <label>Hue Radiance</label>
+    <input id="hueRadiance" type="range" min="0" max="100" value="50">
+  </div>
+
+  <div class="slider-group">
+    <label>Distance Weight</label>
+    <input id="distanceWeight" type="range" min="10" max="200" value="80">
+  </div>
+
+  <div class="slider-group">
+    <label>Vector Pull Strength</label>
+    <input id="vectorPull" type="range" min="0" max="100" value="40">
+  </div>
+
+  <div class="slider-group">
+    <label>Saturation Bias</label>
+    <input id="saturationBias" type="range" min="0" max="100" value="50">
+  </div>
+
+  <div class="slider-group">
+    <label>Luminance Curve</label>
+    <input id="luminanceCurve" type="range" min="0" max="100" value="50">
+  </div>
+
+  <div class="slider-group">
+    <label>Gamma Correction</label>
+    <input id="gammaCorrection" type="range" min="10" max="300" value="120">
+  </div>
+
+  <div class="slider-group">
+    <label>Radiance Falloff</label>
+    <input id="radianceFalloff" type="range" min="0" max="100" value="40">
+  </div>
+
+  <!-- COLOR SELECTION block -->
+  <div class="section-separator">COLOR SELECTION</div>
+
+  <div class="color-row">
+    <canvas class="color-hex" id="hexRed"></canvas>
+    <input id="redPower" type="range" min="0" max="100" value="100">
+  </div>
+  <div class="color-row">
+    <canvas class="color-hex" id="hexGreen"></canvas>
+    <input id="greenPower" type="range" min="0" max="100" value="100">
+  </div>
+  <div class="color-row">
+    <canvas class="color-hex" id="hexBlue"></canvas>
+    <input id="bluePower" type="range" min="0" max="100" value="100">
+  </div>
+  <div class="color-row">
+    <canvas class="color-hex" id="hexCyan"></canvas>
+    <input id="cyanPower" type="range" min="0" max="100" value="100">
+  </div>
+  <div class="color-row">
+    <canvas class="color-hex" id="hexMagenta"></canvas>
+    <input id="magentaPower" type="range" min="0" max="100" value="100">
+  </div>
+  <div class="color-row">
+    <canvas class="color-hex" id="hexYellow"></canvas>
+    <input id="yellowPower" type="range" min="0" max="100" value="100">
+  </div>
+  <div class="color-row">
+    <canvas class="color-hex" id="hexBlack"></canvas>
+    <input id="blackPower" type="range" min="0" max="100" value="100">
+  </div>
+</div>
+
+<div id="rightPanel">
+  <h3>Point Details</h3>
+  <pre id="detailsBox">Click a hex cell to inspect its color.</pre>
+</div>
+
+<div id="canvasContainer">
+  <canvas id="hiveCanvas"></canvas>
+</div>
+
+<script>
+const canvas = document.getElementById("hiveCanvas");
+const ctx = canvas.getContext("2d");
+const detailsBox = document.getElementById("detailsBox");
+
+// Sliders
+const sliders = {
+  blendType: document.getElementById("blendType"),
+  rgbInfluence: document.getElementById("rgbInfluence"),
+  cmykInfluence: document.getElementById("cmykInfluence"),
+  hueRadiance: document.getElementById("hueRadiance"),
+  distanceWeight: document.getElementById("distanceWeight"),
+  vectorPull: document.getElementById("vectorPull"),
+  saturationBias: document.getElementById("saturationBias"),
+  luminanceCurve: document.getElementById("luminanceCurve"),
+  gammaCorrection: document.getElementById("gammaCorrection"),
+  radianceFalloff: document.getElementById("radianceFalloff"),
+
+  redPower: document.getElementById("redPower"),
+  greenPower: document.getElementById("greenPower"),
+  bluePower: document.getElementById("bluePower"),
+  cyanPower: document.getElementById("cyanPower"),
+  magentaPower: document.getElementById("magentaPower"),
+  yellowPower: document.getElementById("yellowPower"),
+  blackPower: document.getElementById("blackPower")
+};
+
+// Mini hex canvases
+const hexCanvases = {
+  red: document.getElementById("hexRed"),
+  green: document.getElementById("hexGreen"),
+  blue: document.getElementById("hexBlue"),
+  cyan: document.getElementById("hexCyan"),
+  magenta: document.getElementById("hexMagenta"),
+  yellow: document.getElementById("hexYellow"),
+  black: document.getElementById("hexBlack")
+};
+
+function drawMiniHex(canvas, color) {
+  const c = canvas.getContext("2d");
+  const w = canvas.width = canvas.clientWidth;
+  const h = canvas.height = canvas.clientHeight;
+  const s = Math.min(w, h) * 0.4;
+  const cx = w / 2;
+  const cy = h / 2;
+  const hexH = s * Math.sqrt(3);
+
+  c.clearRect(0,0,w,h);
+
+  // flat fill
+  c.fillStyle = color;
+  c.beginPath();
+  c.moveTo(cx + s * 0.5, cy - hexH * 0.5);
+  c.lineTo(cx + s * 1.5, cy - hexH * 0.5);
+  c.lineTo(cx + s * 2,   cy);
+  c.lineTo(cx + s * 1.5, cy + hexH * 0.5);
+  c.lineTo(cx + s * 0.5, cy + hexH * 0.5);
+  c.lineTo(cx,           cy);
+  c.closePath();
+  c.fill();
+
+  // wireframe
+  c.strokeStyle = "#e0e0f0";
+  c.lineWidth = 1;
+  c.beginPath();
+  c.moveTo(cx + s * 0.5, cy - hexH * 0.5);
+  c.lineTo(cx + s * 1.5, cy - hexH * 0.5);
+  c.lineTo(cx + s * 2,   cy);
+  c.lineTo(cx + s * 1.5, cy + hexH * 0.5);
+  c.lineTo(cx + s * 0.5, cy + hexH * 0.5);
+  c.lineTo(cx,           cy);
+  c.closePath();
+  c.stroke();
+}
+
+function updateMiniHexes() {
+  drawMiniHex(hexCanvases.red,    "rgb(255,0,0)");
+  drawMiniHex(hexCanvases.green,  "rgb(0,255,0)");
+  drawMiniHex(hexCanvases.blue,   "rgb(0,0,255)");
+  drawMiniHex(hexCanvases.cyan,   "rgb(0,255,255)");
+  drawMiniHex(hexCanvases.magenta,"rgb(255,0,255)");
+  drawMiniHex(hexCanvases.yellow, "rgb(255,255,0)");
+  drawMiniHex(hexCanvases.black,  "rgb(0,0,0)");
+}
+
+function rgbToHex(r,g,b) {
+  const toHex = v => v.toString(16).padStart(2,"0").toUpperCase();
+  return "#" + toHex(r) + toHex(g) + toHex(b);
+}
+
+function rgbToCmyk(r,g,b) {
+  const rp = r/255, gp = g/255, bp = b/255;
+  const k = 1 - Math.max(rp, gp, bp);
+  if (k === 1) return {c:0,m:0,y:0,k:100};
+  const c = (1 - rp - k) / (1 - k);
+  const m = (1 - gp - k) / (1 - k);
+  const y = (1 - bp - k) / (1 - k);
+  return {
+    c: Math.round(c*100),
+    m: Math.round(m*100),
+    y: Math.round(y*100),
+    k: Math.round(k*100)
+  };
+}
+
+function lerp(a,b,t){ return a + (b-a)*t; }
+
+const hexSize = 26;
+const hexHeight = hexSize * Math.sqrt(3);
+let hiveCells = [];
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  updateMiniHexes();
+  computeHive();
+}
+window.addEventListener("resize", resize);
+resize();
+
+function setupVertices() {
+  const w = canvas.width;
+  const h = canvas.height;
+  const cx = w / 2;
+  const cy = h / 2;
+
+  // balanced radius so RGB and CMYK are equally distant
+  const radius = Math.min(w,h) * 0.45;
+
+  const rp = sliders.redPower.value / 100;
+  const gp = sliders.greenPower.value / 100;
+  const bp = sliders.bluePower.value / 100;
+  const cp = sliders.cyanPower.value / 100;
+  const mp = sliders.magentaPower.value / 100;
+  const yp = sliders.yellowPower.value / 100;
+  const kp = sliders.blackPower.value / 100;
+
+  const rgbVertices = [
+    { x: cx,               y: cy - radius,       color: {r:255*rp,g:0,b:0} },
+    { x: cx - radius*0.87, y: cy + radius*0.5,  color: {r:0,g:255*gp,b:0} },
+    { x: cx + radius*0.87, y: cy + radius*0.5,  color: {r:0,g:0,b:255*bp} }
+  ];
+
+  const cmykVertices = [
+    { x: cx - radius*0.45, y: cy - radius*0.45, color: {r:0,g:255*cp,b:255*cp} },
+    { x: cx + radius*0.45, y: cy - radius*0.45, color: {r:255*mp,g:0,b:255*mp} },
+    { x: cx + radius*0.45, y: cy + radius*0.45, color: {r:255*yp,g:255*yp,b:0} },
+    { x: cx - radius*0.45, y: cy + radius*0.45, color: {r:0,g:0,b:0} }
+  ];
+
+  return { rgbVertices, cmykVertices };
+}
+
+function distanceWeightedColor(x,y,vertices, distanceScale, biasFactor=1) {
+  let totalWeight = 0;
+  let r = 0, g = 0, b = 0;
+
+  vertices.forEach(v => {
+    const dx = x - v.x;
+    const dy = y - v.y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+
+    // clamp distance to avoid collapse near any vertex
+    const clamped = Math.max(dist, distanceScale * 0.4);
+    let weight = (distanceScale / clamped) * biasFactor;
+
+    totalWeight += weight;
+    r += v.color.r * weight;
+    g += v.color.g * weight;
+    b += v.color.b * weight;
+  });
+
+  if (totalWeight === 0) totalWeight = 1;
+
+  return {
+    r: r / totalWeight,
+    g: g / totalWeight,
+    b: b / totalWeight
+  };
+}
+
+function applyHueRadiance(r,g,b,hueRadiance,saturationBias,luminanceCurve,gamma,radianceFalloff,x,y,cx,cy) {
+  let rr = r/255, gg = g/255, bb = b/255;
+  const max = Math.max(rr,gg,bb);
+  const min = Math.min(rr,gg,bb);
+  const l = (max + min) / 2;
+  let s = max === min ? 0 : (l < 0.5 ? (max-min)/(max+min) : (max-min)/(2-max-min));
+
+  const hueBoost = hueRadiance / 100;
+  const satBoost = saturationBias / 100;
+  const lumCurve = luminanceCurve / 100;
+  const gammaFactor = gamma / 100;
+  const falloff = radianceFalloff / 100;
+
+  s = s * (1 + satBoost * 0.8);
+  let ll = l + (hueBoost - 0.5) * 0.3;
+  ll = ll + (lumCurve - 0.5) * 0.3;
+
+  const dx = x - cx;
+  const dy = y - cy;
+  const dist = Math.sqrt(dx*dx + dy*dy);
+  const maxDist = Math.sqrt(cx*cx + cy*cy);
+  const radial = 1 - (dist / maxDist);
+  ll = ll + radial * falloff * 0.5;
+
+  ll = Math.max(0, Math.min(1, ll));
+  s = Math.max(0, Math.min(1, s));
+
+  function hslToRgb(h,s,l){
+    const k = n => (n + h/30) % 12;
+    const a = s * Math.min(l, 1 - l);
+    const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+    return [f(0), f(8), f(4)];
+  }
+
+  const h = 0;
+  let [nr,ng,nb] = hslToRgb(h,s,ll);
+
+  nr = Math.pow(nr, gammaFactor);
+  ng = Math.pow(ng, gammaFactor);
+  nb = Math.pow(nb, gammaFactor);
+
+  return {
+    r: Math.round(nr * 255),
+    g: Math.round(ng * 255),
+    b: Math.round(nb * 255)
+  };
+}
+
+function computeHive() {
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  hiveCells = [];
+
+  const { rgbVertices, cmykVertices } = setupVertices();
+  const cx = canvas.width / 2;
+  const cy = canvas.height / 2;
+
+  const rgbInf = parseInt(sliders.rgbInfluence.value,10) / 100;
+  const cmykInf = parseInt(sliders.cmykInfluence.value,10) / 100;
+  const totalInf = rgbInf + cmykInf || 1;
+  const rgbWeight = rgbInf / totalInf;
+  const cmykWeight = cmykInf / totalInf;
+
+  const distanceScale = parseInt(sliders.distanceWeight.value,10);
+  const hueRadiance = parseInt(sliders.hueRadiance.value,10);
+  const saturationBias = parseInt(sliders.saturationBias.value,10);
+  const luminanceCurve = parseInt(sliders.luminanceCurve.value,10);
+  const gamma = parseInt(sliders.gammaCorrection.value,10);
+  const radianceFalloff = parseInt(sliders.radianceFalloff.value,10);
+  const vectorPull = parseInt(sliders.vectorPull.value,10) / 100;
+  const blendType = parseInt(sliders.blendType.value,10);
+
+  const cols = Math.ceil(canvas.width / (hexSize * 1.5));
+  const rows = Math.ceil(canvas.height / hexHeight);
+
+  // center hive a bit so no vertex is overly favored
+  const offsetX = canvas.width * 0.05;
+  const offsetY = canvas.height * 0.05;
+
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const x = col * hexSize * 1.5 + (row % 2 ? hexSize * 0.75 : 0) + offsetX;
+      const y = row * (hexHeight * 0.9) + offsetY;
+
+      // bias factors: allow CMYK to be stronger when requested
+      const rgbBias = 1;
+      const cmykBias = cmykInf > rgbInf ? 1.4 : 1;
+
+      const rgbColor = distanceWeightedColor(x,y,rgbVertices,distanceScale,rgbBias);
+      const cmykColor = distanceWeightedColor(x,y,cmykVertices,distanceScale,cmykBias);
+
+      let r = lerp(rgbColor.r, cmykColor.r, cmykWeight);
+      let g = lerp(rgbColor.g, cmykColor.g, cmykWeight);
+      let b = lerp(rgbColor.b, cmykColor.b, cmykWeight);
+
+      if (blendType === 1) {
+        const dx = x - cx;
+        const dy = y - cy;
+        const angle = Math.atan2(dy,dx);
+        const factor = (Math.sin(angle * 3) * 0.5 + 0.5) * vectorPull;
+        r = lerp(r, cmykColor.r, factor);
+        g = lerp(g, cmykColor.g, factor);
+        b = lerp(b, cmykColor.b, factor);
+      } else if (blendType === 2) {
+        const dx = x - cx;
+        const dy = y - cy;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        const maxDist = Math.sqrt(cx*cx + cy*cy);
+        const factor = (dist / maxDist) * vectorPull;
+        r = lerp(r, cmykColor.r, factor);
+        g = lerp(g, cmykColor.g, factor);
+        b = lerp(b, cmykColor.b, factor);
+      } else if (blendType === 3) {
+        const factor = vectorPull;
+        r = lerp(rgbColor.r, cmykColor.r, factor);
+        g = lerp(rgbColor.g, cmykColor.g, factor);
+        b = lerp(rgbColor.b, cmykColor.b, factor);
+      } else if (blendType === 4) {
+        const factor = 0.5 + vectorPull * 0.5;
+        r = lerp(rgbColor.r, cmykColor.r, factor);
+        g = lerp(rgbColor.g, cmykColor.g, factor);
+        b = lerp(rgbColor.b, cmykColor.b, factor);
+      }
+
+      // clamp to avoid runaway dominance
+      r = Math.min(255, Math.max(0, r));
+      g = Math.min(255, Math.max(0, g));
+      b = Math.min(255, Math.max(0, b));
+
+      const shaped = applyHueRadiance(
+        r,g,b,
+        hueRadiance,
+        saturationBias,
+        luminanceCurve,
+        gamma,
+        radianceFalloff,
+        x,y,cx,cy
+      );
+
+      r = shaped.r;
+      g = shaped.g;
+      b = shaped.b;
+
+      const hex = rgbToHex(r,g,b);
+      const cmyk = rgbToCmyk(r,g,b);
+
+      drawHex(x,y,hex);
+
+      hiveCells.push({
+        x, y, r, g, b, hex, cmyk,
+        rgbColor, cmykColor
+      });
+    }
+  }
+}
+
+function drawHex(x,y,color) {
+  const s = hexSize;
+  const h = hexHeight;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x + s * 0.5, y);
+  ctx.lineTo(x + s * 1.5, y);
+  ctx.lineTo(x + s * 2,   y + h * 0.5);
+  ctx.lineTo(x + s * 1.5, y + h);
+  ctx.lineTo(x + s * 0.5, y + h);
+  ctx.lineTo(x,           y + h * 0.5);
+  ctx.closePath();
+  ctx.fill();
+}
+
+Object.values(sliders).forEach(sl => {
+  sl.addEventListener("input", computeHive);
+});
+
+canvas.addEventListener("click", (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+
+  let closest = null;
+  let minDist = Infinity;
+
+  hiveCells.forEach(cell => {
+    const cx = cell.x + hexSize;
+    const cy = cell.y + hexHeight * 0.5;
+    const dx = mx - cx;
+    const dy = my - cy;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    if (dist < minDist) {
+      minDist = dist;
+      closest = cell;
+    }
+  });
+
+  if (closest) {
+    const cmyk = closest.cmyk;
+    const rgb = { r: closest.r, g: closest.g, b: closest.b };
+    const rgbBase = closest.rgbColor;
+    const cmykBase = closest.cmykColor;
+
+    detailsBox.textContent =
+      `HEX: ${closest.hex}\n` +
+      `RGB: ${rgb.r}, ${rgb.g}, ${rgb.b}\n` +
+      `CMYK: ${cmyk.c}%, ${cmyk.m}%, ${cmyk.y}%, ${cmyk.k}%\n\n` +
+      `Base RGB (pre-blend): ${Math.round(rgbBase.r)}, ${Math.round(rgbBase.g)}, ${Math.round(rgbBase.b)}\n` +
+      `Base CMYK-projected RGB: ${Math.round(cmykBase.r)}, ${Math.round(cmykBase.g)}, ${Math.round(cmykBase.b)}\n\n` +
+      `Blend Type: ${sliders.blendType.value}\n` +
+      `RGB Influence: ${sliders.rgbInfluence.value}\n` +
+      `CMYK Influence: ${sliders.cmykInfluence.value}\n` +
+      `Hue Radiance: ${sliders.hueRadiance.value}\n` +
+      `Distance Weight: ${sliders.distanceWeight.value}\n` +
+      `Vector Pull: ${sliders.vectorPull.value}\n` +
+      `Saturation Bias: ${sliders.saturationBias.value}\n` +
+      `Luminance Curve: ${sliders.luminanceCurve.value}\n` +
+      `Gamma Correction: ${sliders.gammaCorrection.value}\n` +
+      `Radiance Falloff: ${sliders.radianceFalloff.value}\n\n` +
+      `Red Power: ${sliders.redPower.value}\n` +
+      `Green Power: ${sliders.greenPower.value}\n` +
+      `Blue Power: ${sliders.bluePower.value}\n` +
+      `Cyan Power: ${sliders.cyanPower.value}\n` +
+      `Magenta Power: ${sliders.magentaPower.value}\n` +
+      `Yellow Power: ${sliders.yellowPower.value}\n` +
+      `Black Power: ${sliders.blackPower.value}`;
+  }
+});
+function mixPrimaries() {
+  const rp = sliders.redPower.value / 100;
+  const gp = sliders.greenPower.value / 100;
+  const bp = sliders.bluePower.value / 100;
+  const cp = sliders.cyanPower.value / 100;
+  const mp = sliders.magentaPower.value / 100;
+  const yp = sliders.yellowPower.value / 100;
+  const kp = sliders.blackPower.value / 100;
+
+  // CMYK as RGB equivalents
+  const cyan   = { r: 0,   g: 255, b: 255 };
+  const magenta= { r: 255, g: 0,   b: 255 };
+  const yellow = { r: 255, g: 255, b: 0   };
+  const black  = { r: 0,   g: 0,   b: 0   };
+
+  let r =
+    255 * rp +
+    0   * gp +
+    0   * bp +
+    cyan.r    * cp +
+    magenta.r * mp +
+    yellow.r  * yp +
+    black.r   * kp;
+
+  let g =
+    0   * rp +
+    255 * gp +
+    0   * bp +
+    cyan.g    * cp +
+    magenta.g * mp +
+    yellow.g  * yp +
+    black.g   * kp;
+
+  let b =
+    0   * rp +
+    0   * gp +
+    255 * bp +
+    cyan.b    * cp +
+    magenta.b * mp +
+    yellow.b  * yp +
+    black.b   * kp;
+
+  // normalize so max channel is 255
+  const max = Math.max(r,g,b,1);
+  const scale = 255 / max;
+  r = Math.round(r * scale);
+  g = Math.round(g * scale);
+  b = Math.round(b * scale);
+
+  return { r, g, b };
+}
+
+computeHive(
+const base = mixPrimaries();
+
+// optional: add spatial modulation later; for now keep it pure
+let r = base.r;
+let g = base.g;
+let b = base.b;
+
+const shaped = applyHueRadiance(
+  r,g,b,
+  hueRadiance,
+  saturationBias,
+  luminanceCurve,
+  gamma,
+  radianceFalloff,
+  x,y,cx,cy
+);
+
+r = shaped.r;
+g = shaped.g;
+b = shaped.b;
+
+const hex = rgbToHex(r,g,b);
+const cmyk = rgbToCmyk(r,g,b);
+
+drawHex(x,y,hex);
+
+hiveCells.push({
+  x, y, r, g, b, hex, cmyk,
+  rgbColor: base,
+  cmykColor: base
+});
+
+);
+</script>
+
+<script>
+// Craft: a click picks the colour shown (its HEX in the info box) and hands it to the Colour hive tool around this page
+(function () { const box = document.getElementById('infoBox') || document.getElementById('detailsBox'); let last = '';
+  const hexOf = () => { const m = ((box && box.textContent) || '').match(/#[0-9A-Fa-f]{6}/); return m ? m[0].toUpperCase() : ''; };
+  document.addEventListener('mousemove', () => { const x = hexOf(); if (x) last = x; }, true);
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('input, select, button, label')) return;
+    setTimeout(() => { const x = hexOf() || last; if (x && parent !== window) parent.postMessage({ craftColor: x }, '*'); }, 40); }, true);
+})();
+</script>
+</body>
+</html>
