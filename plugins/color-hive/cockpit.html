@@ -237,7 +237,7 @@ function drawMiniHex(canvas, color) {
   const w = canvas.width = canvas.clientWidth;
   const h = canvas.height = canvas.clientHeight;
   const s = Math.min(w, h) * 0.4;
-  const cx = w / 2;
+  const cx = w / 2 - s;   // (Craft: centred)
   const cy = h / 2;
   const hexH = s * Math.sqrt(3);
 
@@ -409,7 +409,8 @@ function applyHueRadiance(r,g,b,hueRadiance,saturationBias,luminanceCurve,gamma,
     return [f(0), f(8), f(4)];
   }
 
-  const h = 0;
+  let h = 0;   // (Craft: the cell's own hue; it was always 0)
+  if (max !== min) { const d = max - min; h = max === rr ? (gg - bb) / d + (gg < bb ? 6 : 0) : max === gg ? (bb - rr) / d + 2 : (rr - gg) / d + 4; h *= 60; }
   let [nr,ng,nb] = hslToRgb(h,s,ll);
 
   nr = Math.pow(nr, gammaFactor);
@@ -446,17 +447,15 @@ function computeHive() {
   const vectorPull = parseInt(sliders.vectorPull.value,10) / 100;
   const blendType = parseInt(sliders.blendType.value,10);
 
-  const cols = Math.ceil(canvas.width / (hexSize * 1.5));
-  const rows = Math.ceil(canvas.height / hexHeight);
-
-  // center hive a bit so no vertex is overly favored
-  const offsetX = canvas.width * 0.05;
-  const offsetY = canvas.height * 0.05;
+  const cols = Math.ceil(canvas.width / (hexSize * 1.5)) + 2;   // (Craft: a true hex tiling over the whole page)
+  const rows = Math.ceil(canvas.height / hexHeight) + 2;
+  const offsetX = -hexSize;
+  const offsetY = -hexHeight;
 
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
-      const x = col * hexSize * 1.5 + (row % 2 ? hexSize * 0.75 : 0) + offsetX;
-      const y = row * (hexHeight * 0.9) + offsetY;
+      const x = col * hexSize * 1.5 + offsetX;
+      const y = row * hexHeight + (col % 2 ? hexHeight * 0.5 : 0) + offsetY;
 
       // bias factors: allow CMYK to be stronger when requested
       const rgbBias = 1;
@@ -652,40 +651,7 @@ function mixPrimaries() {
   return { r, g, b };
 }
 
-computeHive(
-const base = mixPrimaries();
-
-// optional: add spatial modulation later; for now keep it pure
-let r = base.r;
-let g = base.g;
-let b = base.b;
-
-const shaped = applyHueRadiance(
-  r,g,b,
-  hueRadiance,
-  saturationBias,
-  luminanceCurve,
-  gamma,
-  radianceFalloff,
-  x,y,cx,cy
-);
-
-r = shaped.r;
-g = shaped.g;
-b = shaped.b;
-
-const hex = rgbToHex(r,g,b);
-const cmyk = rgbToCmyk(r,g,b);
-
-drawHex(x,y,hex);
-
-hiveCells.push({
-  x, y, r, g, b, hex, cmyk,
-  rgbColor: base,
-  cmykColor: base
-});
-
-);
+computeHive();   // (Craft: the half-pasted block that was here broke the whole script)
 </script>
 
 <script>
