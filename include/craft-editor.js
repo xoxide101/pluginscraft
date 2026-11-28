@@ -6,7 +6,9 @@
      insert     a line across, link, picture (in the text), ⊞ table (a size grid)
      table      (shown while the cursor is in a table) rows and columns in and out, delete, merge, split, borders, header row, cell alignment
      history    clear formatting, undo, redo (its own history: table changes, shading and backgrounds undo too), paste: clean / keep / text
-     background (in insert) a colour or a picture behind the page, the table or the chosen cells (tile, fill, fit, centre)
+     background (in insert) a colour, a picture, stationery (our own papers: parchment, linen, notebook, graph, kraft, blueprint,
+                watercolour, dots, stars, hearts, leaves, waves, snow, confetti, chalkboard...) or clip art behind the page, table or cells
+     clip art   (in insert) a picture from the clip-art library (CraftClipartPicker, clipart-picker.js) into the text
    Clean paste (Word, Google Docs, Excel, web pages): bold, italic, underline, lists, headings, links, tables, alignment stay; fonts,
    classes and Office tags go. Ctrl+Shift+V: text only. Sizes in points (8-72). Drag a cell's right edge for the column width.
    Formatting is written as inline styles (styleWithCSS), so mail programs and other pages show it the same.
@@ -94,6 +96,37 @@
     if (!b) return; if (b.color && b.color !== 'transparent') { s.backgroundColor = b.color; if (/^(TD|TH|TABLE)$/.test(el.tagName)) el.setAttribute('bgcolor', b.color); }
     if (b.image) { const f = FIT[b.fit] || FIT.tile; s.backgroundImage = 'url("' + b.image + '")'; s.backgroundRepeat = f[0]; s.backgroundSize = f[1]; s.backgroundPosition = f[2]; if (/^(TD|TH|TABLE)$/.test(el.tagName)) el.setAttribute('background', b.image); }
   }
+  // stationery: our own papers, drawn as small tiles (PNG, so mail programs can show them), each with a plain colour under it
+  // (when a mail program leaves the picture out, the colour stays) and, for dark ones, the text colour that goes with it
+  const rnd = (seed) => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let x = Math.imul(seed ^ (seed >>> 15), 1 | seed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+  const wrapped = (w, h, x, y, fn) => { for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) fn(x + dx, y + dy); };   // (drawn round the edges too, so the tile has no seams)
+  const specks = (c, w, h, r, n, cols, size) => { for (let i = 0; i < n; i++) { c.fillStyle = cols[Math.floor(r() * cols.length)]; c.fillRect(r() * w, r() * h, size || 1, size || 1); } };
+  const STATIONERY = [
+    { id: 'parchment', jpg: true, name: 'Parchment', colour: '#F3E7C9', w: 128, h: 128, draw: (c, w, h, r) => { specks(c, w, h, r, 1400, ['rgba(120,80,30,.07)', 'rgba(255,255,255,.18)', 'rgba(150,100,40,.05)']); for (let i = 0; i < 14; i++) { c.strokeStyle = 'rgba(130,90,40,.06)'; c.beginPath(); const x = r() * w, y = r() * h; c.moveTo(x, y); c.lineTo(x + 20 + r() * 30, y + (r() - 0.5) * 8); c.stroke(); } } },
+    { id: 'linen', jpg: true, name: 'Linen', colour: '#F4F1EA', w: 64, h: 64, draw: (c, w, h, r) => { for (let i = 0; i < h; i += 2) { c.fillStyle = `rgba(110,100,80,${0.02 + r() * 0.04})`; c.fillRect(0, i, w, 1); } for (let i = 0; i < w; i += 2) { c.fillStyle = `rgba(110,100,80,${0.02 + r() * 0.04})`; c.fillRect(i, 0, 1, h); } } },
+    { id: 'notebook', name: 'Notebook', colour: '#FFFFFF', w: 8, h: 24, draw: (c, w) => { c.fillStyle = '#B9D3EE'; c.fillRect(0, 23, w, 1); } },
+    { id: 'legal', name: 'Legal pad', colour: '#FFF9C4', w: 8, h: 24, draw: (c, w) => { c.fillStyle = '#9FC2E7'; c.fillRect(0, 23, w, 1); } },
+    { id: 'graph', name: 'Graph paper', colour: '#FBFDFF', w: 100, h: 100, draw: (c) => { for (let i = 0; i < 100; i += 10) { c.fillStyle = i % 50 ? '#DCE8F5' : '#B6CDE6'; c.fillRect(i, 0, 1, 100); c.fillRect(0, i, 100, 1); } } },
+    { id: 'kraft', jpg: true, name: 'Kraft paper', colour: '#C9A274', w: 128, h: 128, draw: (c, w, h, r) => specks(c, w, h, r, 1600, ['rgba(80,50,20,.18)', 'rgba(255,240,210,.16)', 'rgba(60,40,10,.1)']) },
+    { id: 'blueprint', name: 'Blueprint', colour: '#1F4E8C', text: '#FFFFFF', w: 100, h: 100, draw: (c) => { for (let i = 0; i < 100; i += 20) { c.fillStyle = i ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.34)'; c.fillRect(i, 0, 1, 100); c.fillRect(0, i, 100, 1); } } },
+    { id: 'wash', jpg: true, name: 'Watercolour wash', colour: '#F6F0FB', w: 200, h: 200, draw: (c, w, h, r) => { const cols = ['250,200,220', '200,220,250', '210,240,215', '250,235,190', '225,205,245']; for (let i = 0; i < 16; i++) { const x = r() * w, y = r() * h, rad = 40 + r() * 70, col = cols[i % cols.length]; wrapped(w, h, x, y, (X, Y) => { const g = c.createRadialGradient(X, Y, 0, X, Y, rad); g.addColorStop(0, `rgba(${col},.45)`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.fillRect(X - rad, Y - rad, rad * 2, rad * 2); }); } } },
+    { id: 'dots', name: 'Polka dots', colour: '#FFF6E5', w: 40, h: 40, draw: (c) => { c.fillStyle = 'rgba(244,170,80,.45)'; for (const [x, y] of [[10, 10], [30, 30]]) { c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill(); } } },
+    { id: 'gingham', name: 'Gingham', colour: '#FFFFFF', w: 32, h: 32, draw: (c) => { c.fillStyle = 'rgba(220,60,70,.16)'; c.fillRect(0, 0, 16, 32); c.fillRect(0, 0, 32, 16); } },
+    { id: 'pinstripe', name: 'Pinstripe', colour: '#FBFBF9', w: 16, h: 16, draw: (c) => { c.fillStyle = '#E2E2DA'; c.fillRect(0, 0, 1, 16); } },
+    { id: 'stars', name: 'Night sky', colour: '#0F1D3A', text: '#F5F7FF', w: 160, h: 160, draw: (c, w, h, r) => { for (let i = 0; i < 40; i++) { c.fillStyle = `rgba(255,255,255,${0.3 + r() * 0.6})`; c.fillRect(r() * w, r() * h, 1 + (r() < 0.2), 1 + (r() < 0.2)); } for (let i = 0; i < 5; i++) { const x = r() * w, y = r() * h, s = 3 + r() * 3; wrapped(w, h, x, y, (X, Y) => { c.fillStyle = 'rgba(255,240,190,.9)'; c.beginPath(); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, rr = k % 2 ? s * 0.3 : s; c.lineTo(X + Math.cos(a) * rr, Y + Math.sin(a) * rr); } c.fill(); }); } } },
+    { id: 'hearts', name: 'Hearts', colour: '#FFF0F3', w: 80, h: 80, draw: (c) => { c.fillStyle = 'rgba(240,120,150,.35)'; for (const [x, y] of [[20, 22], [60, 62]]) { c.beginPath(); c.moveTo(x, y + 6); c.bezierCurveTo(x - 12, y - 4, x - 6, y - 12, x, y - 5); c.bezierCurveTo(x + 6, y - 12, x + 12, y - 4, x, y + 6); c.fill(); } } },
+    { id: 'leaves', name: 'Leaves', colour: '#F7F6EE', w: 140, h: 140, draw: (c, w, h, r) => { const cols = ['rgba(110,160,90,.35)', 'rgba(150,180,80,.35)', 'rgba(90,140,110,.3)']; for (let i = 0; i < 7; i++) { const x = r() * w, y = r() * h, a = r() * 6.28, col = cols[i % 3]; wrapped(w, h, x, y, (X, Y) => { c.save(); c.translate(X, Y); c.rotate(a); c.fillStyle = col; c.beginPath(); c.ellipse(0, 0, 12, 5, 0, 0, 7); c.fill(); c.strokeStyle = 'rgba(70,110,60,.35)'; c.beginPath(); c.moveTo(-12, 0); c.lineTo(12, 0); c.stroke(); c.restore(); }); } } },
+    { id: 'waves', name: 'Waves', colour: '#EEF7FB', w: 80, h: 40, draw: (c, w) => { c.strokeStyle = 'rgba(100,170,210,.45)'; c.lineWidth = 1.5; for (const y0 of [10, 30]) { c.beginPath(); for (let x = 0; x <= w; x++) c.lineTo(x, y0 + Math.sin(x / w * Math.PI * 2) * 4); c.stroke(); } } },
+    { id: 'snow', name: 'Snowflakes', colour: '#E9F3FB', w: 160, h: 160, draw: (c, w, h, r) => { for (let i = 0; i < 9; i++) { const x = r() * w, y = r() * h, s = 4 + r() * 6; wrapped(w, h, x, y, (X, Y) => { c.strokeStyle = 'rgba(120,160,200,.55)'; c.lineWidth = 1; for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; c.beginPath(); c.moveTo(X, Y); c.lineTo(X + Math.cos(a) * s, Y + Math.sin(a) * s); c.stroke(); } }); } specks(c, w, h, r, 60, ['rgba(255,255,255,.9)'], 2); } },
+    { id: 'confetti', name: 'Confetti', colour: '#FFFFFF', w: 160, h: 160, draw: (c, w, h, r) => { const cols = ['#F94144', '#F8961E', '#F9C74F', '#90BE6D', '#43AA8B', '#577590', '#B5179E']; for (let i = 0; i < 26; i++) { const x = r() * w, y = r() * h, a = r() * 6.28, col = cols[i % cols.length]; wrapped(w, h, x, y, (X, Y) => { c.save(); c.translate(X, Y); c.rotate(a); c.globalAlpha = 0.55; c.fillStyle = col; c.fillRect(-3, -1.5, 6, 3); c.restore(); }); } } },
+    { id: 'chalkboard', jpg: true, name: 'Chalkboard', colour: '#2F4A3A', text: '#F2F2EA', w: 128, h: 128, draw: (c, w, h, r) => specks(c, w, h, r, 1500, ['rgba(255,255,255,.05)', 'rgba(255,255,255,.08)', 'rgba(0,0,0,.08)']) },
+    { id: 'slate', jpg: true, name: 'Slate', colour: '#3A3F47', text: '#EEF1F5', w: 128, h: 128, draw: (c, w, h, r) => { specks(c, w, h, r, 1200, ['rgba(255,255,255,.04)', 'rgba(0,0,0,.1)']); for (let i = 0; i < 8; i++) { c.strokeStyle = 'rgba(255,255,255,.04)'; c.beginPath(); const y = r() * h; c.moveTo(0, y); c.lineTo(w, y + (r() - 0.5) * 10); c.stroke(); } } }];
+  const statCache = {};
+  function stationery(id) {   // → { id, name, colour, text, image (a PNG data: link) }
+    const s = STATIONERY.find((x) => x.id === id); if (!s) return null;
+    if (!statCache[id]) { const cv = document.createElement('canvas'); cv.width = s.w; cv.height = s.h; const c = cv.getContext('2d'); c.fillStyle = s.colour; c.fillRect(0, 0, s.w, s.h); s.draw(c, s.w, s.h, rnd(id.length * 7919 + id.charCodeAt(0))); statCache[id] = s.jpg ? cv.toDataURL('image/jpeg', 0.8) : cv.toDataURL('image/png'); }   // (soft and speckled papers as JPEG: far smaller in a mail)
+    return { id: s.id, name: s.name, colour: s.colour, text: s.text || '', image: statCache[id] };
+  }
   const bgOf = (el) => { const s = el.style, m = /url\(["']?(.*?)["']?\)/.exec(s.backgroundImage || ''); const fit = Object.keys(FIT).find((k) => FIT[k][0] === s.backgroundRepeat && FIT[k][1] === (s.backgroundSize || 'auto')) || 'tile'; return { color: s.backgroundColor || '', image: m ? m[1] : '', fit }; };
   const FONTS = [['Arial, Helvetica, sans-serif', 'Arial'], ['Calibri, Carlito, sans-serif', 'Calibri'], ['Verdana, Geneva, sans-serif', 'Verdana'], ['Tahoma, Geneva, sans-serif', 'Tahoma'], ['"Trebuchet MS", sans-serif', 'Trebuchet MS'], ['Georgia, serif', 'Georgia'], ['"Times New Roman", Times, serif', 'Times New Roman'], ['"Courier New", Courier, monospace', 'Courier New'], ['"Comic Sans MS", "Comic Neue", cursive', 'Comic Sans MS']];
   const alignIcon = (k) => { const s = document.createElement('span'); s.innerHTML = '<svg width="14" height="12" viewBox="0 0 14 12" style="vertical-align:middle">' + [14, 9, 14, 7].map((w, i) => { const ww = k === 'justify' ? 14 : w, x = k === 'center' ? (14 - ww) / 2 : k === 'right' ? 14 - ww : 0; return `<rect x="${x}" y="${i * 3.3}" width="${ww}" height="1.6" fill="currentColor"/>`; }).join('') + '</svg>'; return s.firstChild; };
@@ -104,10 +137,10 @@
     const ask = opts.ask || askBox, toast = opts.toast || toastBox;
     // the page background: kept on the box while editing; html() wraps the text in a full-width table with it (mail programs, Outlook too)
     let page = null;
-    function setPage(b, quiet) { page = b && (b.color || b.image) ? b : null; paintBg(ed, page); if (page) { if (!ed.style.backgroundColor) ed.style.backgroundColor = '#ffffff'; ed.dataset.crePage = JSON.stringify(page); } else delete ed.dataset.crePage; if (!quiet) changed(); }
+    function setPage(b, quiet) { page = b && (b.color || b.image) ? b : null; paintBg(ed, page); ed.style.color = page && page.text ? page.text : ''; if (page) { if (!ed.style.backgroundColor) ed.style.backgroundColor = '#ffffff'; ed.dataset.crePage = JSON.stringify(page); } else delete ed.dataset.crePage; if (!quiet) changed(); }
     function unwrapPage() { const k = [...ed.children], tb = k.length === 1 && k[0].tagName === 'TABLE' && k[0].dataset.crePage ? k[0] : null; if (!tb) return; let b = null; try { b = JSON.parse(tb.dataset.crePage); } catch (e) { /* */ } const td = tb.rows[0] && tb.rows[0].cells[0]; ed.innerHTML = td ? td.innerHTML : ''; setPage(b, true); }
     function html() { if (!page) return ed.innerHTML; const w = document.createElement('table'); w.setAttribute('role', 'presentation'); w.setAttribute('width', '100%'); w.setAttribute('cellpadding', '0'); w.setAttribute('cellspacing', '0'); w.setAttribute('border', '0'); w.style.borderCollapse = 'collapse'; w.dataset.crePage = JSON.stringify(page);
-      const tr = w.insertRow(), td = tr.insertCell(); td.setAttribute('valign', 'top'); td.style.padding = '16px'; paintBg(td, page); paintBg(w, page.color ? { color: page.color } : null); td.innerHTML = ed.innerHTML; return w.outerHTML; }
+      const tr = w.insertRow(), td = tr.insertCell(); td.setAttribute('valign', 'top'); td.style.padding = '16px'; paintBg(td, page); if (page.text) td.style.color = page.text; paintBg(w, page.color ? { color: page.color } : null); td.innerHTML = ed.innerHTML; return w.outerHTML; }
     // its own history (undo / redo): what you type (every pause), and before and after every tool, table changes included
     const H = { list: [], i: -1, t: 0 };
     const caretAt = () => { const s = document.getSelection(); if (!s.rangeCount || !ed.contains(s.anchorNode)) return null; const a = s.getRangeAt(0), r = document.createRange(); r.selectNodeContents(ed); r.setEnd(a.startContainer, a.startOffset); const st = r.toString().length; r.selectNodeContents(ed); r.setEnd(a.endContainer, a.endOffset); return [st, r.toString().length]; };
@@ -147,7 +180,16 @@
       Object.defineProperty(b, 'value', { get: () => cur, set: (v) => { cur = v; sw.style.background = v; } });
       return b;
     }
-    const tools = { ed, cmd, saveSel, backSel, blocks, eachBlock, changed, flush, undo: () => go(-1), redo: () => go(1), ask, toast, btn, list, colour, sep, h, cleanHtml, paintBg };
+    const clipart = (fn) => {   // CraftClipartPicker (clipart-picker.js): the clip-art server, this browser's library, My pictures
+      const P = window.CraftClipartPicker; if (!P) return toast('Clip art: this page has no clip-art picker (clipart-picker.js)');
+      saveSel(); P.open({ app: opts.app || 'Craft', svg: false, onPick: async (pic) => { try {
+        const blob = pic.png || pic.file; const u = URL.createObjectURL(blob), img = new Image(); img.src = u; await img.decode();
+        const max = opts.clipartMax || 480, k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(img.naturalWidth * k)); cv.height = Math.max(1, Math.round(img.naturalHeight * k)); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u);
+        fn(cv.toDataURL('image/png'), pic);
+      } catch (e) { toast('That picture could not be read: ' + e.message); } } });
+    };
+    const tools = { ed, cmd, clipart, saveSel, backSel, blocks, eachBlock, changed, flush, undo: () => go(-1), redo: () => go(1), ask, toast, btn, list, colour, sep, h, cleanHtml, paintBg };
     const tk = tableKit(ed, tools), G = (id, ...kids) => { const g = h('span', { class: (opts.groupClass || 'cre-g') + ' cre-' + id }, ...kids); for (const x of EXTRA.filter((x) => x.group === id)) { try { const el = x.make(tools); if (el) g.append(el); } catch (e) { console.warn('CraftEditor tool ' + x.id, e); } } return g; };
     const bar = h('div', { class: 'cre-bar' + (opts.own ? ' cre-own' : '') });
     if (has('style')) bar.append(G('style',
@@ -176,7 +218,9 @@
       btn('―', 'A line across', () => cmd('insertHorizontalRule')),
       btn('🔗', 'Link', async () => { saveSel(); const u = await ask('Link', 'The web address:', { input: { value: 'https://' } }); if (u) { backSel(); document.execCommand('createLink', false, u); changed(); } }),
       btn('🖼', 'Picture in the text', () => { saveSel(); const i = h('input', { type: 'file', accept: 'image/*' }); i.onchange = () => { const f = i.files[0]; if (!f) return; const max = opts.pictureMax || 1.5e6; if (f.size > max) return toast('Pictures in the text: up to ' + (max / 1e6).toFixed(1) + ' MB'); const r = new FileReader(); r.onload = () => { backSel(); document.execCommand('insertImage', false, r.result); changed(); }; r.readAsDataURL(f); }; i.click(); }),
-      has('table') ? tk.insertBtn : null, btn('🎨 Background', 'A colour or a picture behind the page, the table or the chosen cells', () => bgPanel())));
+      has('table') ? tk.insertBtn : null,
+      btn('🖼 Clip art', 'A picture from the clip-art library (the server, this browser, My pictures)', () => clipart((src, pic) => { backSel(); document.execCommand('insertHTML', false, `<img src="${src}" alt="${String(pic.name || 'clip art').replace(/["<>&]/g, '')}" style="max-width:100%">`); changed(); })),
+      btn('🎨 Background', 'A colour or a picture behind the page, the table or the chosen cells', () => bgPanel())));
     let pasteMode = 'clean'; try { pasteMode = localStorage.getItem('craft-editor-paste') || 'clean'; } catch (e) { /* */ }
     const PASTE = { clean: 'Paste: clean', keep: 'Paste: keep all', text: 'Paste: text only' };
     const pasteSel = list('How pasting works (Ctrl+Shift+V: text only, always)', '📋 ' + PASTE[pasteMode], [['clean', 'Clean: bold, lists, tables, links stay; fonts and clutter go'], ['keep', 'Keep everything as it was'], ['text', 'Text only']], (v) => { pasteMode = v; try { localStorage.setItem('craft-editor-paste', v); } catch (e) { /* */ } pasteSel.options[0].textContent = '📋 ' + PASTE[v]; toast(PASTE[v]); });
@@ -187,7 +231,7 @@
       const pop = h('div', { class: 'cre-pop', style: { display: 'grid', gap: '8px', width: '300px' } }); let target = !inNow ? 'page' : cells.length > 1 ? 'cells' : 'table';   // (the page, unless the cursor is in a table now)
       const els = () => target === 'page' ? null : target === 'table' ? [tb] : (cells.length ? cells : [cell]);
       const now = () => (target === 'page' ? (page || {}) : bgOf(els()[0]));
-      const apply = (b) => { flush(); if (target === 'page') setPage(b && (b.color || b.image) ? b : null); else { for (const el of els()) paintBg(el, b && (b.color || b.image) ? b : null); changed(); } };
+      const apply = (b) => { flush(); if (target === 'page') setPage(b && (b.color || b.image) ? b : null); else { for (const el of els()) { paintBg(el, b && (b.color || b.image) ? b : null); if (!b || 'text' in b) el.style.color = (b && b.text) || ''; } changed(); } };   // (dark stationery: light text in those cells)
       const tg = h('div', { style: { display: 'flex', gap: '4px' } }); const tabs = [['page', 'Page'], ['table', 'Table'], ['cells', cells.length > 1 ? cells.length + ' cells' : 'Cell']];
       const paintTabs = () => tg.querySelectorAll('button').forEach((b) => { const on = b.dataset.t === target; b.style.borderColor = on ? '#22d3ee' : ''; b.style.color = on ? '#22d3ee' : ''; });
       for (const [k, n] of tabs) { const b = h('button', { type: 'button', disabled: k !== 'page' && !tb, title: k !== 'page' && !tb ? 'Put the cursor in a table first' : '', onclick: () => { target = k; paintTabs(); fitSel.value = now().fit || 'tile'; } }, n); b.dataset.t = k; tg.append(b); }
@@ -197,11 +241,16 @@
       const file = h('button', { type: 'button', onclick: () => { const i = h('input', { type: 'file', accept: 'image/*' }); i.onchange = () => { const f = i.files[0]; if (!f) return; const max = opts.pictureMax || 1.5e6; if (f.size > max) return toast('Background pictures: up to ' + (max / 1e6).toFixed(1) + ' MB'); const r = new FileReader(); r.onload = () => apply(Object.assign({}, now(), { image: r.result, fit: fitSel.value })); r.readAsDataURL(f); }; i.click(); } }, '🖼 Picture…');
       const web = h('button', { type: 'button', onclick: async () => { const u = await ask('Background picture', 'The picture’s web address:', { input: { value: 'https://' } }); if (u && /^https?:\/\//.test(u)) apply(Object.assign({}, now(), { image: u, fit: fitSel.value })); } }, '🌐 From the web…');
       const none = h('button', { type: 'button', onclick: () => apply(null) }, '✕ Remove');
+      const clip = h('button', { type: 'button', onclick: () => clipart((src) => apply(Object.assign({}, now(), { image: src, fit: fitSel.value, text: '' }))) }, '🖼 Clip art…');
+      const gal = h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '5px' } });
+      for (const s of STATIONERY) { const st = stationery(s.id); gal.append(h('button', { type: 'button', title: st.name, style: { height: '40px', padding: '0', backgroundColor: st.colour, backgroundImage: `url("${st.image}")`, border: '1px solid rgba(127,127,127,.5)', borderRadius: '6px', color: st.text || '#333', font: '9.5px system-ui', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', overflow: 'hidden' },
+        onclick: () => apply({ color: st.colour, image: st.image, fit: 'tile', text: st.text, stationery: st.id }) }, h('span', { style: { background: 'rgba(255,255,255,.75)', color: '#222', padding: '0 3px', borderRadius: '3px', margin: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' } }, st.name))); }
       const close = () => { pop.remove(); document.removeEventListener('pointerdown', out, true); }, out = (e) => { if (!pop.contains(e.target) && !e.target.closest('.cct-dlg')) close(); };
-      pop.append(h('b', null, '🎨 Background'), tg, h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' } }, col, file, web), h('div', { style: { display: 'flex', gap: '6px', alignItems: 'center' } }, h('span', { style: { fontSize: '12px', opacity: '.8' } }, 'Picture:'), fitSel, none),
-        h('div', { style: { fontSize: '11.5px', opacity: '.7' } }, 'A page background goes round the whole message (Outlook too). Many mail programs leave background pictures out: a colour is the safe choice.'),
+      pop.style.width = '340px';
+      pop.append(h('b', null, '🎨 Background'), tg, h('div', { style: { fontSize: '12px', opacity: '.8' } }, 'Stationery'), gal, h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' } }, col, file, web, clip), h('div', { style: { display: 'flex', gap: '6px', alignItems: 'center' } }, h('span', { style: { fontSize: '12px', opacity: '.8' } }, 'Picture:'), fitSel, none),
+        h('div', { style: { fontSize: '11.5px', opacity: '.7' } }, 'A page background goes round the whole message (Outlook too). Stationery keeps a plain colour under its paper, so a mail program that leaves pictures out still shows the colour (and dark papers set light text).'),
         h('div', { style: { display: 'flex', justifyContent: 'flex-end' } }, h('button', { type: 'button', onclick: close }, 'Close')));
-      document.body.append(pop); paintTabs(); const anchor = bar.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(innerWidth - 320, anchor.left + 40)) + 'px'; pop.style.top = Math.min(innerHeight - pop.offsetHeight - 8, anchor.bottom + 4) + 'px';
+      document.body.append(pop); paintTabs(); const anchor = bar.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(innerWidth - 360, anchor.left + 40)) + 'px'; pop.style.top = Math.min(innerHeight - pop.offsetHeight - 8, anchor.bottom + 4) + 'px';
       setTimeout(() => document.addEventListener('pointerdown', out, true));
     }
     for (const g of new Set(EXTRA.map((x) => x.group))) if (!['style', 'font', 'paragraph', 'insert', 'table', 'history'].includes(g) && (has(g) || opts.allExtra !== false)) bar.append(G(g));   // (an app's own group)
@@ -378,5 +427,5 @@
     return { insertBtn, tools, here, insert, merge, split, addRow, addCol, del, chosen, lastCell: () => (last && last.isConnected ? last : null) };
   }
   const register = (id, d) => { const i = EXTRA.findIndex((x) => x.id === id); const v = Object.assign({ id, group: 'insert' }, d); if (i >= 0) EXTRA[i] = v; else EXTRA.push(v); };
-  window.CraftEditor = { v: 1, attach, mount, register, fonts: FONTS.map(([v, n]) => ({ value: v, name: n })) };
+  window.CraftEditor = { v: 1, attach, mount, register, stationery: (id) => (id ? stationery(id) : STATIONERY.map((s) => ({ id: s.id, name: s.name }))), fonts: FONTS.map(([v, n]) => ({ value: v, name: n })) };
 })();

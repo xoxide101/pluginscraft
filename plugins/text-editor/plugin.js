@@ -9,6 +9,7 @@
     async ui(el, input, api) {
       if (!window.CraftColors && !window.CraftMedia) await load(api, 'craft-colors.js');
       if (!window.CraftColorTool) await load(api, 'craft-color-tool.js');
+      if (!window.CraftClipartPicker) await load(api, 'clipart-picker.js');
       if (!window.CraftEditor) await load(api, 'craft-editor.js');
       if (!window.CraftEditor) { el.textContent = 'The editor (craft-editor.js) did not load.'; return; }
       const KEY = 'craft-text-editor-draft'; let saved = ''; try { saved = localStorage.getItem(KEY) || ''; } catch (e) { /* (private window) */ }
