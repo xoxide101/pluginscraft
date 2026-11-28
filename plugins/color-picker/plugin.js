@@ -1,9 +1,10 @@
 /* 🖌 Colour picker: the standard pickers, by how many colours the screen has: 2, 4 (CGA), 16, 64 (EGA), 216 (web-safe), 256 (xterm),
    512 (9-bit, Atari ST), 4096 (12-bit, Atari STE / Amiga), 32 768 (15-bit), 65 536 (16-bit) and 16.7 million (true colour).
    Hold the mouse button and move: the colour under the pointer shows; let go to pick it. The big depths use the square and hue bar,
-   snapped to that depth. A picker for every app: window.CraftColorPicker.mount(el, { depth, value, onPick }) and .quantize(rgb, depth);
+   snapped to that depth. Art media (highlighter, neon, crayon, watercolour, pastel, marker, pencil, chalk, oil, ink: craft-colors.js) are palettes too. A picker for every app: window.CraftColorPicker.mount(el, { depth, value, onPick }) and .quantize(rgb, depth);
    in the plugin a pick is handed to input.onPick and to the page as the 'craft-color' event. */
 (function () {
+  const loadMedia = (api) => window.CraftMedia ? Promise.resolve() : new Promise((ok) => { const s = document.createElement('script'); s.src = api.base + 'craft-colors.js'; s.onload = s.onerror = () => ok(); document.head.append(s); });   // (the art media: the shared craft-colors.js)
   const C = window.CraftColor = window.CraftColor || makeColor();
   const lv = (n) => Array.from({ length: n }, (_, i) => Math.round(i * 255 / (n - 1)));
   const cube = (n) => { const L = lv(n), out = []; for (const r of L) for (const g of L) for (const b of L) out.push([r, g, b]); return out; };
@@ -22,6 +23,10 @@
     { id: '65536', name: '65 536 colours (16-bit)', bits: [5, 6, 5], square: true },
     { id: '16m', name: '16.7 million colours (true colour)', bits: [8, 8, 8], square: true }
   ];
+  function addMedia() {   // the art media (when craft-colors.js is there) as palettes after the screen depths
+    if (!window.CraftMedia || DEPTHS.some((d) => d.media)) return;
+    for (const m of window.CraftMedia.sets) DEPTHS.push({ id: 'media:' + m.id, name: m.icon + ' ' + m.name + ' (' + m.colours.length + ')', media: m.id, pal: () => m.colours.map(([, h]) => C.hex2rgb(h)), names: m.colours.map(([n]) => n) });
+  }
   const byId = (id) => DEPTHS.find((d) => d.id === String(id)) || DEPTHS[DEPTHS.length - 1];
   function quantize(rgb, depth) {   // the nearest colour this depth can show
     const d = byId(depth);
@@ -37,7 +42,8 @@
     let depth = byId(opts.depth || '256'), cur = C.parse(opts.value) || [74, 144, 200], hue = 0;
     const top = mk('div', 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px');
     const sel = mk('select'); sel.className = 'cpl-input'; sel.style.width = 'auto'; sel.title = 'How many colours';
-    for (const d of DEPTHS) { const o = mk('option', null, d.name); o.value = d.id; sel.append(o); }
+    addMedia(); const gScr = mk('optgroup'), gArt = mk('optgroup'); gScr.label = 'Screen colours'; gArt.label = 'Art media';
+    for (const d of DEPTHS) { const o = mk('option', null, d.name); o.value = d.id; (d.media ? gArt : gScr).append(o); } sel.append(gScr); if (gArt.children.length) sel.append(gArt);
     const was = mk('div', 'display:flex;align-items:center;gap:6px;font:12px ui-monospace,Consolas,monospace');
     const sw = (c) => mk('span', 'width:34px;height:22px;border-radius:6px;border:1px solid rgba(127,127,127,.5);display:inline-block;background:' + c);
     const oldSw = sw(C.info(cur).hex), newSw = sw(C.info(cur).hex), under = mk('span', 'min-width:110px', C.info(cur).hex);
@@ -58,6 +64,15 @@
     }
     function draw() {
       area.replaceChildren(); const W = Math.max(260, Math.min(el.clientWidth || 520, 720));
+      if (depth.media) {   // an art medium: its swatches drawn as that medium (wax, wash, chalk, glow...), with their names
+        const pal = depth.pal(), grid = mk('div', 'display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px'); area.append(grid);
+        pal.forEach((p, i) => { const c = mk('div', 'border-radius:10px;overflow:hidden;border:1px solid rgba(127,127,127,.35);cursor:crosshair'); c.dataset.i = i;
+          const face = mk('div', 'height:54px'); window.CraftMedia.swatch(face, C.info(p).hex, depth.media); face.dataset.i = i;
+          const nm = mk('div', 'font:11px system-ui,sans-serif;padding:4px 6px;background:#fbfbf7;color:#222;white-space:nowrap;overflow:hidden;text-overflow:ellipsis', depth.names[i]); nm.dataset.i = i;
+          c.append(face, nm); grid.append(c); });
+        drag(grid, (e) => { const t = document.elementFromPoint(e.clientX, e.clientY), i = t && t.dataset ? t.dataset.i : null; return i != null && grid.contains(t) ? pal[+i] : null; });
+        return;
+      }
       if (depth.pal) {   // a palette: a grid of swatches
         const pal = depth.pal(), cols = depth.cols || Math.min(pal.length, 8), size = Math.max(14, Math.min(64, Math.floor((W - 2) / cols)));
         const cv = mk('canvas', 'display:block;border-radius:8px;border:1px solid rgba(127,127,127,.35)'); const rows = Math.ceil(pal.length / cols);
@@ -98,6 +113,7 @@
     id: 'color-picker',
     async run(input) { const rgb = C.parse(input && (input.value ?? input)); if (!rgb) throw new Error('Not a colour: try #22D3EE or 34, 211, 238'); const out = {}; for (const d of DEPTHS) out[d.id] = C.info(quantize(rgb, d.id)).hex; return Object.assign(C.info(rgb), { atDepth: out }); },
     async ui(el, input, api) {
+      await loadMedia(api); addMedia();
       const bar = C.pickBar(api.el, api, input), box = document.createElement('div'); el.append(bar, box);
       let keep = null; try { keep = localStorage.getItem('craft-picker-depth'); } catch (e) {}
       const p = mount(box, { depth: (input && input.depth) || keep || '256', value: input && input.value, onPick: (rgb) => bar.show(rgb), onDepth: (d) => { try { localStorage.setItem('craft-picker-depth', d); } catch (e) {} } });

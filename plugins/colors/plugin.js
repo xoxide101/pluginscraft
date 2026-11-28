@@ -5,11 +5,13 @@
 (function () {
   const PAL = [["Basic", "Red", "#FF0000"], ["Basic", "Green", "#00FF00"], ["Basic", "Blue", "#0000FF"], ["Basic", "Yellow", "#FFFF00"], ["Basic", "Magenta", "#FF00FF"], ["Basic", "Cyan", "#00FFFF"], ["Grayscale", "Black", "#000000"], ["Grayscale", "Dark Gray", "#1A1A1A"], ["Grayscale", "Gray", "#2A2A2A"], ["Grayscale", "Medium Gray", "#555555"], ["Grayscale", "Light Gray", "#AAAAAA"], ["Grayscale", "White", "#FFFFFF"], ["UI", "Deep Indigo", "#1A1A2E"], ["UI", "Dark Blue", "#16213E"], ["UI", "Steel Blue", "#0F3460"], ["UI", "Purple Rose", "#53354A"], ["UI", "Crimson Purple", "#903749"], ["UI", "Soft Red", "#E84545"], ["Status", "Status OK", "#4CFF4C"], ["Status", "Status Down", "#FF4C4C"], ["Status", "Status Unknown", "#AAAAAA"]];
   const WEB = 'AliceBlue F0F8FF AntiqueWhite FAEBD7 Aqua 00FFFF Aquamarine 7FFFD4 Azure F0FFFF Beige F5F5DC Bisque FFE4C4 Black 000000 BlanchedAlmond FFEBCD Blue 0000FF BlueViolet 8A2BE2 Brown A52A2A BurlyWood DEB887 CadetBlue 5F9EA0 Chartreuse 7FFF00 Chocolate D2691E Coral FF7F50 CornflowerBlue 6495ED Cornsilk FFF8DC Crimson DC143C Cyan 00FFFF DarkBlue 00008B DarkCyan 008B8B DarkGoldenrod B8860B DarkGray A9A9A9 DarkGreen 006400 DarkKhaki BDB76B DarkMagenta 8B008B DarkOliveGreen 556B2F DarkOrange FF8C00 DarkOrchid 9932CC DarkRed 8B0000 DarkSalmon E9967A DarkSeaGreen 8FBC8F DarkSlateBlue 483D8B DarkSlateGray 2F4F4F DarkTurquoise 00CED1 DarkViolet 9400D3 DeepPink FF1493 DeepSkyBlue 00BFFF DimGray 696969 DodgerBlue 1E90FF FireBrick B22222 FloralWhite FFFAF0 ForestGreen 228B22 Fuchsia FF00FF Gainsboro DCDCDC GhostWhite F8F8FF Gold FFD700 Goldenrod DAA520 Gray 808080 Green 008000 GreenYellow ADFF2F Honeydew F0FFF0 HotPink FF69B4 IndianRed CD5C5C Indigo 4B0082 Ivory FFFFF0 Khaki F0E68C Lavender E6E6FA LavenderBlush FFF0F5 LawnGreen 7CFC00 LemonChiffon FFFACD LightBlue ADD8E6 LightCoral F08080 LightCyan E0FFFF LightGoldenrodYellow FAFAD2 LightGray D3D3D3 LightGreen 90EE90 LightPink FFB6C1 LightSalmon FFA07A LightSeaGreen 20B2AA LightSkyBlue 87CEFA LightSlateGray 778899 LightSteelBlue B0C4DE LightYellow FFFFE0 Lime 00FF00 LimeGreen 32CD32 Linen FAF0E6 Magenta FF00FF Maroon 800000 MediumAquamarine 66CDAA MediumBlue 0000CD MediumOrchid BA55D3 MediumPurple 9370DB MediumSeaGreen 3CB371 MediumSlateBlue 7B68EE MediumSpringGreen 00FA9A MediumTurquoise 48D1CC MediumVioletRed C71585 MidnightBlue 191970 MintCream F5FFFA MistyRose FFE4E1 Moccasin FFE4B5 NavajoWhite FFDEAD Navy 000080 OldLace FDF5E6 Olive 808000 OliveDrab 6B8E23 Orange FFA500 OrangeRed FF4500 Orchid DA70D6 PaleGoldenrod EEE8AA PaleGreen 98FB98 PaleTurquoise AFEEEE PaleVioletRed DB7093 PapayaWhip FFEFD5 PeachPuff FFDAB9 Peru CD853F Pink FFC0CB Plum DDA0DD PowderBlue B0E0E6 Purple 800080 RebeccaPurple 663399 Red FF0000 RosyBrown BC8F8F RoyalBlue 4169E1 SaddleBrown 8B4513 Salmon FA8072 SandyBrown F4A460 SeaGreen 2E8B57 SeaShell FFF5EE Sienna A0522D Silver C0C0C0 SkyBlue 87CEEB SlateBlue 6A5ACD SlateGray 708090 Snow FFFAFA SpringGreen 00FF7F SteelBlue 4682B4 Tan D2B48C Teal 008080 Thistle D8BFD8 Tomato FF6347 Turquoise 40E0D0 Violet EE82EE Wheat F5DEB3 White FFFFFF WhiteSmoke F5F5F5 Yellow FFFF00 YellowGreen 9ACD32';   // the web (CSS / HTML) colour names (grey spellings left out)
+  const loadMedia = (api) => window.CraftMedia ? Promise.resolve() : new Promise((ok) => { const s = document.createElement('script'); s.src = api.base + 'craft-colors.js'; s.onload = s.onerror = () => ok(); document.head.append(s); });   // (the art media: the shared craft-colors.js)
   const C = window.CraftColor = window.CraftColor || makeColor();
   CraftPlugins.define({
     id: 'colors',
     async run(input) { const rgb = C.parse(input && (input.value ?? input)); if (!rgb) throw new Error('Not a colour: try #22D3EE or 34, 211, 238'); return C.info(rgb); },
     async ui(el, input, api) {   // a swatch book: a chip per colour (the colour, then a label strip with its name, HTML name, HEX, RGB, CMYK, HSL); a click opens the viewer
+      await loadMedia(api); const MEDIA = (window.CraftMedia && window.CraftMedia.sets) || [];
       const E = api.el, bar = C.pickBar(E, api, input);
       const nice = (n) => n.replace(/([a-z])([A-Z])/g, '$1 $2');
       const web = WEB.split(' ').reduce((acc, v, i, s) => (i % 2 ? acc : acc.concat([[nice(v), '#' + s[i + 1], v.toLowerCase()]])), []);
@@ -49,6 +51,7 @@
           const out = B.map(([n, h], i) => ['CM ' + (800 + i * 5) + ' ' + n, h, '', 'Metals', { metal: true }]);
           HUES.forEach((hn, i) => { if (i % 2) return; out.push(['CM ' + (900 + i * 5) + ' ' + hn, hsl2hex(i * 20, 45, 52), '', 'Tinted metallics', { metal: true }]); });
           return out; },
+        ...Object.fromEntries(MEDIA.map((m) => ['media:' + m.id, () => m.colours.map(([n, h]) => [n, h.toUpperCase(), '', m.icon + ' ' + m.name + ': ' + m.about, { media: m.id }])])),
         mine: () => mine().map((s) => [s.name, s.hex, '', 'My swatches', { mine: true, note: s.note || '' }])
       };
       const MINE = 'craft-my-swatches';
@@ -58,7 +61,7 @@
       // ---- the paper: coated as is, uncoated (ink sinks into the paper: softer, a little lighter), bridge (the solid next to its CMYK process build)
       const paperOf = (hex) => { const P = paper && paper.value; if (P !== 'uncoated') return hex; const [r, g, b] = C.hex2rgb(hex), m = (r + g + b) / 3, d = (v) => v + (m - v) * 0.18, pw = [244, 241, 234]; return C.rgb2hex(...[d(r), d(g), d(b)].map((v, i) => v + (pw[i] - v) * 0.12)); };
       const processOf = (hex, cm) => { const [c, m, y, k] = (cm || C.rgb2cmyk(...C.hex2rgb(hex))).map((v) => Math.round(v / 5) * 5), [r, g, b] = C.hex2rgb(cmyk2hex(c, m, y, k)), mm = (r + g + b) / 3; return C.rgb2hex(...[r, g, b].map((v) => (v + (mm - v) * 0.12) * 0.97)); };
-      const face = (hex, o) => { o = o || {}; const h = paperOf(hex);
+      const face = (hex, o) => { o = o || {}; if (o.media && window.CraftMedia) return window.CraftMedia.css(hex, o.media); const h = paperOf(hex);
         if (o.metal) return { background: `linear-gradient(135deg, ${shade(h, -.35)} 0%, ${shade(h, .45)} 28%, ${h} 46%, ${shade(h, -.25)} 62%, ${shade(h, .35)} 82%, ${shade(h, -.3)} 100%)` };
         if (o.neon) return { background: `radial-gradient(circle at 50% 45%, ${shade(h, .35)}, ${h} 62%)`, boxShadow: `inset 0 0 22px ${shade(h, .5)}` };
         return { background: h }; };
@@ -121,6 +124,7 @@
       const set = E('select', { class: 'cpl-input', style: { width: 'auto' }, title: 'Which book' },
         E('optgroup', { label: 'Named colours' }, ...[['web', 'Web colours (' + web.length + ')'], ['craft', 'Craft palette (21)'], ['all', 'Web + Craft']].map(([v, tx]) => E('option', { value: v }, tx))),
         E('optgroup', { label: 'Craft guides (our own numbering)' }, ...[['solids', 'Craft Solids (formula-style)'], ['process', 'Craft Process (CMYK builds)'], ['pastneon', 'Pastels & Neons'], ['metal', 'Metallics']].map(([v, tx]) => E('option', { value: v }, tx))),
+        E('optgroup', { label: 'Art media' }, ...MEDIA.map((m) => E('option', { value: 'media:' + m.id }, m.icon + ' ' + m.name + ' (' + m.colours.length + ')'))),
         E('optgroup', { label: 'Yours' }, E('option', { value: 'mine' }, 'My swatches')));
       paper = E('select', { class: 'cpl-input', style: { width: 'auto' }, title: 'How the chips are shown' }, ...[['coated', 'Paper: coated'], ['uncoated', 'Paper: uncoated'], ['bridge', 'Bridge: solid | process']].map(([v, tx]) => E('option', { value: v }, tx)));
       const mineBar = E('div', { style: { display: 'none', gap: '8px', flexWrap: 'wrap', alignItems: 'center', margin: '0 0 8px', padding: '8px', border: '1px dashed rgba(127,127,127,.45)', borderRadius: '10px' } });
@@ -144,7 +148,7 @@
         const order = guide ? [...groups.keys()] : [...groups.keys()].sort((p, r) => (FAM.indexOf(p) + 1 || 99) - (FAM.indexOf(r) + 1 || 99) || p.localeCompare(r));
         if (!guide) for (const g of order) groups.get(g).sort((p, r) => hsl(r[1])[2] - hsl(p[1])[2]);   // (light to dark in each family; the guides keep their own order)
         shown = order.flatMap((g) => groups.get(g)); let k = 0;
-        count.textContent = list.length + ' colour' + (list.length === 1 ? '' : 's') + ' \u00b7 click a chip to view it large \u00b7 ' + (guide && which !== 'mine' ? 'Craft guides use our own numbers: close in spirit to the printers\u2019 guides, not their licensed colours; ' : '') + 'screen colours and plain CMYK, not a print-press proof';
+        count.textContent = list.length + ' colour' + (list.length === 1 ? '' : 's') + ' \u00b7 click a chip to view it large \u00b7 ' + (guide && which !== 'mine' && !which.startsWith('media:') ? 'Craft guides use our own numbers: close in spirit to the printers\u2019 guides, not their licensed colours; ' : '') + 'screen colours and plain CMYK, not a print-press proof';
         book.style.setProperty('--chip', big.value + 'px');
         book.replaceChildren(...order.map((g) => E('div', { style: { marginBottom: '16px' } }, E('div', { style: { fontWeight: '700', margin: '4px 2px 8px', opacity: '.85' } }, g + ' \u00b7 ' + groups.get(g).length), E('div', { class: 'cgrid', style: { gridTemplateColumns: 'repeat(auto-fill,minmax(' + big.value + 'px,1fr))' } }, ...groups.get(g).map((x) => chip(x, k++))))));
       }
