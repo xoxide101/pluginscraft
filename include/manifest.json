@@ -76,6 +76,38 @@
       "updated": "2026-11-25 10:01",
       "about": "the title bar and the ribbon",
       "bytes": 50159
+    },
+    "clipart-picker.js": {
+      "sha256": "556414d14ac4c4e6c2926f1811bcafed3c93fe19ff4b26b57e4820cbdcf9ccb8",
+      "history": [],
+      "updated": "2026-11-28 01:32",
+      "about": "the clip-art picker every Craft app shares (the clip-art server, this browser, My pictures)",
+      "bytes": 31252
+    },
+    "craft-color-tool.js": {
+      "sha256": "4ec91a8b0a1dd955003a9544e30f31ac2f1e6c40286b8c8d28faf4c4d988478c",
+      "history": [
+        "ab9fae6e94ff9880b5f3a45ae43bcbeb7e6657d32c2c522508b4f6ba80fb0220"
+      ],
+      "updated": "2026-11-28 08:22",
+      "about": "the Craft colour tool: every kind of picker, any palette, any colour depth",
+      "bytes": 72125
+    },
+    "craft-colors.js": {
+      "sha256": "2886161c31f968671f17622aabb8c246f3f84f387d11740c447fa0867b0c2d0f",
+      "history": [],
+      "updated": "2026-11-28 01:32",
+      "about": "the Craft colours: helpers and the art media (highlighter, neon, crayon, watercolour...)",
+      "bytes": 10461
+    },
+    "craft-editor.js": {
+      "sha256": "36f3e126ebf71f5e9a8be95b6aa63917748c0da6f3aff52be86c55332e923b36",
+      "history": [
+        "e4276e21f5e0d1e401c91a31e2d24013b0a443d339a3df104c51d9fed33b5f71"
+      ],
+      "updated": "2026-11-28 08:22",
+      "about": "the Craft editor: Word-like rich text with tables, colours and paragraphs",
+      "bytes": 67540
     }
   }
 }

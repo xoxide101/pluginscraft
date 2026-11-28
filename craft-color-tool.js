@@ -340,12 +340,13 @@
   // swatches with their names (the palette; on 'auto' the web colours), with a search
   function swatches(area, T) {
     const list = T.list() || palettes().find((p) => p.id === 'web').list(), q = mk('input'); q.type = 'text'; q.placeholder = 'Find a colour by name or #hex'; q.style.width = 'min(300px,100%)';
-    const el = mk('div'); el.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px;width:100%;max-height:340px;overflow:auto';
+    const big = list.length > 80, el = mk('div');   // (rows keep their size: the list scrolls instead of squeezing the swatches to lines)
+    el.style.cssText = `display:grid;grid-template-columns:repeat(auto-fill,minmax(${big ? 62 : 74}px,1fr));grid-auto-rows:max-content;align-content:start;gap:${big ? 4 : 6}px;width:100%;max-height:340px;min-height:120px;flex:1 1 auto;overflow:auto`;
     const media = T.palMedia();
     const draw = () => { el.replaceChildren(); const t = q.value.trim().toLowerCase();
       for (const [n, rgb] of list) { const h = hex(T.show(rgb)); if (t && !(n.toLowerCase().includes(t) || h.toLowerCase().includes(t))) continue;
         const c = mk('button'); c.type = 'button'; c.dataset.hex = h; c.title = n + '  ' + h; c.style.cssText = 'padding:0;border:1px solid rgba(127,127,127,.4);border-radius:8px;overflow:hidden;cursor:pointer;background:none;color:inherit;font:11px system-ui,sans-serif;text-align:left';
-        const face = mk('div'); face.style.height = '40px'; if (media && window.CraftMedia && window.CraftMedia.swatch) window.CraftMedia.swatch(face, h, media); else face.style.background = h;
+        const face = mk('div'); face.style.height = big ? '30px' : '40px'; if (media && window.CraftMedia && window.CraftMedia.swatch) window.CraftMedia.swatch(face, h, media); else face.style.background = h;
         const nm = mk('div', null, n); nm.style.cssText = 'padding:3px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(127,127,127,.12)';
         c.append(face, nm); c.onclick = () => T.setRGB(rgb, 'pick', n); el.append(c); }
       markOn(el, T); };
