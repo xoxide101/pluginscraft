@@ -567,6 +567,29 @@
       const cancel = mk('button', 'cct-btn', 'Cancel'), ok = mk('button', 'cct-btn on', 'OK'); cancel.type = ok.type = 'button'; cancel.onclick = () => end(null); ok.onclick = () => end(last); row.append(cancel, ok); card.append(row);
     });
   }
-  window.CraftColorTool = { v: 1, pairs: PAIRS, greys: GREYS.map(([n, c]) => [n, hex(c)]), mount, open, register, get visuals() { return VIS.map((v) => ({ id: v.id, name: v.name, group: v.group, kind: v.kind || 'field' })); }, palettes: (o) => palettes(o).map((p) => ({ id: p.id, name: p.name, group: p.group })), bits: BITS.map((b) => ({ id: b.id, name: b.name })),
+  // ---------------------------------------------------------------- every <input type="color"> on the page: the tool opens instead of the
+  // browser's own box. The input keeps its value and sends the same events (input while you pick, change at the end; Cancel puts the
+  // old colour back), so an app's own code needs no change. data-native keeps the browser's box; data-visual, data-palette, data-bits,
+  // data-extras tell the tool what to use. window.CRAFT_COLOR_NATIVE = true before this file: no take-over on that page.
+  function upgrade(root) {
+    const one = (i) => {
+      if (i.dataset.cct || 'native' in i.dataset) return; i.dataset.cct = '1';
+      const send = (v, kind) => { if (i.value === v) return; i.value = v; i.dispatchEvent(new Event(kind, { bubbles: true })); };
+      const go = async (e) => {
+        e.preventDefault(); if (i.disabled || i.readOnly) return; const was = i.value; let live = was;
+        const c = await open({ anchor: i, value: was, alpha: false, remember: true, visual: i.dataset.visual, palette: i.dataset.palette, bits: i.dataset.bits, extras: i.dataset.extras === 'true' ? true : undefined,
+          onChange: (x) => { const v = x.hex.toLowerCase(); if (v !== live) { live = v; send(v, 'input'); } } });
+        if (!c || c.auto) { if (live !== was) { i.value = was; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); } return; }
+        const v = (c.extra ? c.back : c.hex).toLowerCase(); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+      i.addEventListener('click', go); i.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') go(e); });
+    };
+    const r = root || document; if (r.matches && r.matches('input[type=color]')) one(r); if (r.querySelectorAll) r.querySelectorAll('input[type=color]').forEach(one);
+  }
+  if (!window.CRAFT_COLOR_NATIVE && typeof MutationObserver !== 'undefined') {
+    const run = () => { upgrade(document); new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && (n.tagName === 'INPUT' || n.querySelector)) upgrade(n); }).observe(document.documentElement, { childList: true, subtree: true }); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+  }
+  window.CraftColorTool = { v: 1, upgrade, pairs: PAIRS, greys: GREYS.map(([n, c]) => [n, hex(c)]), mount, open, register, get visuals() { return VIS.map((v) => ({ id: v.id, name: v.name, group: v.group, kind: v.kind || 'field' })); }, palettes: (o) => palettes(o).map((p) => ({ id: p.id, name: p.name, group: p.group })), bits: BITS.map((b) => ({ id: b.id, name: b.name })),
     snap: (rgb, pal, b) => { let c = R(parse(rgb).rgb); const p = pal && pal !== 'auto' ? palettes().find((x) => x.id === pal) : null; if (p) c = nearest(c, p.list().map((x) => x[1])); return b && b !== 'true' ? bitsSnap(c, b) : c; }, parse, hex, harmony: (c, rule) => harmonyOf(rgb2hsv(parse(c).rgb), rule).map(hex) };
 })();
