@@ -547,6 +547,10 @@
       let t = null; const quick = () => t && (VIS.find((v) => v.id === t.get().visual) || {}).kind === 'set';
       t = mount(card, Object.assign({}, opts, { onChange: (c) => { last = c; if (opts.onChange) opts.onChange(c); }, onPick: (c) => { last = c; if (c.auto || (opts.closeOnPick !== false && quick())) end(c); } }));
       last = t.get();
+      const place = () => { if (!opts.anchor || !opts.anchor.getBoundingClientRect) return; const r = opts.anchor.getBoundingClientRect(), hh = card.offsetHeight, ww = card.offsetWidth;   // (below the button; above it, or as high as fits, when there is no room)
+        let top = r.bottom + 4; if (top + hh > innerHeight - 8) top = r.top - hh - 4 >= 8 ? r.top - hh - 4 : Math.max(8, innerHeight - hh - 8);
+        card.style.top = top + 'px'; card.style.left = Math.max(8, Math.min(innerWidth - ww - 8, r.left)) + 'px'; };
+      new ResizeObserver(place).observe(card);
       const row = mk('div', 'cct-row'); row.style.justifyContent = 'flex-end'; row.style.marginTop = '8px';
       const cancel = mk('button', 'cct-btn', 'Cancel'), ok = mk('button', 'cct-btn on', 'OK'); cancel.type = ok.type = 'button'; cancel.onclick = () => end(null); ok.onclick = () => end(last); row.append(cancel, ok); card.append(row);
     });
