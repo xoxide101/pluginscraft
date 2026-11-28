@@ -5,14 +5,17 @@
      paragraph  align left / centre / right / justify (Ctrl+L/E/R/J), indent, line and paragraph spacing, shading, bullets, numbering, quote
      insert     a line across, link, picture (in the text), ⊞ table (a size grid)
      table      (shown while the cursor is in a table) rows and columns in and out, delete, merge, split, borders, header row, cell alignment
-     history    clear formatting, undo, redo
+     history    clear formatting, undo, redo (its own history: table changes, shading and backgrounds undo too), paste: clean / keep / text
+     background (in insert) a colour or a picture behind the page, the table or the chosen cells (tile, fill, fit, centre)
+   Clean paste (Word, Google Docs, Excel, web pages): bold, italic, underline, lists, headings, links, tables, alignment stay; fonts,
+   classes and Office tags go. Ctrl+Shift+V: text only. Sizes in points (8-72). Drag a cell's right edge for the column width.
    Formatting is written as inline styles (styleWithCSS), so mail programs and other pages show it the same.
    Colours use the Craft colour tool (craft-color-tool.js) when the page has it, a plain colour box when not.
      CraftEditor.attach(contentEditableEl, opts) → api   (an editing box the app already has: the app places api.bar and api.tableBar)
      CraftEditor.mount(el, opts) → api                    (its own toolbar and box: opts.html, opts.height)
      opts: { groups: ['style', 'font', ...], changed(), ask(title, text, { input: { value } }) → Promise, toast(text), pictureMax (bytes, 1.5 MB),
              groupClass ('cre-g'), own (true: its own button styles; mount sets it) }
-     api: { ed, bar, tableBar, html(), setHtml(h), text(), cmd(c, v), focus(), destroy(), tools }   (tools: the helpers below, for register)
+     api: { ed, bar, tableBar, html() (with the page background, if any), setHtml(h), text(), cmd(c, v), focus(), undo(), redo(), destroy(), tools }   (tools: the helpers below, for register)
      CraftEditor.register(id, { group, after, make(tools) → element })   tools: { ed, cmd, saveSel, backSel, blocks, eachBlock, changed,
              ask, toast, btn(label, title, fn), list(title, first, [[v, text]], fn), colour(value, onPick, o), sep() }
 */
@@ -53,15 +56,72 @@
   }
   function toastBox(t) { const d = h('div', { style: { position: 'fixed', left: '50%', bottom: '24px', transform: 'translateX(-50%)', zIndex: 2147483000, background: '#222', color: '#fff', padding: '8px 14px', borderRadius: '8px', font: '13px system-ui' } }, t); document.body.append(d); setTimeout(() => d.remove(), 3200); }
   const TD_CSS = 'border:1px solid #999;padding:4px 8px;vertical-align:top;min-width:24px';
+  // clean paste: the meaning stays (bold, italic, underline, lists, headings, links, tables, alignment), the clutter goes
+  const KEEP = { P: 'p', DIV: 'p', H1: 'h1', H2: 'h2', H3: 'h3', H4: 'h3', H5: 'h3', H6: 'h3', BLOCKQUOTE: 'blockquote', PRE: 'pre', UL: 'ul', OL: 'ol', LI: 'li', TABLE: 'table', THEAD: 'tbody', TBODY: 'tbody', TFOOT: 'tbody', TR: 'tr', TD: 'td', TH: 'th', B: 'b', STRONG: 'b', I: 'i', EM: 'i', U: 'u', S: 's', STRIKE: 's', DEL: 's', SUB: 'sub', SUP: 'sup', A: 'a', BR: 'br', HR: 'hr', IMG: 'img', CODE: 'code' };
+  function cleanHtml(src) {
+    const doc = new DOMParser().parseFromString(src, 'text/html'), out = document.createElement('div');
+    const walk = (n, into) => {
+      for (const c of [...n.childNodes]) {
+        if (c.nodeType === 3) { into.append(document.createTextNode(c.textContent)); continue; }
+        if (c.nodeType !== 1) continue;
+        const tag = c.tagName.toUpperCase(); if (/^(STYLE|SCRIPT|META|LINK|TITLE|XML|HEAD|OBJECT|IFRAME|SVG|NOSCRIPT|TEMPLATE)$/.test(tag) || tag.includes(':')) continue;
+        const st = c.getAttribute('style') || '', normal = /font-weight\s*:\s*(normal|[1-4]00)/i.test(st); let k = KEEP[tag];
+        if ((k === 'b') && normal) k = null;   // (Google Docs wraps everything in a <b style="font-weight:normal">)
+        let el = k ? document.createElement(k) : null;
+        if (k === 'img') { const s = c.getAttribute('src') || ''; if (!/^(https?:|data:image\/)/i.test(s)) continue; el.setAttribute('src', s); if (c.getAttribute('alt')) el.setAttribute('alt', c.getAttribute('alt')); const w = c.getAttribute('width'); if (w && /^\d+$/.test(w)) el.setAttribute('width', w); el.style.maxWidth = '100%'; into.append(el); continue; }
+        if (k === 'br' || k === 'hr') { into.append(el); continue; }
+        if (k === 'a') { const hf = c.getAttribute('href') || ''; if (/^(https?:|mailto:|tel:|#)/i.test(hf)) el.setAttribute('href', hf); else el = null; }
+        if (k === 'td' || k === 'th') { for (const a of ['colspan', 'rowspan']) if (/^\d+$/.test(c.getAttribute(a) || '')) el.setAttribute(a, c.getAttribute(a)); el.setAttribute('style', TD_CSS); }
+        if (k === 'table') el.setAttribute('style', 'border-collapse:collapse;margin:6px 0');
+        const ta = /text-align\s*:\s*(left|right|center|justify)/i.exec(st) || (/^(left|right|center|justify)$/i.test(c.getAttribute('align') || '') ? [0, c.getAttribute('align')] : null);
+        if (el && ta && /^(p|h1|h2|h3|td|th|li|blockquote)$/.test(k)) el.style.textAlign = ta[1].toLowerCase();
+        let cur = el || into; if (el) into.append(el);
+        const wraps = []; if (!normal && /font-weight\s*:\s*(bold|[6-9]00)/i.test(st) && k !== 'b' && !/^h\d/.test(k || '')) wraps.push('b');
+        if (/font-style\s*:\s*italic/i.test(st) && k !== 'i') wraps.push('i'); if (/text-decoration[^;]*underline/i.test(st) && k !== 'u' && k !== 'a') wraps.push('u');
+        if (/vertical-align\s*:\s*super/i.test(st) && k !== 'sup') wraps.push('sup'); if (/vertical-align\s*:\s*sub/i.test(st) && k !== 'sub') wraps.push('sub');
+        for (const w of wraps) { const x = document.createElement(w); cur.append(x); cur = x; }
+        walk(c, cur);
+      }
+    };
+    walk(doc.body, out);
+    out.querySelectorAll('b:empty,i:empty,u:empty,s:empty,a:empty,sub:empty,sup:empty').forEach((x) => x.remove());
+    return out.innerHTML;
+  }
+  // backgrounds: a colour or a picture (tile, fill, fit, centre) on an element; Outlook reads bgcolor / background too
+  const FIT = { tile: ['repeat', 'auto', 'left top'], fill: ['no-repeat', 'cover', 'center'], fit: ['no-repeat', 'contain', 'center'], centre: ['no-repeat', 'auto', 'center'] };
+  function paintBg(el, b) {
+    const s = el.style; s.backgroundColor = ''; s.backgroundImage = ''; s.backgroundRepeat = ''; s.backgroundSize = ''; s.backgroundPosition = ''; el.removeAttribute('bgcolor'); el.removeAttribute('background');
+    if (!b) return; if (b.color && b.color !== 'transparent') { s.backgroundColor = b.color; if (/^(TD|TH|TABLE)$/.test(el.tagName)) el.setAttribute('bgcolor', b.color); }
+    if (b.image) { const f = FIT[b.fit] || FIT.tile; s.backgroundImage = 'url("' + b.image + '")'; s.backgroundRepeat = f[0]; s.backgroundSize = f[1]; s.backgroundPosition = f[2]; if (/^(TD|TH|TABLE)$/.test(el.tagName)) el.setAttribute('background', b.image); }
+  }
+  const bgOf = (el) => { const s = el.style, m = /url\(["']?(.*?)["']?\)/.exec(s.backgroundImage || ''); const fit = Object.keys(FIT).find((k) => FIT[k][0] === s.backgroundRepeat && FIT[k][1] === (s.backgroundSize || 'auto')) || 'tile'; return { color: s.backgroundColor || '', image: m ? m[1] : '', fit }; };
   const FONTS = [['Arial, Helvetica, sans-serif', 'Arial'], ['Calibri, Carlito, sans-serif', 'Calibri'], ['Verdana, Geneva, sans-serif', 'Verdana'], ['Tahoma, Geneva, sans-serif', 'Tahoma'], ['"Trebuchet MS", sans-serif', 'Trebuchet MS'], ['Georgia, serif', 'Georgia'], ['"Times New Roman", Times, serif', 'Times New Roman'], ['"Courier New", Courier, monospace', 'Courier New'], ['"Comic Sans MS", "Comic Neue", cursive', 'Comic Sans MS']];
   const alignIcon = (k) => { const s = document.createElement('span'); s.innerHTML = '<svg width="14" height="12" viewBox="0 0 14 12" style="vertical-align:middle">' + [14, 9, 14, 7].map((w, i) => { const ww = k === 'justify' ? 14 : w, x = k === 'center' ? (14 - ww) / 2 : k === 'right' ? 14 - ww : 0; return `<rect x="${x}" y="${i * 3.3}" width="${ww}" height="1.6" fill="currentColor"/>`; }).join('') + '</svg>'; return s.firstChild; };
 
   function attach(ed, opts) {
     opts = Object.assign({ groups: ['style', 'font', 'paragraph', 'insert', 'table', 'history'] }, opts || {}); css();
     const groups = typeof opts.groups === 'string' ? opts.groups.split(',').map((s) => s.trim()) : opts.groups, has = (g) => groups.includes(g);
-    const changed = () => { if (opts.changed) opts.changed(); }, ask = opts.ask || askBox, toast = opts.toast || toastBox;
+    const ask = opts.ask || askBox, toast = opts.toast || toastBox;
+    // the page background: kept on the box while editing; html() wraps the text in a full-width table with it (mail programs, Outlook too)
+    let page = null;
+    function setPage(b, quiet) { page = b && (b.color || b.image) ? b : null; paintBg(ed, page); if (page) { if (!ed.style.backgroundColor) ed.style.backgroundColor = '#ffffff'; ed.dataset.crePage = JSON.stringify(page); } else delete ed.dataset.crePage; if (!quiet) changed(); }
+    function unwrapPage() { const k = [...ed.children], tb = k.length === 1 && k[0].tagName === 'TABLE' && k[0].dataset.crePage ? k[0] : null; if (!tb) return; let b = null; try { b = JSON.parse(tb.dataset.crePage); } catch (e) { /* */ } const td = tb.rows[0] && tb.rows[0].cells[0]; ed.innerHTML = td ? td.innerHTML : ''; setPage(b, true); }
+    function html() { if (!page) return ed.innerHTML; const w = document.createElement('table'); w.setAttribute('role', 'presentation'); w.setAttribute('width', '100%'); w.setAttribute('cellpadding', '0'); w.setAttribute('cellspacing', '0'); w.setAttribute('border', '0'); w.style.borderCollapse = 'collapse'; w.dataset.crePage = JSON.stringify(page);
+      const tr = w.insertRow(), td = tr.insertCell(); td.setAttribute('valign', 'top'); td.style.padding = '16px'; paintBg(td, page); paintBg(w, page.color ? { color: page.color } : null); td.innerHTML = ed.innerHTML; return w.outerHTML; }
+    // its own history (undo / redo): what you type (every pause), and before and after every tool, table changes included
+    const H = { list: [], i: -1, t: 0 };
+    const caretAt = () => { const s = document.getSelection(); if (!s.rangeCount || !ed.contains(s.anchorNode)) return null; const a = s.getRangeAt(0), r = document.createRange(); r.selectNodeContents(ed); r.setEnd(a.startContainer, a.startOffset); const st = r.toString().length; r.selectNodeContents(ed); r.setEnd(a.endContainer, a.endOffset); return [st, r.toString().length]; };
+    const caretTo = (p) => { if (!p) return; const pos = (n) => { const w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT); let x, left = n; while ((x = w.nextNode())) { if (left <= x.length) return [x, left]; left -= x.length; } return [ed, ed.childNodes.length]; };
+      const [a, ao] = pos(p[0]), [b, bo] = pos(p[1]), r = document.createRange(); try { r.setStart(a, ao); r.setEnd(b, bo); } catch (e) { return; } const s = document.getSelection(); s.removeAllRanges(); s.addRange(r); };
+    function record() { clearTimeout(H.t); H.t = 0; const s = { html: ed.innerHTML, page: ed.dataset.crePage || '', caret: caretAt() }, top = H.list[H.i];
+      if (top && top.html === s.html && top.page === s.page) { top.caret = s.caret || top.caret; return; }
+      H.list = H.list.slice(0, H.i + 1); H.list.push(s); if (H.list.length > 300) H.list.shift(); H.i = H.list.length - 1; }
+    const flush = () => { if (H.t) record(); };
+    const soon = () => { clearTimeout(H.t); H.t = setTimeout(record, 600); };
+    function go(d) { flush(); const j = H.i + d; if (j < 0 || j >= H.list.length) return toast(d < 0 ? 'Nothing more to undo' : 'Nothing more to redo'); H.i = j; const s = H.list[j]; ed.innerHTML = s.html; let b = null; try { b = s.page ? JSON.parse(s.page) : null; } catch (e) { /* */ } setPage(b, true); ed.focus(); caretTo(s.caret); if (opts.changed) opts.changed(); }
+    const changed = () => { record(); if (opts.changed) opts.changed(); };
     const cssOn = () => { try { document.execCommand('styleWithCSS', false, true); } catch (e) { /* (an older browser: tags instead) */ } };
-    const cmd = (c, v) => { ed.focus(); cssOn(); document.execCommand(c, false, v); changed(); };
+    const cmd = (c, v) => { flush(); ed.focus(); cssOn(); document.execCommand(c, false, v); changed(); };
     let keepSel = null;   // (the text you chose stays chosen while a list, a pop-up or the colour tool is open)
     const saveSel = () => { const s = document.getSelection(); keepSel = s.rangeCount && ed.contains(s.anchorNode) ? s.getRangeAt(0).cloneRange() : keepSel; };
     const backSel = () => { ed.focus(); if (keepSel && ed.contains(keepSel.startContainer)) { const s = document.getSelection(); s.removeAllRanges(); s.addRange(keepSel); } };
@@ -74,26 +134,29 @@
       return [...out];
     };
     const eachBlock = (fn) => { backSel(); for (const b of blocks()) fn(b); changed(); };
-    const btn = (label, title, fn, style) => h('button', { type: 'button', title, style, onmousedown: (e) => e.preventDefault(), onclick: fn }, label);
-    const list = (title, first, items, fn) => h('select', { title, onmousedown: saveSel, onfocus: saveSel, onchange: (e) => { const v = e.target.value; e.target.value = ''; if (v !== '') fn(v); } }, h('option', { value: '' }, first), items.map(([v, tx]) => h('option', { value: v }, tx)));
+    const btn = (label, title, fn, style) => h('button', { type: 'button', title, style, onmousedown: (e) => { e.preventDefault(); flush(); }, onclick: fn }, label);
+    const list = (title, first, items, fn) => h('select', { title, onmousedown: () => { flush(); saveSel(); }, onfocus: saveSel, onchange: (e) => { const v = e.target.value; e.target.value = ''; if (v !== '') fn(v); } }, h('option', { value: '' }, first), items.map(([v, tx]) => h('option', { value: v }, tx)));
     const sep = () => h('span', { style: { width: '1px', height: '18px', background: 'rgba(127,127,127,.4)', margin: '0 2px' } });
     function colour(value, onPick, o) {   // a colour button: the Craft colour tool beside it, or a plain colour box
       o = o || {}; let cur = value;
       if (!window.CraftColorTool) { const i = h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(value) ? value : '#000000', title: o.title || 'Colour', style: { width: '34px', padding: '0' }, onmousedown: saveSel }); i.onchange = () => onPick(i.value, { hex: i.value }); return i; }
       const sw = h('i', { style: { display: 'inline-block', width: '14px', height: '14px', borderRadius: '3px', border: '1px solid rgba(127,127,127,.6)', background: value, verticalAlign: 'middle' } });
-      const b = h('button', { type: 'button', title: o.title || 'Colour', onmousedown: (e) => { e.preventDefault(); saveSel(); },
+      const b = h('button', { type: 'button', title: o.title || 'Colour', onmousedown: (e) => { e.preventDefault(); flush(); saveSel(); },
         onclick: async () => { const c = await window.CraftColorTool.open(Object.assign({ anchor: b, value: /^#/.test(cur) ? cur : '#000000', alpha: false, toast }, o.tool || {})); if (!c) return; cur = c.auto ? (o.auto || '#000000') : c.extra ? (c.back || cur) : c.hex; sw.style.background = cur; onPick(cur, c); } },
         o.label ? h('span', { style: { marginRight: '3px' } }, o.label) : null, sw, h('span', { style: { fontSize: '9px', opacity: '.7', marginLeft: '3px' } }, '▼'));
       Object.defineProperty(b, 'value', { get: () => cur, set: (v) => { cur = v; sw.style.background = v; } });
       return b;
     }
-    const tools = { ed, cmd, saveSel, backSel, blocks, eachBlock, changed, ask, toast, btn, list, colour, sep, h };
+    const tools = { ed, cmd, saveSel, backSel, blocks, eachBlock, changed, flush, undo: () => go(-1), redo: () => go(1), ask, toast, btn, list, colour, sep, h, cleanHtml, paintBg };
     const tk = tableKit(ed, tools), G = (id, ...kids) => { const g = h('span', { class: (opts.groupClass || 'cre-g') + ' cre-' + id }, ...kids); for (const x of EXTRA.filter((x) => x.group === id)) { try { const el = x.make(tools); if (el) g.append(el); } catch (e) { console.warn('CraftEditor tool ' + x.id, e); } } return g; };
     const bar = h('div', { class: 'cre-bar' + (opts.own ? ' cre-own' : '') });
     if (has('style')) bar.append(G('style',
       list('Style', 'Style', [['p', 'Normal'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['h3', 'Heading 3'], ['blockquote', 'Quote'], ['pre', 'Code']], (v) => { backSel(); document.execCommand('formatBlock', false, v); changed(); }),
       list('Font', 'Font', FONTS, (v) => { backSel(); cssOn(); document.execCommand('fontName', false, v); changed(); }),
-      list('Size', 'Size', [['1', 'Tiny (8)'], ['2', 'Small (10)'], ['3', 'Normal (12)'], ['4', 'Medium (14)'], ['5', 'Large (18)'], ['6', 'Larger (24)'], ['7', 'Huge (36)']], (v) => { backSel(); cssOn(); document.execCommand('fontSize', false, v); changed(); })));
+      list('Size in points', 'Size', [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72].map((p) => [String(p), p + ' pt']), (v) => {   // (the browser's size 7, then made the real point size)
+        backSel(); cssOn(); document.execCommand('fontSize', false, '7');
+        ed.querySelectorAll('font[size="7"]').forEach((f) => { const s = document.createElement('span'); s.style.fontSize = v + 'pt'; s.append(...f.childNodes); f.replaceWith(s); });
+        ed.querySelectorAll('span').forEach((s) => { if (/xxx-large/.test(s.style.fontSize)) s.style.fontSize = v + 'pt'; }); changed(); })));
     if (has('font')) bar.append(G('font',
       ...[['B', 'bold', 'Bold (Ctrl+B)', 'font-weight:700'], ['I', 'italic', 'Italic (Ctrl+I)', 'font-style:italic'], ['U', 'underline', 'Underline (Ctrl+U)', 'text-decoration:underline'], ['S', 'strikeThrough', 'Strike through', 'text-decoration:line-through']].map(([t, c, ti, st]) => btn(t, ti, () => cmd(c), st)),
       btn('x²', 'Superscript', () => cmd('superscript')), btn('x₂', 'Subscript', () => cmd('subscript')),
@@ -113,14 +176,56 @@
       btn('―', 'A line across', () => cmd('insertHorizontalRule')),
       btn('🔗', 'Link', async () => { saveSel(); const u = await ask('Link', 'The web address:', { input: { value: 'https://' } }); if (u) { backSel(); document.execCommand('createLink', false, u); changed(); } }),
       btn('🖼', 'Picture in the text', () => { saveSel(); const i = h('input', { type: 'file', accept: 'image/*' }); i.onchange = () => { const f = i.files[0]; if (!f) return; const max = opts.pictureMax || 1.5e6; if (f.size > max) return toast('Pictures in the text: up to ' + (max / 1e6).toFixed(1) + ' MB'); const r = new FileReader(); r.onload = () => { backSel(); document.execCommand('insertImage', false, r.result); changed(); }; r.readAsDataURL(f); }; i.click(); }),
-      has('table') ? tk.insertBtn : null));
-    if (has('history')) bar.append(G('history', btn('⌫', 'Clear formatting', () => cmd('removeFormat')), btn('↶', 'Undo (Ctrl+Z)', () => cmd('undo')), btn('↷', 'Redo (Ctrl+Y)', () => cmd('redo'))));
+      has('table') ? tk.insertBtn : null, btn('🎨 Background', 'A colour or a picture behind the page, the table or the chosen cells', () => bgPanel())));
+    let pasteMode = 'clean'; try { pasteMode = localStorage.getItem('craft-editor-paste') || 'clean'; } catch (e) { /* */ }
+    const PASTE = { clean: 'Paste: clean', keep: 'Paste: keep all', text: 'Paste: text only' };
+    const pasteSel = list('How pasting works (Ctrl+Shift+V: text only, always)', '📋 ' + PASTE[pasteMode], [['clean', 'Clean: bold, lists, tables, links stay; fonts and clutter go'], ['keep', 'Keep everything as it was'], ['text', 'Text only']], (v) => { pasteMode = v; try { localStorage.setItem('craft-editor-paste', v); } catch (e) { /* */ } pasteSel.options[0].textContent = '📋 ' + PASTE[v]; toast(PASTE[v]); });
+    if (has('history')) bar.append(G('history', btn('⌫', 'Clear formatting', () => cmd('removeFormat')), btn('↶', 'Undo (Ctrl+Z): typing, tables, shading, backgrounds', () => go(-1)), btn('↷', 'Redo (Ctrl+Y)', () => go(1)), pasteSel));
+    // ---- 🎨 the background panel: the page, the table or the chosen cells; a colour or a picture
+    function bgPanel() {
+      saveSel(); const inNow = tk.here(), cell = inNow || tk.lastCell(), tb = cell && cell.closest('table'), cells = tb ? tk.chosen(tb) : [];
+      const pop = h('div', { class: 'cre-pop', style: { display: 'grid', gap: '8px', width: '300px' } }); let target = !inNow ? 'page' : cells.length > 1 ? 'cells' : 'table';   // (the page, unless the cursor is in a table now)
+      const els = () => target === 'page' ? null : target === 'table' ? [tb] : (cells.length ? cells : [cell]);
+      const now = () => (target === 'page' ? (page || {}) : bgOf(els()[0]));
+      const apply = (b) => { flush(); if (target === 'page') setPage(b && (b.color || b.image) ? b : null); else { for (const el of els()) paintBg(el, b && (b.color || b.image) ? b : null); changed(); } };
+      const tg = h('div', { style: { display: 'flex', gap: '4px' } }); const tabs = [['page', 'Page'], ['table', 'Table'], ['cells', cells.length > 1 ? cells.length + ' cells' : 'Cell']];
+      const paintTabs = () => tg.querySelectorAll('button').forEach((b) => { const on = b.dataset.t === target; b.style.borderColor = on ? '#22d3ee' : ''; b.style.color = on ? '#22d3ee' : ''; });
+      for (const [k, n] of tabs) { const b = h('button', { type: 'button', disabled: k !== 'page' && !tb, title: k !== 'page' && !tb ? 'Put the cursor in a table first' : '', onclick: () => { target = k; paintTabs(); fitSel.value = now().fit || 'tile'; } }, n); b.dataset.t = k; tg.append(b); }
+      const col = colour(now().color || '#ffffff', (c, x) => apply(Object.assign({}, now(), { color: x && x.auto ? '' : c })), { title: 'The background colour', label: 'Colour', auto: 'transparent', tool: { visual: 'office', autoLabel: 'No colour' } });
+      const fitSel = h('select', { title: 'How the picture fills it', onchange: () => { const n = now(); if (n.image) apply(Object.assign({}, n, { fit: fitSel.value })); } }, [['tile', 'Tile'], ['fill', 'Fill (crop to fit)'], ['fit', 'Fit (whole picture)'], ['centre', 'Centre']].map(([v, n]) => h('option', { value: v }, n)));
+      fitSel.value = now().fit || 'tile';
+      const file = h('button', { type: 'button', onclick: () => { const i = h('input', { type: 'file', accept: 'image/*' }); i.onchange = () => { const f = i.files[0]; if (!f) return; const max = opts.pictureMax || 1.5e6; if (f.size > max) return toast('Background pictures: up to ' + (max / 1e6).toFixed(1) + ' MB'); const r = new FileReader(); r.onload = () => apply(Object.assign({}, now(), { image: r.result, fit: fitSel.value })); r.readAsDataURL(f); }; i.click(); } }, '🖼 Picture…');
+      const web = h('button', { type: 'button', onclick: async () => { const u = await ask('Background picture', 'The picture’s web address:', { input: { value: 'https://' } }); if (u && /^https?:\/\//.test(u)) apply(Object.assign({}, now(), { image: u, fit: fitSel.value })); } }, '🌐 From the web…');
+      const none = h('button', { type: 'button', onclick: () => apply(null) }, '✕ Remove');
+      const close = () => { pop.remove(); document.removeEventListener('pointerdown', out, true); }, out = (e) => { if (!pop.contains(e.target) && !e.target.closest('.cct-dlg')) close(); };
+      pop.append(h('b', null, '🎨 Background'), tg, h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' } }, col, file, web), h('div', { style: { display: 'flex', gap: '6px', alignItems: 'center' } }, h('span', { style: { fontSize: '12px', opacity: '.8' } }, 'Picture:'), fitSel, none),
+        h('div', { style: { fontSize: '11.5px', opacity: '.7' } }, 'A page background goes round the whole message (Outlook too). Many mail programs leave background pictures out: a colour is the safe choice.'),
+        h('div', { style: { display: 'flex', justifyContent: 'flex-end' } }, h('button', { type: 'button', onclick: close }, 'Close')));
+      document.body.append(pop); paintTabs(); const anchor = bar.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(innerWidth - 320, anchor.left + 40)) + 'px'; pop.style.top = Math.min(innerHeight - pop.offsetHeight - 8, anchor.bottom + 4) + 'px';
+      setTimeout(() => document.addEventListener('pointerdown', out, true));
+    }
     for (const g of new Set(EXTRA.map((x) => x.group))) if (!['style', 'font', 'paragraph', 'insert', 'table', 'history'].includes(g) && (has(g) || opts.allExtra !== false)) bar.append(G(g));   // (an app's own group)
     const tableBar = has('table') ? tk.tools : h('span');
-    const key = (e) => { if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return; const c = { l: 'justifyLeft', e: 'justifyCenter', r: 'justifyRight', j: 'justifyFull' }[e.key.toLowerCase()]; if (c && has('paragraph')) { e.preventDefault(); cmd(c); } };
-    ed.addEventListener('keydown', key); ed.addEventListener('input', changed);
-    return { ed, bar, tableBar, tools, cmd, focus: () => ed.focus(), html: () => ed.innerHTML, setHtml: (x) => { ed.innerHTML = x; changed(); }, text: () => ed.innerText,
-      destroy() { ed.removeEventListener('keydown', key); ed.removeEventListener('input', changed); bar.remove(); tableBar.remove(); } };
+    let shiftV = false;
+    const key = (e) => { if (!(e.ctrlKey || e.metaKey) || e.altKey) return; const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); return go(-1); } if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); return go(1); }
+      if (k === 'v') { shiftV = e.shiftKey; return; } if (e.shiftKey) return; const c = { l: 'justifyLeft', e: 'justifyCenter', r: 'justifyRight', j: 'justifyFull' }[e.key.toLowerCase()]; if (c && has('paragraph')) { e.preventDefault(); cmd(c); } };
+    const onInput = () => { soon(); if (opts.changed) opts.changed(); };
+    const onBefore = (e) => { if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') { e.preventDefault(); go(e.inputType === 'historyUndo' ? -1 : 1); } };
+    const onPaste = (e) => {
+      const cd = e.clipboardData; if (!cd) return; const htm = cd.getData('text/html'), text = cd.getData('text/plain'), mode = shiftV ? 'text' : pasteMode; shiftV = false;
+      const pics = [...(cd.files || [])].filter((f) => /^image\//.test(f.type));
+      if (!htm && pics.length) { e.preventDefault(); flush(); for (const f of pics) { if (f.size > (opts.pictureMax || 1.5e6)) { toast('Pictures in the text: up to ' + ((opts.pictureMax || 1.5e6) / 1e6).toFixed(1) + ' MB'); continue; } const r = new FileReader(); r.onload = () => { document.execCommand('insertImage', false, r.result); changed(); }; r.readAsDataURL(f); } return; }
+      if (mode === 'keep' || (!htm && mode !== 'text')) { flush(); setTimeout(changed); return; }
+      e.preventDefault(); flush();
+      if (mode === 'text' || !htm) document.execCommand('insertText', false, text); else document.execCommand('insertHTML', false, cleanHtml(htm));
+      changed();
+    };
+    ed.addEventListener('keydown', key); ed.addEventListener('input', onInput); ed.addEventListener('beforeinput', onBefore); ed.addEventListener('paste', onPaste);
+    unwrapPage(); record();
+    return { ed, bar, tableBar, tools, cmd, focus: () => ed.focus(), html, setHtml: (x) => { flush(); ed.innerHTML = x; setPage(null, true); unwrapPage(); changed(); }, text: () => ed.innerText,
+      undo: () => go(-1), redo: () => go(1), page: () => page, setPage,
+      destroy() { ed.removeEventListener('keydown', key); ed.removeEventListener('input', onInput); ed.removeEventListener('beforeinput', onBefore); ed.removeEventListener('paste', onPaste); bar.remove(); tableBar.remove(); } };
   }
   function mount(el, opts) {
     opts = Object.assign({ own: true }, opts || {}); css();
@@ -132,7 +237,7 @@
   // ---------------------------------------------------------------- ⊞ tables (Word-like): the table is a grid model (cells with their row,
   // column and spans), drawn again after each change, so merged cells always line up
   function tableKit(ed, T) {
-    const { changed, ask, toast, h: hh } = T;
+    const { changed, ask, toast, flush, h: hh } = T;
     const cellOf = (n) => { while (n && n !== ed) { if (n.nodeType === 1 && (n.tagName === 'TD' || n.tagName === 'TH')) return n; n = n.parentNode; } return null; };
     const here = () => { const s = document.getSelection(); return s.rangeCount ? cellOf(s.getRangeAt(0).startContainer) : null; };
     let last = null;   // (the cell the cursor was in: lists and pop-ups take the focus for a moment)
@@ -212,13 +317,13 @@
       if (on) tb.dataset.head = '1'; else delete tb.dataset.head; changed(); }
     function valign(v) { const el = cur(); if (!el) return; for (const td of chosen(tableOf(el))) td.style.verticalAlign = v; changed(); }
     ed.addEventListener('keydown', (e) => {   // Tab / Shift+Tab: the next / last cell (Tab in the last cell adds a row)
-      if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey) return; const td = here(); if (!td) return; e.preventDefault();
+      if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey) return; const td = here(); if (!td) return; e.preventDefault(); flush();
       const tb = tableOf(td), all = [...tb.querySelectorAll('td,th')].filter((x) => x.closest('table') === tb), i = all.indexOf(td);
       if (e.shiftKey) { if (i > 0) caret(all[i - 1], true); return; }
       if (i < all.length - 1) caret(all[i + 1], true); else { last = td; addRow(true); }
     });
-    const B = (label, title, fn) => hh('button', { type: 'button', title, onmousedown: (e) => e.preventDefault(), onclick: fn }, label);
-    const L = (title, first, items, fn) => hh('select', { title, onmousedown: () => { last = here() || last; }, onchange: (e) => { const v = e.target.value; e.target.value = ''; if (v) fn(v); } }, hh('option', { value: '' }, first), items.map(([v, t]) => hh('option', { value: v }, t)));
+    const B = (label, title, fn) => hh('button', { type: 'button', title, onmousedown: (e) => { e.preventDefault(); flush(); }, onclick: fn }, label);
+    const L = (title, first, items, fn) => hh('select', { title, onmousedown: () => { flush(); last = here() || last; }, onchange: (e) => { const v = e.target.value; e.target.value = ''; if (v) fn(v); } }, hh('option', { value: '' }, first), items.map(([v, t]) => hh('option', { value: v }, t)));
     const insertBtn = B('⊞ Table', 'Insert a table (pick its size)', () => {
       const s = document.getSelection(), keep = s.rangeCount && ed.contains(s.anchorNode) ? s.getRangeAt(0).cloneRange() : null;
       const pop = hh('div', { class: 'cre-pop' }), label = hh('div', { style: { font: '12px system-ui', marginBottom: '6px', opacity: '.8' } }, 'Table: point at the size');
@@ -244,9 +349,33 @@
       B('▤ Header', 'Header row on / off (the first row bold, light grey)', header),
       L('Vertical alignment in the cells', '↕ Cell', [['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']], valign));
     for (const x of EXTRA.filter((x) => x.group === 'table')) { try { const el = x.make(T); if (el) tools.append(el); } catch (e) { console.warn('CraftEditor tool ' + x.id, e); } }
-    const sync = () => { if (!ed.isConnected) return; const td = here(); if (td) last = td; tools.style.display = td || (last && last.isConnected && document.activeElement !== ed) ? '' : 'none'; };
+    // the chosen cells, marked while you drag across them (marks over the page, never in the text)
+    const marks = []; const clearMarks = () => { while (marks.length) marks.pop().remove(); };
+    function showMarks() {
+      clearMarks(); const s = document.getSelection(); if (!s.rangeCount || s.isCollapsed || !ed.contains(s.anchorNode)) return; const r = s.getRangeAt(0);
+      for (const tb of ed.querySelectorAll('table')) { if (!r.intersectsNode(tb)) continue; const cs = [...tb.querySelectorAll('td,th')].filter((td) => td.closest('table') === tb && r.intersectsNode(td)); if (cs.length < 2) continue;
+        for (const td of cs) { const b = td.getBoundingClientRect(), m = hh('div', { style: { position: 'fixed', left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px', background: 'rgba(34,211,238,.18)', outline: '1.5px solid #22d3ee', outlineOffset: '-1.5px', pointerEvents: 'none', zIndex: 2147482000 } }); document.body.append(m); marks.push(m); } }
+    }
+    addEventListener('scroll', clearMarks, true); addEventListener('resize', clearMarks);
+    // the column width: drag a cell's right edge
+    let sizing = false, edge = null;   // edge: { td, side } under the pointer (a shared border belongs to either cell)
+    ed.addEventListener('mousemove', (e) => {
+      if (sizing) return; const td = e.target.closest && e.target.closest('td,th'); edge = null;
+      if (td && ed.contains(td)) { const b = td.getBoundingClientRect(); if (Math.abs(e.clientX - b.right) < 5) edge = { td, side: 'right' }; else if (Math.abs(e.clientX - b.left) < 5) edge = { td, side: 'left' }; }
+      if (edge && edge.side === 'left') { const m = model(tableOf(edge.td)), x = at(m, edge.td); if (!x || x.c === 0) edge = null; }
+      ed.style.cursor = edge ? 'col-resize' : (ed.style.cursor === 'col-resize' ? '' : ed.style.cursor);
+    });
+    ed.addEventListener('mousedown', (e) => {
+      if (!edge || e.button) return; e.preventDefault(); flush();
+      const m = model(tableOf(edge.td)), x = at(m, edge.td), col = edge.side === 'right' ? x.c + x.cs - 1 : x.c - 1;
+      const same = m.cells.filter((y) => y.c === col && y.cs === 1), set = same.length ? same : m.cells.filter((y) => y.c + y.cs - 1 === col), x0 = e.clientX, w0 = set[0].el.getBoundingClientRect().width; sizing = true;
+      const mv = (ev) => { const w = Math.max(24, Math.round(w0 + ev.clientX - x0)); for (const y of set) y.el.style.width = w + 'px'; };
+      const up = () => { sizing = false; edge = null; ed.style.cursor = ''; removeEventListener('mousemove', mv); removeEventListener('mouseup', up); changed(); };
+      addEventListener('mousemove', mv); addEventListener('mouseup', up);
+    });
+    const sync = () => { if (!ed.isConnected) { clearMarks(); return; } const td = here(); if (td) last = td; tools.style.display = td || (last && last.isConnected && document.activeElement !== ed) ? '' : 'none'; showMarks(); };
     document.addEventListener('selectionchange', sync);
-    return { insertBtn, tools, here, insert, merge, split, addRow, addCol, del };
+    return { insertBtn, tools, here, insert, merge, split, addRow, addCol, del, chosen, lastCell: () => (last && last.isConnected ? last : null) };
   }
   const register = (id, d) => { const i = EXTRA.findIndex((x) => x.id === id); const v = Object.assign({ id, group: 'insert' }, d); if (i >= 0) EXTRA[i] = v; else EXTRA.push(v); };
   window.CraftEditor = { v: 1, attach, mount, register, fonts: FONTS.map(([v, n]) => ({ value: v, name: n })) };
