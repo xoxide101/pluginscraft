@@ -3,7 +3,8 @@
      visual    how you pick: rings (triangle, square), wheels, squares, spectrums, by channel, sliders, an Office-style menu,
                a honeycomb, a paint grid, named swatches, harmonies, five-colour schemes, from a picture or the screen
      palette   which colours: 'auto' (the visual's own), web names, standard, the Craft theme, the screen-depth palettes,
-               the art media (craft-colors.js), My swatches, recent, a picture's colours, a harmony, or your own list
+               the art media (craft-colors.js), My swatches, recent (the last ten used), slots 0-9, the Temp tray,
+               your own saved palettes (Temp › Save as palette…), a picture's colours, a harmony, or your own list
      bits      the colour depth everything snaps to: true colour, 65,536 … 16, 4, 2
    A field visual (a square, a wheel...) snaps to the palette when one is chosen; a set visual (the menu, honeycomb, grid,
    swatches) lays the palette out.
@@ -95,6 +96,12 @@
     const have = new Set(l.map((x) => hex(x[1]))); return l.concat(GREYS.filter((g) => !have.has(hex(g[1])))); };   // (every palette gets white, greys and black)
   const PAIRS = [{ id: 'white-on-black', label: 'White on black', text: '#FFFFFF', back: '#000000' }, { id: 'black-on-white', label: 'Black on white', text: '#000000', back: '#FFFFFF' }];
   const RECENT = 'craft-colour-recent', MINE = 'craft-my-swatches', FAVS = 'craft-colour-schemes', IMGPAL = 'craft-colour-picture', LASTSCHEME = 'craft-colour-scheme';
+  const SLOTS = 'craft-colour-slots', TEMP = 'craft-colour-temp', PALS = 'craft-colour-palettes', RECENT_MAX = 10;
+  // Recent: only colours you used (OK, or kept a moment), the last ten. Slots 0-9: ten places you fill yourself.
+  // Temp: a tray while you build a set; Save as palette… makes it one of your own palettes (in the palette list, Yours).
+  const addRecent = (h) => { if (!h) return; const l = (ls(RECENT, []) || []).filter((x) => x !== h); l.unshift(h); lsSet(RECENT, l.slice(0, RECENT_MAX)); };
+  const slots = () => { const s = ls(SLOTS, []) || []; return Array.from({ length: 10 }, (_, i) => (s[i] && parse(s[i]) ? s[i] : null)); };
+  const userPals = () => (ls(PALS, []) || []).filter((p) => p && p.name && Array.isArray(p.colours));
   const named = (list, prefix) => list.map((rgb, i) => [(prefix || '') + hex(rgb), rgb]);
   function palettes(o) {   // [{ id, name, group, list() → [[name, rgb]] | null }]
     const P = [{ id: 'auto', name: 'The visual’s own colours', group: 'Any', list: () => null },
@@ -104,7 +111,10 @@
     for (const b of BITS) if (b.pal || (b.ch && b.ch.reduce((s, x) => s + x, 0) <= 9)) P.push({ id: 'bits:' + b.id, name: b.name.replace(/ \(.*?\)/, '') + ' (' + b.name.match(/\((.*)\)/)[1] + ')', group: 'Screen colours', greys: 'few', list: () => named(b.pal ? b.pal() : cube(...b.ch.map((c) => 1 << c))) });
     const M = window.CraftMedia; if (M && M.sets) for (const m of M.sets) P.push({ id: 'media:' + m.id, name: (m.icon ? m.icon + ' ' : '') + m.name + ' (' + m.colours.length + ')', group: 'Art media', greys: true, media: m.id, list: () => m.colours.map(([n, h]) => [n, hx(h)]) });
     P.push({ id: 'mine', name: 'My swatches', group: 'Yours', list: () => (ls(MINE, []) || []).filter((s) => s && parse(s.hex)).map((s) => [s.name || s.hex, parse(s.hex).rgb]) },
-      { id: 'recent', name: 'Recent colours', group: 'Yours', list: () => (ls(RECENT, []) || []).map((h) => [h, hx(h)]) },
+      { id: 'recent', name: 'Recent colours', group: 'Yours', list: () => (ls(RECENT, []) || []).slice(0, RECENT_MAX).map((h) => [h, hx(h)]) },
+      { id: 'slots', name: 'Slots 0-9', group: 'Yours', list: () => slots().map((h, i) => (h ? ['Slot ' + i + '  ' + h, hx(h)] : null)).filter(Boolean) },
+      { id: 'temp', name: 'Temp (the tray)', group: 'Yours', list: () => (ls(TEMP, []) || []).map((h) => [h, hx(h)]) },
+      ...userPals().map((p) => ({ id: 'user:' + p.name, name: '★ ' + p.name + ' (' + p.colours.length + ')', group: 'Yours', user: p.name, list: () => { const q = userPals().find((x) => x.name === p.name); return q ? q.colours.filter((h) => parse(h)).map((h, i) => [p.name + ' ' + (i + 1) + '  ' + h, hx(h)]) : []; } })),
       { id: 'picture', name: 'From the last picture', group: 'Yours', greys: true, list: () => (ls(IMGPAL, []) || []).map((h) => [h, hx(h)]) },
       { id: 'scheme', name: 'The last harmony or scheme', group: 'Yours', greys: true, list: () => { const s = ls(LASTSCHEME, null); return s ? s.colours.map((h, i) => [s.name + ' ' + (i + 1), hx(h)]) : []; } });
     if (o && o.colours) P.push({ id: 'custom', name: o.coloursName || 'This app’s colours', group: 'Yours', greys: o.greys !== false, list: () => o.colours.map((c, i) => Array.isArray(c) && typeof c[0] === 'string' ? [c[0], parse(c[1]).rgb] : [typeof c === 'string' ? c : 'Colour ' + (i + 1), parse(c).rgb]) });
@@ -130,6 +140,8 @@
 .cct-chips{display:flex;flex-wrap:wrap;gap:4px}
 .cct-chip{width:20px;height:20px;border-radius:5px;border:1px solid rgba(127,127,127,.5);cursor:pointer;padding:0;flex:none}
 .cct-chip.on{outline:2px solid #22d3ee;outline-offset:1px}
+.cct-slot{width:24px;height:24px;font:600 11px system-ui,sans-serif;display:flex;align-items:center;justify-content:center}
+.cct-slot.empty{background:repeating-linear-gradient(45deg,transparent 0 4px,rgba(127,127,127,.18) 4px 6px);color:inherit;opacity:.75;border-style:dashed}
 .cct-btn{background:rgba(127,127,127,.14);color:inherit;border:1px solid rgba(127,127,127,.4);border-radius:7px;padding:4px 9px;cursor:pointer;font:inherit}
 .cct-btn.on{border-color:#22d3ee;color:#22d3ee}
 .cct-check{background:conic-gradient(#bbb 25%,#fff 0 50%,#bbb 0 75%,#fff 0) 0 0/10px 10px}
@@ -509,7 +521,36 @@
     add.onclick = () => { const c = info(), l = (ls(MINE, []) || []).filter((s) => s.hex !== c.hex); l.push({ name: NM || c.hex, hex: c.hex, note: '' }); lsSet(MINE, l); paintFoot(); };
     mineRow.append(mk('span', 'cct-lbl', 'My swatches:'), mineChips, add);
     const recRow = mk('div', 'cct-row'), recChips = mk('div', 'cct-chips'); recRow.append(mk('span', 'cct-lbl', 'Recent:'), recChips);
-    if (o.saved !== false) foot.append(mineRow, recRow);
+    const slotRow = mk('div', 'cct-row'), slotChips = mk('div', 'cct-chips'); slotRow.append(mk('span', 'cct-lbl', 'Slots:'), slotChips);
+    slotRow.title = 'Click a slot to use it (an empty one keeps this colour). Right-click: put this colour there. Shift+right-click: empty it. Keys 0-9 use a slot, Shift+0-9 fills it';
+    const tempRow = mk('div', 'cct-row'), tempChips = mk('div', 'cct-chips'), tAdd = mk('button', 'cct-btn', '+ Temp'), tSave = mk('button', 'cct-btn', 'Save as palette…'), tClear = mk('button', 'cct-btn', 'Clear');
+    tAdd.type = tSave.type = tClear.type = 'button'; tAdd.title = 'Put this colour in the tray (right-click a tray colour to take it out)'; tSave.title = 'Keep the tray as one of your palettes (in the palette list under Yours)';
+    tempRow.append(mk('span', 'cct-lbl', 'Temp:'), tempChips, tAdd, tSave, tClear);
+    tAdd.onclick = () => { const l = ls(TEMP, []) || []; if (!l.includes(info().hex)) l.push(info().hex); lsSet(TEMP, l.slice(-64)); paintFoot(); };
+    tClear.onclick = () => { if ((ls(TEMP, []) || []).length && !confirm('Empty the Temp tray?')) return; lsSet(TEMP, []); paintFoot(); };
+    tSave.onclick = () => saveTemp();
+    function saveTemp(asName) {
+      const l = ls(TEMP, []) || []; if (!l.length) return toast('The tray is empty: + Temp puts colours in it');
+      let n = asName || prompt('A name for this palette', 'My palette ' + (userPals().length + 1)); if (!n) return; n = n.trim().slice(0, 60); if (!n) return;
+      const all = userPals(), had = all.some((p) => p.name === n); if (had && !asName && !confirm('“' + n + '” is there already. Put the tray in its place?')) return;
+      lsSet(PALS, [...all.filter((p) => p.name !== n), { name: n, colours: l.slice(), made: new Date().toISOString() }]);
+      toast('Saved: ' + n + ' (' + l.length + ' colours), in the palette list under Yours'); refreshPals('user:' + n);
+    }
+    function refreshPals(id) { fill(selP, palList(), id || palette); if (id) { save('palette', id); setPalette(id); } palTools(); }
+    // your own palettes: edit in the tray, or delete (beside the palette list when one of yours is chosen)
+    const pEdit = mk('button', 'cct-btn', '✎'), pDel = mk('button', 'cct-btn', '🗑'); pEdit.type = pDel.type = 'button';
+    pEdit.title = 'Put this palette in the Temp tray to change it, then Save as palette… with the same name'; pDel.title = 'Delete this palette of yours';
+    const userOf = () => (palList().find((p) => p.id === palette) || {}).user;
+    pEdit.onclick = () => { const u = userOf(), p = userPals().find((x) => x.name === u); if (!p) return; lsSet(TEMP, p.colours.slice()); paintFoot(); toast('“' + u + '” is in the Temp tray: change it, then Save as palette… with the same name'); };
+    pDel.onclick = () => { const u = userOf(); if (!u || !confirm('Delete your palette “' + u + '”?')) return; lsSet(PALS, userPals().filter((p) => p.name !== u)); refreshPals('auto'); toast('Deleted: ' + u); };
+    function palTools() { const u = !!userOf() && !lock.includes('palette'); pEdit.style.display = pDel.style.display = u ? '' : 'none'; }
+    if (!lock.includes('palette')) top.append(pEdit, pDel);
+    function slotUse(i, store) {
+      const s = slots();
+      if (store || !s[i]) { s[i] = info().hex; lsSet(SLOTS, s); paintFoot(); return toast('Slot ' + i + ': ' + s[i]); }
+      const p = parse(s[i]); if (p) T.setRGB(p.rgb, 'pick', 'Slot ' + i);
+    }
+    if (o.saved !== false) foot.append(slotRow, tempRow, mineRow, recRow);
     root.append(top, area, foot); el.append(root);
     let toastT = 0; const tip = mk('div', 'cct-lbl'); tip.style.minHeight = '14px'; foot.append(tip);
     function toast(t) { tip.textContent = t; clearTimeout(toastT); toastT = setTimeout(() => { tip.textContent = ''; }, 3500); if (o.toast) o.toast(t); }
@@ -518,15 +559,24 @@
       if (aR) { const v = Math.round(A * 100); if (document.activeElement !== aR) aR.value = v; if (document.activeElement !== aN) aN.value = v; aR.style.background = 'linear-gradient(90deg,transparent,' + c.hex + '),conic-gradient(#bbb 25%,#fff 0 50%,#bbb 0 75%,#fff 0) 0 0/10px 10px'; }
       if (o.saved !== false) {
         mineChips.replaceChildren(...(ls(MINE, []) || []).filter((s) => s && parse(s.hex)).slice(-24).map((s) => { const b = chip(T, parse(s.hex).rgb, s.name); b.oncontextmenu = (e) => { e.preventDefault(); lsSet(MINE, (ls(MINE, []) || []).filter((x) => !(x.hex === s.hex && x.name === s.name))); paintFoot(); }; return b; }));
-        recChips.replaceChildren(...(ls(RECENT, []) || []).slice(0, 16).map((h) => chip(T, hx(h), h)));
+        recChips.replaceChildren(...(ls(RECENT, []) || []).slice(0, RECENT_MAX).map((h) => chip(T, hx(h), h)));
+        slotChips.replaceChildren(...slots().map((h, i) => {
+          const b = h ? chip(T, hx(h), 'Slot ' + i) : mk('button', 'cct-chip empty'); b.type = 'button'; b.classList.add('cct-slot'); b.textContent = i;
+          if (h) { const p = hx(h); b.style.color = (p[0] * 299 + p[1] * 587 + p[2] * 114) / 1000 > 140 ? '#000' : '#fff'; b.title = 'Slot ' + i + '  ' + h; } else b.title = 'Slot ' + i + ' (empty): click to keep this colour here';
+          b.onclick = () => slotUse(i, false);
+          b.oncontextmenu = (e) => { e.preventDefault(); if (e.shiftKey) { const s = slots(); s[i] = null; lsSet(SLOTS, s); paintFoot(); } else slotUse(i, true); };
+          return b; }));
+        tempChips.replaceChildren(...(ls(TEMP, []) || []).filter((h) => parse(h)).map((h) => { const b = chip(T, hx(h), h); b.oncontextmenu = (e) => { e.preventDefault(); lsSet(TEMP, (ls(TEMP, []) || []).filter((x) => x !== h)); paintFoot(); }; return b; }));
+        tSave.disabled = tClear.disabled = !tempChips.children.length; tSave.style.opacity = tClear.style.opacity = tSave.disabled ? '.5' : '';
         recRow.style.display = recChips.children.length ? '' : 'none';
       }
     }
     function changed(how) {
       if (inst) inst.update(false); paintFoot();
       const c = info(); if (o.onChange) o.onChange(c);
-      if (how === 'pick') { const l = (ls(RECENT, []) || []).filter((h) => h !== c.hex); l.unshift(c.hex); lsSet(RECENT, l.slice(0, 20)); if (o.onPick) o.onPick(c); paintFoot(); }
+      if (how === 'pick') { clearTimeout(recT); recT = setTimeout(() => { addRecent(info().hex); paintFoot(); }, 2500); if (o.onPick) o.onPick(c); paintFoot(); }
     }
+    let recT = 0;
     const T = {
       o, alphaOn, get hsv() { return [H, S, V]; }, get a() { return A; },
       raw, rgb: () => snap(raw()), hex: () => hex(snap(raw())), show: (rgb) => (bits === 'true' ? R(rgb) : bitsSnap(rgb, bits)), fast, toast,
@@ -542,11 +592,12 @@
       extra(x) { const c = Object.assign(info(), { extra: x.id, text: x.text, back: x.back, rgb: parse(x.back).rgb, hex: hex(parse(x.back).rgb), css: x.back }); if (o.onPick) o.onPick(c); }
     };
     function setVisual(id) { const v = VIS.find((x) => x.id === id); if (!v) return; visual = id; cur = v; cache = new Map(); area.replaceChildren(); inst = v.make(area, T) || { update() {} }; selV.value = id; selP.disabled = kind() === 'free'; inst.update(true); paintFoot(); }
-    function setPalette(id) { palette = id; const p = palList().find((x) => x.id === id); palRGB = id === 'auto' || !p ? null : (p.greys ? withGreys(p.list() || [], p.greys) : (p.list() || [])).map((x) => x[1]); cache = new Map(); selP.value = id; if (cur) setVisual(visual); }
+    function setPalette(id) { palette = id; setTimeout(palTools); const p = palList().find((x) => x.id === id); palRGB = id === 'auto' || !p ? null : (p.greys ? withGreys(p.list() || [], p.greys) : (p.list() || [])).map((x) => x[1]); cache = new Map(); selP.value = id; if (cur) setVisual(visual); }
     function setBits(id) { bits = bitOf(id); cache = new Map(); selB.value = bits; if (cur) setVisual(visual); else paintFoot(); }
     const bitOf = (id) => bitsOf(id).id;
     fillAll(); setPalette(palette); setVisual(visual); was = snap(raw());
-    return { get: info, set(v) { const p = parse(v); if (p) { A = p.a; T.setRGB(p.rgb, 'set'); } }, setVisual, setPalette, setBits, el: root, destroy() { root.remove(); } };
+    palTools();
+    return { slot: slotUse, used(h) { clearTimeout(recT); addRecent(h || info().hex); }, get: info, set(v) { const p = parse(v); if (p) { A = p.a; T.setRGB(p.rgb, 'set'); } }, setVisual, setPalette, setBits, el: root, destroy() { root.remove(); } };
   }
   // ---------------------------------------------------------------- the tool in a window: a Promise of the picked colour, or null
   function open(opts) {
@@ -554,8 +605,10 @@
     return new Promise((done) => {
       css(); const back = mk('div', 'cct-dlg'), card = mk('div', 'cct-card'); back.append(card); document.body.append(back);
       if (opts.anchor && opts.anchor.getBoundingClientRect) { const r = opts.anchor.getBoundingClientRect(); back.style.background = 'transparent'; back.style.display = 'block'; card.style.position = 'fixed'; card.style.left = Math.max(8, Math.min(innerWidth - 300, r.left)) + 'px'; card.style.top = Math.min(innerHeight - 200, r.bottom + 4) + 'px'; card.style.width = 'auto'; card.style.maxWidth = 'min(560px,94vw)'; }
-      let last = null, fin = false; const end = (v) => { if (fin) return; fin = true; back.remove(); removeEventListener('keydown', key, true); done(v); };
-      const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); end(null); } }; addEventListener('keydown', key, true);
+      let last = null, fin = false; const end = (v) => { if (fin) return; fin = true; if (v && t && !v.auto && !v.extra) t.used(v.hex); back.remove(); removeEventListener('keydown', key, true); done(v); };
+      const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); end(null); return; }
+        const m = /^Digit(\d)$/.exec(e.code); if (m && t && !e.ctrlKey && !e.altKey && !e.metaKey && !(e.target.closest && e.target.closest('input,textarea,select,[contenteditable]'))) { e.preventDefault(); e.stopPropagation(); t.slot(+m[1], e.shiftKey); } };
+      addEventListener('keydown', key, true);
       back.addEventListener('pointerdown', (e) => { if (e.target === back) end(null); });
       if (opts.keepFocus !== false) card.addEventListener('mousedown', (e) => { if (!e.target.closest('input,select,textarea')) e.preventDefault(); });   // (the text being edited keeps its selection)
       let t = null; const quick = () => t && (VIS.find((v) => v.id === t.get().visual) || {}).kind === 'set';
