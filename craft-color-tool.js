@@ -90,21 +90,23 @@
     ['Pumpkin pie', '3A2618 754043 C97C5D E9B872 FBE7C6'], ['Mint chip', '1D3125 2F5D50 5FA88B B8E0D2 F1FAF6'], ['Neon sign', '120E2B FF2E88 FFB800 00F0FF 9D4EDD'], ['Desert road', '4E3B31 A26B4C D9A066 EED6A8 7A8B8C'],
     ['Blueprint', '0A2540 13406B 2E6CA4 8DB7E0 E8F1FA'], ['Cherry blossom', '5E2B3A B5495B F28FA0 FBC7D0 FFF0F3'], ['Forest floor', '1F2A1D 3E4E2C 6B7F3A A69F5D D9CBA0'], ['Retro diner', 'D7263D F46036 2E294E 1B998B C5D86D']]
     .map(([n, s]) => ({ name: n, colours: s.split(' ').map(hx) }));
+  const GREYS = [['White', 255], ['Grey 5%', 242], ['Grey 15%', 217], ['Grey 25%', 191], ['Grey 35%', 166], ['Grey 50%', 128], ['Grey 65%', 89], ['Grey 75%', 64], ['Grey 85%', 38], ['Black', 0]].map(([n, v]) => [n, [v, v, v]]);
+  const withGreys = (l) => { const have = new Set(l.map((x) => hex(x[1]))); return l.concat(GREYS.filter((g) => !have.has(hex(g[1])))); };   // (every palette gets white, greys and black)
   const PAIRS = [{ id: 'white-on-black', label: 'White on black', text: '#FFFFFF', back: '#000000' }, { id: 'black-on-white', label: 'Black on white', text: '#000000', back: '#FFFFFF' }];
   const RECENT = 'craft-colour-recent', MINE = 'craft-my-swatches', FAVS = 'craft-colour-schemes', IMGPAL = 'craft-colour-picture', LASTSCHEME = 'craft-colour-scheme';
   const named = (list, prefix) => list.map((rgb, i) => [(prefix || '') + hex(rgb), rgb]);
   function palettes(o) {   // [{ id, name, group, list() → [[name, rgb]] | null }]
     const P = [{ id: 'auto', name: 'The visual’s own colours', group: 'Any', list: () => null },
-      { id: 'web', name: 'Web colours (' + WEB.length + ' names)', group: 'Named', list: () => webList || (webList = WEB.map((n) => [nice(n), parse(n).rgb])) },
-      { id: 'standard', name: 'Standard colours (10)', group: 'Named', list: () => STANDARD },
-      { id: 'theme', name: 'Craft theme (10)', group: 'Named', list: () => THEME }];
+      { id: 'web', name: 'Web colours (' + WEB.length + ' names)', group: 'Named', greys: true, list: () => webList || (webList = WEB.map((n) => [nice(n), parse(n).rgb])) },
+      { id: 'standard', name: 'Standard colours (10)', group: 'Named', greys: true, list: () => STANDARD },
+      { id: 'theme', name: 'Craft theme (10)', group: 'Named', greys: true, list: () => THEME }];
     for (const b of BITS) if (b.pal || (b.ch && b.ch.reduce((s, x) => s + x, 0) <= 9)) P.push({ id: 'bits:' + b.id, name: b.name.replace(/ \(.*?\)/, '') + ' (' + b.name.match(/\((.*)\)/)[1] + ')', group: 'Screen colours', list: () => named(b.pal ? b.pal() : cube(...b.ch.map((c) => 1 << c))) });
-    const M = window.CraftMedia; if (M && M.sets) for (const m of M.sets) P.push({ id: 'media:' + m.id, name: (m.icon ? m.icon + ' ' : '') + m.name + ' (' + m.colours.length + ')', group: 'Art media', media: m.id, list: () => m.colours.map(([n, h]) => [n, hx(h)]) });
+    const M = window.CraftMedia; if (M && M.sets) for (const m of M.sets) P.push({ id: 'media:' + m.id, name: (m.icon ? m.icon + ' ' : '') + m.name + ' (' + m.colours.length + ')', group: 'Art media', greys: true, media: m.id, list: () => m.colours.map(([n, h]) => [n, hx(h)]) });
     P.push({ id: 'mine', name: 'My swatches', group: 'Yours', list: () => (ls(MINE, []) || []).filter((s) => s && parse(s.hex)).map((s) => [s.name || s.hex, parse(s.hex).rgb]) },
       { id: 'recent', name: 'Recent colours', group: 'Yours', list: () => (ls(RECENT, []) || []).map((h) => [h, hx(h)]) },
-      { id: 'picture', name: 'From the last picture', group: 'Yours', list: () => (ls(IMGPAL, []) || []).map((h) => [h, hx(h)]) },
-      { id: 'scheme', name: 'The last harmony or scheme', group: 'Yours', list: () => { const s = ls(LASTSCHEME, null); return s ? s.colours.map((h, i) => [s.name + ' ' + (i + 1), hx(h)]) : []; } });
-    if (o && o.colours) P.push({ id: 'custom', name: o.coloursName || 'This app’s colours', group: 'Yours', list: () => o.colours.map((c, i) => Array.isArray(c) && typeof c[0] === 'string' ? [c[0], parse(c[1]).rgb] : [typeof c === 'string' ? c : 'Colour ' + (i + 1), parse(c).rgb]) });
+      { id: 'picture', name: 'From the last picture', group: 'Yours', greys: true, list: () => (ls(IMGPAL, []) || []).map((h) => [h, hx(h)]) },
+      { id: 'scheme', name: 'The last harmony or scheme', group: 'Yours', greys: true, list: () => { const s = ls(LASTSCHEME, null); return s ? s.colours.map((h, i) => [s.name + ' ' + (i + 1), hx(h)]) : []; } });
+    if (o && o.colours) P.push({ id: 'custom', name: o.coloursName || 'This app’s colours', group: 'Yours', greys: o.greys !== false, list: () => o.colours.map((c, i) => Array.isArray(c) && typeof c[0] === 'string' ? [c[0], parse(c[1]).rgb] : [typeof c === 'string' ? c : 'Colour ' + (i + 1), parse(c).rgb]) });
     return P;
   }
 
@@ -283,7 +285,7 @@
       : l > 0.8 ? [[dk(0.05), 'darker 5%'], [dk(0.15), 'darker 15%'], [dk(0.25), 'darker 25%'], [dk(0.35), 'darker 35%'], [dk(0.5), 'darker 50%']]
         : [[lt(0.8), 'lighter 80%'], [lt(0.6), 'lighter 60%'], [lt(0.4), 'lighter 40%'], [dk(0.25), 'darker 25%'], [dk(0.5), 'darker 50%']]; };
   function office(area, T) {
-    const list = T.list(), base = list || (T.o.theme ? T.o.theme.map((c, i) => [Array.isArray(c) ? c[0] : 'Theme ' + (i + 1), parse(Array.isArray(c) ? c[1] : c).rgb]) : THEME);
+    const list = T.listRaw(), base = list || (T.o.theme ? T.o.theme.map((c, i) => [Array.isArray(c) ? c[0] : 'Theme ' + (i + 1), parse(Array.isArray(c) ? c[1] : c).rgb]) : THEME);
     const el = mk('div', 'cct-menu'), cols = () => mk('div', 'cols');
     if (T.o.auto !== false) { const ar = parse(T.o.auto || '#000000').rgb, b = mk('button', 'cct-btn'); b.type = 'button'; b.style.cssText = 'display:flex;gap:8px;align-items:center;text-align:left'; const sw = mk('i'); sw.style.cssText = 'width:16px;height:16px;border:1px solid rgba(127,127,127,.6);background:' + hex(ar); b.append(sw, document.createTextNode(T.o.autoLabel || 'Automatic')); b.onclick = () => T.auto(ar); el.append(b); }
     const ex = T.o.extras === true ? PAIRS : Array.isArray(T.o.extras) ? T.o.extras : [];
@@ -297,6 +299,7 @@
       sub.style.marginTop = '4px'; el.append(top, sub);
     } else { const g = cols(); for (const [n, rgb] of base) g.append(chip(T, rgb, n)); el.append(g); }
     if (!list || T.palId() !== 'standard') { el.append(mk('h4', null, 'Standard colours')); const s = cols(); for (const [n, rgb] of STANDARD) s.append(chip(T, rgb, n)); el.append(s); }
+    if (T.palId() === 'auto' || !/^bits:/.test(T.palId())) { el.append(mk('h4', null, 'Greys')); const g = cols(); for (const [n, rgb] of GREYS) g.append(chip(T, rgb, n)); el.append(g); }
     const rec = (ls(RECENT, []) || []).slice(0, 10); if (rec.length) { el.append(mk('h4', null, 'Recent colours')); const r = cols(); for (const h of rec) r.append(chip(T, hx(h), h)); el.append(r); }
     if (T.canMore()) { const m = mk('button', 'cct-btn', '🎨 More colours…'); m.type = 'button'; m.style.textAlign = 'left'; m.onclick = () => T.more(); el.append(m); }
     area.append(el); return { update() { markOn(el, T); } };
@@ -528,7 +531,8 @@
       setHSV(h, s, v, how) { H = ((h % 360) + 360) % 360; S = cl(s); V = cl(v); EX = null; NM = ''; changed(how); },
       setRGB(rgb, how, name) { rgb = R(rgb); const [h, s, v] = rgb2hsv(rgb); if (s > 0.0001 && v > 0.0001) H = h; if (v > 0.0001) S = s; V = v; EX = rgb; NM = name || ''; changed(how); },
       setA(a, how) { A = cl(a); changed(how); }, pick: () => changed('pick'),
-      list: () => (palette === 'auto' ? null : (palList().find((p) => p.id === palette) || { list: () => null }).list()), palId: () => palette,
+      list: () => { if (palette === 'auto') return null; const p = palList().find((x) => x.id === palette); if (!p) return null; const l = p.list() || []; return p.greys ? withGreys(l) : l; },
+      listRaw: () => (palette === 'auto' ? null : (palList().find((p) => p.id === palette) || { list: () => null }).list()), palId: () => palette,
       palName: () => (palList().find((p) => p.id === palette) || { name: '' }).name, palMedia: () => (palList().find((p) => p.id === palette) || {}).media,
       usePalette(id) { if (!palList().some((p) => p.id === id)) return toast('That palette is not offered here'); save('palette', id); fill(selP, palList(), id); setPalette(id); toast('Palette: ' + T.palName()); },
       canMore: () => visList().some((v) => (v.kind || 'field') === 'field'), more() { const m = first((x) => visList().some((v) => v.id === x && (v.kind || 'field') === 'field'), o.more, keep.more, 'square', 'triangle') || visList().find((v) => (v.kind || 'field') === 'field').id; setVisual(m); if (o.onMore) o.onMore(m); },
@@ -536,7 +540,7 @@
       extra(x) { const c = Object.assign(info(), { extra: x.id, text: x.text, back: x.back, rgb: parse(x.back).rgb, hex: hex(parse(x.back).rgb), css: x.back }); if (o.onPick) o.onPick(c); }
     };
     function setVisual(id) { const v = VIS.find((x) => x.id === id); if (!v) return; visual = id; cur = v; cache = new Map(); area.replaceChildren(); inst = v.make(area, T) || { update() {} }; selV.value = id; selP.disabled = kind() === 'free'; inst.update(true); paintFoot(); }
-    function setPalette(id) { palette = id; const p = palList().find((x) => x.id === id); palRGB = id === 'auto' || !p ? null : (p.list() || []).map((x) => x[1]); cache = new Map(); selP.value = id; if (cur) setVisual(visual); }
+    function setPalette(id) { palette = id; const p = palList().find((x) => x.id === id); palRGB = id === 'auto' || !p ? null : (p.greys ? withGreys(p.list() || []) : (p.list() || [])).map((x) => x[1]); cache = new Map(); selP.value = id; if (cur) setVisual(visual); }
     function setBits(id) { bits = bitOf(id); cache = new Map(); selB.value = bits; if (cur) setVisual(visual); else paintFoot(); }
     const bitOf = (id) => bitsOf(id).id;
     fillAll(); setPalette(palette); setVisual(visual); was = snap(raw());
@@ -562,6 +566,6 @@
       const cancel = mk('button', 'cct-btn', 'Cancel'), ok = mk('button', 'cct-btn on', 'OK'); cancel.type = ok.type = 'button'; cancel.onclick = () => end(null); ok.onclick = () => end(last); row.append(cancel, ok); card.append(row);
     });
   }
-  window.CraftColorTool = { v: 1, pairs: PAIRS, mount, open, register, get visuals() { return VIS.map((v) => ({ id: v.id, name: v.name, group: v.group, kind: v.kind || 'field' })); }, palettes: (o) => palettes(o).map((p) => ({ id: p.id, name: p.name, group: p.group })), bits: BITS.map((b) => ({ id: b.id, name: b.name })),
+  window.CraftColorTool = { v: 1, pairs: PAIRS, greys: GREYS.map(([n, c]) => [n, hex(c)]), mount, open, register, get visuals() { return VIS.map((v) => ({ id: v.id, name: v.name, group: v.group, kind: v.kind || 'field' })); }, palettes: (o) => palettes(o).map((p) => ({ id: p.id, name: p.name, group: p.group })), bits: BITS.map((b) => ({ id: b.id, name: b.name })),
     snap: (rgb, pal, b) => { let c = R(parse(rgb).rgb); const p = pal && pal !== 'auto' ? palettes().find((x) => x.id === pal) : null; if (p) c = nearest(c, p.list().map((x) => x[1])); return b && b !== 'true' ? bitsSnap(c, b) : c; }, parse, hex, harmony: (c, rule) => harmonyOf(rgb2hsv(parse(c).rgb), rule).map(hex) };
 })();
