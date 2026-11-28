@@ -1,6 +1,6 @@
 /* written by craft-deploy/sync-includes.py: the shared parts and where every app stands */
 window.CraftIncludes = {
- "at": "2026-11-28 08:33",
+ "at": "2026-11-28 08:52",
  "parts": {
   "craft-account.js": {
    "sha256": "4f2301e58044c9cd6db1134419b879bdbf552263e77e66980d6d24d01eb072e4",
@@ -104,14 +104,15 @@ window.CraftIncludes = {
    "bytes": 10461
   },
   "craft-editor.js": {
-   "sha256": "afcf9f8dc561d9b8c797ec765c3468dfa57dc8a1110d0a7ca4faa47689b0851a",
+   "sha256": "8036e43026650c359c3d98d76221fd8912a6539487517b558240d3ae11995c6e",
    "history": [
     "e4276e21f5e0d1e401c91a31e2d24013b0a443d339a3df104c51d9fed33b5f71",
-    "36f3e126ebf71f5e9a8be95b6aa63917748c0da6f3aff52be86c55332e923b36"
+    "36f3e126ebf71f5e9a8be95b6aa63917748c0da6f3aff52be86c55332e923b36",
+    "afcf9f8dc561d9b8c797ec765c3468dfa57dc8a1110d0a7ca4faa47689b0851a"
    ],
-   "updated": "2026-11-28 08:33",
+   "updated": "2026-11-28 08:52",
    "about": "the Craft editor: Word-like rich text with tables, colours and paragraphs",
-   "bytes": 70183
+   "bytes": 70400
   },
   "craft-barcode.js": {
    "sha256": "17d596dc2d259b9a6b9c2126cc00b1ed3e7b1c31ebc6b3d4b2eb245c85e3dc76",
@@ -121,11 +122,13 @@ window.CraftIncludes = {
    "bytes": 49473
   },
   "craft-symbols.js": {
-   "sha256": "8dd9df436098119541a2413d82f0b61e9574400e9f7e4e1ab981bd5393490bac",
-   "history": [],
-   "updated": "2026-11-28 08:33",
+   "sha256": "b66c59f503bb571c85fdb1241c1bd68c3945ff74ca31a0c75838814165e2eab0",
+   "history": [
+    "8dd9df436098119541a2413d82f0b61e9574400e9f7e4e1ab981bd5393490bac"
+   ],
+   "updated": "2026-11-28 08:52",
    "about": "the Symbols and emoji picker (dingbats, emoji, skin tones; data in fonts/symbols.js)",
-   "bytes": 14012
+   "bytes": 14103
   }
  },
  "apps": {
@@ -188,7 +191,7 @@ window.CraftIncludes = {
    "craft-symbols.js": {
     "state": "same",
     "where": "js/craft-symbols.js",
-    "sha256": "8dd9df436098"
+    "sha256": "b66c59f503bb"
    },
    "craft-titlebar.js": {
     "state": "same",
@@ -400,7 +403,7 @@ window.CraftIncludes = {
    "craft-symbols.js": {
     "state": "same",
     "where": "app\\js/craft-symbols.js",
-    "sha256": "8dd9df436098"
+    "sha256": "b66c59f503bb"
    },
    "craft-titlebar.js": {
     "state": "own edits",
@@ -533,7 +536,7 @@ window.CraftIncludes = {
    "craft-editor.js": {
     "state": "same",
     "where": "js/craft-editor.js",
-    "sha256": "afcf9f8dc561"
+    "sha256": "8036e4302665"
    },
    "craft-files.js": {
     "state": "same",
@@ -558,7 +561,7 @@ window.CraftIncludes = {
    "craft-symbols.js": {
     "state": "same",
     "where": "js/craft-symbols.js",
-    "sha256": "8dd9df436098"
+    "sha256": "b66c59f503bb"
    },
    "craft-titlebar.js": {
     "state": "same",
@@ -856,7 +859,7 @@ window.CraftIncludes = {
    "craft-symbols.js": {
     "state": "same",
     "where": "js/craft-symbols.js",
-    "sha256": "8dd9df436098"
+    "sha256": "b66c59f503bb"
    },
    "craft-titlebar.js": {
     "state": "same",
@@ -979,7 +982,7 @@ window.CraftIncludes = {
    "craft-editor.js": {
     "state": "same",
     "where": "craft-editor.js",
-    "sha256": "afcf9f8dc561"
+    "sha256": "8036e4302665"
    },
    "craft-plugins.js": {
     "state": "same",
@@ -994,7 +997,7 @@ window.CraftIncludes = {
    "craft-symbols.js": {
     "state": "same",
     "where": "craft-symbols.js",
-    "sha256": "8dd9df436098"
+    "sha256": "b66c59f503bb"
    },
    "craft-titlebar.js": {
     "state": "same",
@@ -1051,7 +1054,7 @@ window.CraftIncludes = {
    "craft-symbols.js": {
     "state": "same",
     "where": "js/craft-symbols.js",
-    "sha256": "8dd9df436098"
+    "sha256": "b66c59f503bb"
    },
    "craft-titlebar.js": {
     "state": "same",

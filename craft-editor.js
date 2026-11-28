@@ -1,4 +1,7 @@
-/* 📝 Craft editor (craft-editor.js): a Word-like rich text editor for every Craft app (mail, notes, labels, pages...).
+/* Craft editor · MIT License · Copyright (c) 2026 xoxide101 · written together with Claude (Anthropic's AI model)
+   Free to use, change and share; keep this notice. The full text: LICENSE (beside PluginsCraft).
+
+   📝 Craft editor (craft-editor.js): a Word-like rich text editor for every Craft app (mail, notes, labels, pages...).
    Its toolbar is made of groups, like Word's Home tab; an app shows the ones it wants, and adds its own with register():
      style      Style (Normal, Heading 1-3, Quote, Code), Font (opts.fonts, or the mail-safe ones), Size (6-200 pt, as PressCraft),
                 Bigger / Smaller (Ctrl+Shift+> / <), Change case, Letter spacing
