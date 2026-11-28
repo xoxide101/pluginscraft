@@ -1,10 +1,11 @@
 /* 🖌 Colour picker: the standard pickers, by how many colours the screen has: 2, 4 (CGA), 16, 64 (EGA), 216 (web-safe), 256 (xterm),
    512 (9-bit, Atari ST), 4096 (12-bit, Atari STE / Amiga), 32 768 (15-bit), 65 536 (16-bit) and 16.7 million (true colour).
    Hold the mouse button and move: the colour under the pointer shows; let go to pick it. The big depths use the square and hue bar,
-   snapped to that depth. Art media (highlighter, neon, crayon, watercolour, pastel, marker, pencil, chalk, oil, ink: craft-colors.js) are palettes too. A picker for every app: window.CraftColorPicker.mount(el, { depth, value, onPick }) and .quantize(rgb, depth);
+   snapped to that depth. Now the Craft colour tool (craft-color-tool.js): choose the visual (rings, wheels, squares, spectrums, channels, sliders, an Office-style menu, honeycomb, paint grid, swatches, harmony, schemes, a picture), the palette and the colour depth, or tell it them (input: visual, palette, bits, visuals, palettes, bitsList, lock). Art media (highlighter, neon, crayon, watercolour, pastel, marker, pencil, chalk, oil, ink: craft-colors.js) are palettes too. A picker for every app: window.CraftColorPicker.mount(el, { depth, value, onPick }) and .quantize(rgb, depth);
    in the plugin a pick is handed to input.onPick and to the page as the 'craft-color' event. */
 (function () {
   const loadMedia = (api) => window.CraftMedia ? Promise.resolve() : new Promise((ok) => { const s = document.createElement('script'); s.src = api.base + 'craft-colors.js'; s.onload = s.onerror = () => ok(); document.head.append(s); });   // (the art media: the shared craft-colors.js)
+  const loadTool = (api) => window.CraftColorTool ? Promise.resolve() : new Promise((ok) => { const s = document.createElement('script'); s.src = api.base + 'craft-color-tool.js'; s.onload = s.onerror = () => ok(); document.head.append(s); });   // (the colour tool: craft-color-tool.js)
   const C = window.CraftColor = window.CraftColor || makeColor();
   const lv = (n) => Array.from({ length: n }, (_, i) => Math.round(i * 255 / (n - 1)));
   const cube = (n) => { const L = lv(n), out = []; for (const r of L) for (const g of L) for (const b of L) out.push([r, g, b]); return out; };
@@ -112,12 +113,19 @@
   CraftPlugins.define({
     id: 'color-picker',
     async run(input) { const rgb = C.parse(input && (input.value ?? input)); if (!rgb) throw new Error('Not a colour: try #22D3EE or 34, 211, 238'); const out = {}; for (const d of DEPTHS) out[d.id] = C.info(quantize(rgb, d.id)).hex; return Object.assign(C.info(rgb), { atDepth: out }); },
-    async ui(el, input, api) {
-      await loadMedia(api); addMedia();
+    async ui(el, input, api) {   // the Craft colour tool, full size: visual, palette and colour depth to choose (or told by input)
+      await loadMedia(api); addMedia(); await loadTool(api);
       const bar = C.pickBar(api.el, api, input), box = document.createElement('div'); el.append(bar, box);
-      let keep = null; try { keep = localStorage.getItem('craft-picker-depth'); } catch (e) {}
-      const p = mount(box, { depth: (input && input.depth) || keep || '256', value: input && input.value, onPick: (rgb) => bar.show(rgb), onDepth: (d) => { try { localStorage.setItem('craft-picker-depth', d); } catch (e) {} } });
-      if (input && input.value && C.parse(input.value)) bar.show(C.parse(input.value));
+      const T = window.CraftColorTool;
+      if (!T) { let keep = null; try { keep = localStorage.getItem('craft-picker-depth'); } catch (e) {} box.textContent = ''; mount(box, { depth: (input && input.depth) || keep || '256', value: input && input.value, onPick: (rgb) => bar.show(rgb) }); return; }
+      T.register('count', { name: 'By colour count (the first picker)', group: 'Sets', kind: 'free', make: (area, tool) => {   // the classic one: its own depth list, cube slices
+        let keep = null; try { keep = localStorage.getItem('craft-picker-depth'); } catch (e) {}
+        const host = document.createElement('div'); host.style.width = '100%'; area.append(host);
+        mount(host, { depth: (input && input.depth) || keep || '256', value: tool.hex(), onPick: (rgb) => tool.setRGB(rgb, 'pick'), onDepth: (d) => { try { localStorage.setItem('craft-picker-depth', d); } catch (e) {} } });
+        return { update() {} }; } });
+      const o = Object.assign({}, input || {}); delete o.preset;
+      const t = T.mount(box, Object.assign(o, { toast: api.toast, onPick: (c) => bar.show(c.rgb, c.name) }));
+      if (input && input.value) bar.show(t.get().rgb);
     }
   });
   // the colour helpers both colour tools share (window.CraftColor)

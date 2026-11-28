@@ -121,7 +121,7 @@
   includes();
   // a link that opens a tool: ?tool=id&value=…
   const qs = new URLSearchParams(location.search);
-  if (qs.get('tool')) setTimeout(() => CraftPlugins.open(qs.get('tool'), qs.has('value') ? { value: qs.get('value') } : null), 50);
+  if (qs.get('tool')) { const inp = {}; for (const [k, v] of qs) if (k !== 'tool') inp[k] = v; setTimeout(() => CraftPlugins.open(qs.get('tool'), Object.keys(inp).length ? inp : null), 50); }   // (every other setting goes to the tool: value, visual, palette, bits...)
   if (window.CraftTitlebar) {
     const tb = CraftTitlebar({ appName: 'PluginsCraft', storageKey: 'pluginscraft', colors: ['#7c3aed', '#4c1d95'], mount: document.body, logo: LOGO, toast: (t) => CraftPlugins.api.toast(t),
       menus: () => [['Tools', CraftPlugins.menu().slice(0, -1)]], quick: [], getTitle: () => 'Mini tools', getStatus: () => ({ text: `${cards.length} tools` }), getInfo: () => [],

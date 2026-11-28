@@ -45,7 +45,7 @@ window.CraftPluginCatalog = [
     about: 'A swatch book: the 141 web colours and the Craft palette as colour chips with name, HTML name, HEX, RGB, CMYK and HSL; view one large, move through them, pick',
     takes: ['text'], gives: ['color'], verbs: { text: 'Show this colour' } },
   { id: 'color-picker', name: 'Colour picker', icon: '🖌', group: 'Colour', example: '#4A90C8',
-    about: 'The standard pickers by how many colours: 2, 4, 16, 64, 216 web-safe, 256, 512 (Atari ST), 4096 (STE / Amiga), 15-bit, 16-bit, true colour; hold, move, let go to pick',
+    about: 'Every kind of colour picker in one: rings, wheels, squares, spectrums, sliders, an Office-style menu, honeycomb, paint grid, harmonies, schemes, from a picture; choose (or tell it) the visual, the palette and the colour depth (true colour to 2)',
     takes: ['text'], gives: ['color'], verbs: { text: 'Pick near this colour' } },
   { id: 'color-hive', name: 'Colour hive', icon: '⬢', group: 'Colour',
     about: 'Find a colour by its neighbours: your colour in the middle of a honeycomb, its nearest shades around it and lighter/darker beside; click to move closer, fine to coarse steps',
