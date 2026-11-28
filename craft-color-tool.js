@@ -11,6 +11,8 @@
                                 more, remember, onChange(c), onPick(c) }) → { get, set, setVisual, setPalette, setBits, destroy }
      CraftColorTool.open(opts) → Promise of the picked colour ({ rgb, hex, a, css, hsv, hsl, cmyk, name } or { auto: true }), or null
      CraftColorTool.visuals, .palettes(), .bits, .snap(rgb, paletteId, bitsId), .register(id, { name, group, kind, make(area, T) })
+   extras: true (White on black, Black on white) or [{ id, label, text, back }]: pairs that set the text and its background together
+   (cells, highlights, labels); the pick then carries { extra, text, back }.
    lists (visuals, palettes, bitsList, lock) can be arrays or 'a,b,c'; lock: which choosers to hide ('visual', 'palette', 'bits'). */
 (function () {
   if (window.CraftColorTool) return;
@@ -88,6 +90,7 @@
     ['Pumpkin pie', '3A2618 754043 C97C5D E9B872 FBE7C6'], ['Mint chip', '1D3125 2F5D50 5FA88B B8E0D2 F1FAF6'], ['Neon sign', '120E2B FF2E88 FFB800 00F0FF 9D4EDD'], ['Desert road', '4E3B31 A26B4C D9A066 EED6A8 7A8B8C'],
     ['Blueprint', '0A2540 13406B 2E6CA4 8DB7E0 E8F1FA'], ['Cherry blossom', '5E2B3A B5495B F28FA0 FBC7D0 FFF0F3'], ['Forest floor', '1F2A1D 3E4E2C 6B7F3A A69F5D D9CBA0'], ['Retro diner', 'D7263D F46036 2E294E 1B998B C5D86D']]
     .map(([n, s]) => ({ name: n, colours: s.split(' ').map(hx) }));
+  const PAIRS = [{ id: 'white-on-black', label: 'White on black', text: '#FFFFFF', back: '#000000' }, { id: 'black-on-white', label: 'Black on white', text: '#000000', back: '#FFFFFF' }];
   const RECENT = 'craft-colour-recent', MINE = 'craft-my-swatches', FAVS = 'craft-colour-schemes', IMGPAL = 'craft-colour-picture', LASTSCHEME = 'craft-colour-scheme';
   const named = (list, prefix) => list.map((rgb, i) => [(prefix || '') + hex(rgb), rgb]);
   function palettes(o) {   // [{ id, name, group, list() → [[name, rgb]] | null }]
@@ -283,6 +286,9 @@
     const list = T.list(), base = list || (T.o.theme ? T.o.theme.map((c, i) => [Array.isArray(c) ? c[0] : 'Theme ' + (i + 1), parse(Array.isArray(c) ? c[1] : c).rgb]) : THEME);
     const el = mk('div', 'cct-menu'), cols = () => mk('div', 'cols');
     if (T.o.auto !== false) { const ar = parse(T.o.auto || '#000000').rgb, b = mk('button', 'cct-btn'); b.type = 'button'; b.style.cssText = 'display:flex;gap:8px;align-items:center;text-align:left'; const sw = mk('i'); sw.style.cssText = 'width:16px;height:16px;border:1px solid rgba(127,127,127,.6);background:' + hex(ar); b.append(sw, document.createTextNode(T.o.autoLabel || 'Automatic')); b.onclick = () => T.auto(ar); el.append(b); }
+    const ex = T.o.extras === true ? PAIRS : Array.isArray(T.o.extras) ? T.o.extras : [];
+    if (ex.length) { const r = mk('div', 'cct-row'); for (const x of ex) { const b = mk('button', 'cct-btn'); b.type = 'button'; b.title = x.label + ': the text and the background together'; b.style.cssText = 'display:flex;gap:7px;align-items:center;flex:1';
+        const s = mk('span', null, 'Aa'); s.style.cssText = `background:${x.back};color:${x.text};font-weight:700;padding:1px 6px;border-radius:3px;border:1px solid rgba(127,127,127,.6)`; b.append(s, document.createTextNode(x.label)); b.onclick = () => T.extra(x); r.append(b); } el.append(r); }
     el.append(mk('h4', null, list ? T.palName() : 'Theme colours'));
     if (base.length <= 12) {
       const top = cols(), sub = cols(); top.style.gridTemplateColumns = sub.style.gridTemplateColumns = 'repeat(' + base.length + ',1fr)';
@@ -526,7 +532,8 @@
       palName: () => (palList().find((p) => p.id === palette) || { name: '' }).name, palMedia: () => (palList().find((p) => p.id === palette) || {}).media,
       usePalette(id) { if (!palList().some((p) => p.id === id)) return toast('That palette is not offered here'); save('palette', id); fill(selP, palList(), id); setPalette(id); toast('Palette: ' + T.palName()); },
       canMore: () => visList().some((v) => (v.kind || 'field') === 'field'), more() { const m = first((x) => visList().some((v) => v.id === x && (v.kind || 'field') === 'field'), o.more, keep.more, 'square', 'triangle') || visList().find((v) => (v.kind || 'field') === 'field').id; setVisual(m); if (o.onMore) o.onMore(m); },
-      auto(rgb) { const c = Object.assign(info(), { auto: true, rgb: R(rgb), hex: hex(rgb), css: 'auto' }); if (o.onPick) o.onPick(c); }
+      auto(rgb) { const c = Object.assign(info(), { auto: true, rgb: R(rgb), hex: hex(rgb), css: 'auto' }); if (o.onPick) o.onPick(c); },
+      extra(x) { const c = Object.assign(info(), { extra: x.id, text: x.text, back: x.back, rgb: parse(x.back).rgb, hex: hex(parse(x.back).rgb), css: x.back }); if (o.onPick) o.onPick(c); }
     };
     function setVisual(id) { const v = VIS.find((x) => x.id === id); if (!v) return; visual = id; cur = v; cache = new Map(); area.replaceChildren(); inst = v.make(area, T) || { update() {} }; selV.value = id; selP.disabled = kind() === 'free'; inst.update(true); paintFoot(); }
     function setPalette(id) { palette = id; const p = palList().find((x) => x.id === id); palRGB = id === 'auto' || !p ? null : (p.list() || []).map((x) => x[1]); cache = new Map(); selP.value = id; if (cur) setVisual(visual); }
@@ -545,7 +552,7 @@
       const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); end(null); } }; addEventListener('keydown', key, true);
       back.addEventListener('pointerdown', (e) => { if (e.target === back) end(null); });
       let t = null; const quick = () => t && (VIS.find((v) => v.id === t.get().visual) || {}).kind === 'set';
-      t = mount(card, Object.assign({}, opts, { onChange: (c) => { last = c; if (opts.onChange) opts.onChange(c); }, onPick: (c) => { last = c; if (c.auto || (opts.closeOnPick !== false && quick())) end(c); } }));
+      t = mount(card, Object.assign({}, opts, { onChange: (c) => { last = c; if (opts.onChange) opts.onChange(c); }, onPick: (c) => { last = c; if (c.auto || c.extra || (opts.closeOnPick !== false && quick())) end(c); } }));
       last = t.get();
       const place = () => { if (!opts.anchor || !opts.anchor.getBoundingClientRect) return; const r = opts.anchor.getBoundingClientRect(), hh = card.offsetHeight, ww = card.offsetWidth;   // (below the button; above it, or as high as fits, when there is no room)
         let top = r.bottom + 4; if (top + hh > innerHeight - 8) top = r.top - hh - 4 >= 8 ? r.top - hh - 4 : Math.max(8, innerHeight - hh - 8);
@@ -555,6 +562,6 @@
       const cancel = mk('button', 'cct-btn', 'Cancel'), ok = mk('button', 'cct-btn on', 'OK'); cancel.type = ok.type = 'button'; cancel.onclick = () => end(null); ok.onclick = () => end(last); row.append(cancel, ok); card.append(row);
     });
   }
-  window.CraftColorTool = { v: 1, mount, open, register, get visuals() { return VIS.map((v) => ({ id: v.id, name: v.name, group: v.group, kind: v.kind || 'field' })); }, palettes: (o) => palettes(o).map((p) => ({ id: p.id, name: p.name, group: p.group })), bits: BITS.map((b) => ({ id: b.id, name: b.name })),
+  window.CraftColorTool = { v: 1, pairs: PAIRS, mount, open, register, get visuals() { return VIS.map((v) => ({ id: v.id, name: v.name, group: v.group, kind: v.kind || 'field' })); }, palettes: (o) => palettes(o).map((p) => ({ id: p.id, name: p.name, group: p.group })), bits: BITS.map((b) => ({ id: b.id, name: b.name })),
     snap: (rgb, pal, b) => { let c = R(parse(rgb).rgb); const p = pal && pal !== 'auto' ? palettes().find((x) => x.id === pal) : null; if (p) c = nearest(c, p.list().map((x) => x[1])); return b && b !== 'true' ? bitsSnap(c, b) : c; }, parse, hex, harmony: (c, rule) => harmonyOf(rgb2hsv(parse(c).rgb), rule).map(hex) };
 })();
