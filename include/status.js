@@ -1,6 +1,6 @@
 /* written by craft-deploy/sync-includes.py: the shared parts and where every app stands */
 window.CraftIncludes = {
- "at": "2026-11-28 08:52",
+ "at": "2026-11-28 09:31",
  "parts": {
   "craft-account.js": {
    "sha256": "4f2301e58044c9cd6db1134419b879bdbf552263e77e66980d6d24d01eb072e4",
@@ -73,11 +73,14 @@ window.CraftIncludes = {
    "bytes": 15124
   },
   "craft-titlebar.js": {
-   "sha256": "c44123eb0074edd2c93631c65158ac38561f3b257e22fb0effe891b5a4d9ae15",
-   "history": [],
-   "updated": "2026-11-25 10:01",
+   "sha256": "d7fb309e9b06a9c48f554dda7b87a063afdc5f91cba1bb53ef4f22da9cb69310",
+   "history": [
+    "c44123eb0074edd2c93631c65158ac38561f3b257e22fb0effe891b5a4d9ae15",
+    "aa6e45c8313f7c109b2cdf185a5c56d4a560170192644b66ae9e58ecd82c107f"
+   ],
+   "updated": "2026-11-28 09:31",
    "about": "the title bar and the ribbon",
-   "bytes": 50159
+   "bytes": 50597
   },
   "clipart-picker.js": {
    "sha256": "556414d14ac4c4e6c2926f1811bcafed3c93fe19ff4b26b57e4820cbdcf9ccb8",
@@ -129,6 +132,13 @@ window.CraftIncludes = {
    "updated": "2026-11-28 08:52",
    "about": "the Symbols and emoji picker (dingbats, emoji, skin tones; data in fonts/symbols.js)",
    "bytes": 14103
+  },
+  "craft-edge.js": {
+   "sha256": "5bab76bfcd1c5a8b91a3025130e169d222e9dabc50b377b71b9d3857d753b959",
+   "history": [],
+   "updated": "2026-11-28 09:27",
+   "about": "Office-style \u2039 \u203a at the ends of any strip wider than the screen, instead of scroll bars",
+   "bytes": 7916
   }
  },
  "apps": {
@@ -173,6 +183,11 @@ window.CraftIncludes = {
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
    },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
+   },
    "craft-files.js": {
     "state": "same",
     "where": "js/craft-files.js",
@@ -194,9 +209,9 @@ window.CraftIncludes = {
     "sha256": "b66c59f503bb"
    },
    "craft-titlebar.js": {
-    "state": "same",
+    "state": "updated",
     "where": "js/craft-titlebar.js",
-    "sha256": "c44123eb0074"
+    "sha256": "aa6e45c8313f"
    }
   },
   "accountcraft": {
@@ -220,6 +235,11 @@ window.CraftIncludes = {
     "where": "craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
    },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "craft-edge.js",
+    "sha256": "5bab76bfcd1c"
+   },
    "craft-files.js": {
     "state": "same",
     "where": "craft-files.js",
@@ -242,6 +262,11 @@ window.CraftIncludes = {
    }
   },
   "ataricraft": {
+   "craft-edge.js": {
+    "state": "same",
+    "where": "web\\js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
+   },
    "craft-rail.js": {
     "state": "same",
     "where": "web\\js/craft-rail.js",
@@ -279,15 +304,20 @@ window.CraftIncludes = {
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
    },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
+   },
    "craft-rail.js": {
     "state": "same",
     "where": "js/craft-rail.js",
     "sha256": "80501a2174d4"
    },
    "craft-titlebar.js": {
-    "state": "same",
+    "state": "updated",
     "where": "js/craft-titlebar.js",
-    "sha256": "c44123eb0074"
+    "sha256": "aa6e45c8313f"
    }
   },
   "cadcraft": {
@@ -300,6 +330,11 @@ window.CraftIncludes = {
     "state": "same",
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
+   },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
    },
    "craft-files.js": {
     "state": "same",
@@ -353,6 +388,11 @@ window.CraftIncludes = {
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
    },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
+   },
    "craft-keys.js": {
     "state": "same",
     "where": "js/craft-keys.js",
@@ -364,9 +404,9 @@ window.CraftIncludes = {
     "sha256": "80501a2174d4"
    },
    "craft-titlebar.js": {
-    "state": "same",
+    "state": "updated",
     "where": "js/craft-titlebar.js",
-    "sha256": "c44123eb0074"
+    "sha256": "aa6e45c8313f"
    }
   },
   "datacraft": {
@@ -389,6 +429,11 @@ window.CraftIncludes = {
     "state": "same",
     "where": "app\\js/craft-colors.js",
     "sha256": "2886161c31f9"
+   },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "app\\js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
    },
    "craft-keys.js": {
     "state": "own edits",
@@ -422,6 +467,11 @@ window.CraftIncludes = {
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
    },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
+   },
    "craft-files.js": {
     "state": "same",
     "where": "js/craft-files.js",
@@ -449,6 +499,11 @@ window.CraftIncludes = {
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
    },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
+   },
    "craft-files.js": {
     "state": "same",
     "where": "js/craft-files.js",
@@ -475,6 +530,11 @@ window.CraftIncludes = {
     "state": "same",
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
+   },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
    },
    "craft-files.js": {
     "state": "same",
@@ -533,6 +593,11 @@ window.CraftIncludes = {
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
    },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
+   },
    "craft-editor.js": {
     "state": "same",
     "where": "js/craft-editor.js",
@@ -564,9 +629,9 @@ window.CraftIncludes = {
     "sha256": "b66c59f503bb"
    },
    "craft-titlebar.js": {
-    "state": "same",
+    "state": "updated",
     "where": "js/craft-titlebar.js",
-    "sha256": "c44123eb0074"
+    "sha256": "aa6e45c8313f"
    }
   },
   "figcraft": {
@@ -579,6 +644,11 @@ window.CraftIncludes = {
     "state": "same",
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
+   },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
    },
    "craft-files.js": {
     "state": "same",
@@ -607,6 +677,11 @@ window.CraftIncludes = {
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
    },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
+   },
    "craft-files.js": {
     "state": "same",
     "where": "js/craft-files.js",
@@ -628,6 +703,11 @@ window.CraftIncludes = {
     "state": "same",
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
+   },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
    },
    "craft-files.js": {
     "state": "same",
@@ -655,6 +735,11 @@ window.CraftIncludes = {
     "state": "same",
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
+   },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
    },
    "craft-files.js": {
     "state": "same",
@@ -687,6 +772,11 @@ window.CraftIncludes = {
     "state": "same",
     "where": "js/craft-colors.js",
     "sha256": "2886161c31f9"
+   },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
    },
    "craft-rail.js": {
     "state": "same",
@@ -735,6 +825,11 @@ window.CraftIncludes = {
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
    },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
+   },
    "craft-keys.js": {
     "state": "same",
     "where": "js/craft-keys.js",
@@ -746,9 +841,9 @@ window.CraftIncludes = {
     "sha256": "80501a2174d4"
    },
    "craft-titlebar.js": {
-    "state": "same",
+    "state": "updated",
     "where": "js/craft-titlebar.js",
-    "sha256": "c44123eb0074"
+    "sha256": "aa6e45c8313f"
    }
   },
   "labelcraft": {
@@ -772,6 +867,11 @@ window.CraftIncludes = {
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
    },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
+   },
    "craft-files.js": {
     "state": "same",
     "where": "js/craft-files.js",
@@ -793,6 +893,11 @@ window.CraftIncludes = {
     "state": "same",
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
+   },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
    },
    "craft-files.js": {
     "state": "same",
@@ -841,6 +946,11 @@ window.CraftIncludes = {
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
    },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
+   },
    "craft-files.js": {
     "state": "same",
     "where": "js/craft-files.js",
@@ -862,9 +972,9 @@ window.CraftIncludes = {
     "sha256": "b66c59f503bb"
    },
    "craft-titlebar.js": {
-    "state": "same",
+    "state": "updated",
     "where": "js/craft-titlebar.js",
-    "sha256": "c44123eb0074"
+    "sha256": "aa6e45c8313f"
    }
   },
   "materialcraft": {
@@ -877,6 +987,11 @@ window.CraftIncludes = {
     "state": "same",
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
+   },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
    },
    "craft-files.js": {
     "state": "same",
@@ -905,6 +1020,11 @@ window.CraftIncludes = {
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
    },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
+   },
    "craft-files.js": {
     "state": "same",
     "where": "js/craft-files.js",
@@ -931,6 +1051,11 @@ window.CraftIncludes = {
     "state": "same",
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
+   },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
    },
    "craft-files.js": {
     "state": "same",
@@ -979,6 +1104,11 @@ window.CraftIncludes = {
     "where": "craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
    },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "craft-edge.js",
+    "sha256": "5bab76bfcd1c"
+   },
    "craft-editor.js": {
     "state": "same",
     "where": "craft-editor.js",
@@ -1000,9 +1130,9 @@ window.CraftIncludes = {
     "sha256": "b66c59f503bb"
    },
    "craft-titlebar.js": {
-    "state": "same",
+    "state": "updated",
     "where": "craft-titlebar.js",
-    "sha256": "c44123eb0074"
+    "sha256": "aa6e45c8313f"
    }
   },
   "presscraft": {
@@ -1036,6 +1166,11 @@ window.CraftIncludes = {
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
    },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
+   },
    "craft-files.js": {
     "state": "same",
     "where": "js/craft-files.js",
@@ -1057,9 +1192,9 @@ window.CraftIncludes = {
     "sha256": "b66c59f503bb"
    },
    "craft-titlebar.js": {
-    "state": "same",
+    "state": "updated",
     "where": "js/craft-titlebar.js",
-    "sha256": "c44123eb0074"
+    "sha256": "aa6e45c8313f"
    }
   },
   "shiftcraft": {
@@ -1087,6 +1222,11 @@ window.CraftIncludes = {
     "state": "own edits",
     "where": "src\\lib/craft-crypto.js",
     "sha256": "6e14ebc43020"
+   },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "src\\lib/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
    },
    "craft-keys.js": {
     "state": "same",
@@ -1130,6 +1270,11 @@ window.CraftIncludes = {
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
    },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
+   },
    "craft-keys.js": {
     "state": "same",
     "where": "js/craft-keys.js",
@@ -1140,10 +1285,15 @@ window.CraftIncludes = {
     "where": "js/craft-rail.js",
     "sha256": "80501a2174d4"
    },
-   "craft-titlebar.js": {
+   "craft-symbols.js": {
     "state": "same",
+    "where": "js/craft-symbols.js",
+    "sha256": "b66c59f503bb"
+   },
+   "craft-titlebar.js": {
+    "state": "updated",
     "where": "js/craft-titlebar.js",
-    "sha256": "c44123eb0074"
+    "sha256": "aa6e45c8313f"
    }
   },
   "soundcraft": {
@@ -1156,6 +1306,11 @@ window.CraftIncludes = {
     "state": "same",
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
+   },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
    },
    "craft-files.js": {
     "state": "same",
@@ -1184,6 +1339,11 @@ window.CraftIncludes = {
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
    },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
+   },
    "craft-files.js": {
     "state": "same",
     "where": "js/craft-files.js",
@@ -1211,6 +1371,11 @@ window.CraftIncludes = {
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
    },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
+   },
    "craft-files.js": {
     "state": "same",
     "where": "js/craft-files.js",
@@ -1228,6 +1393,11 @@ window.CraftIncludes = {
    }
   },
   "versecraft": {
+   "craft-edge.js": {
+    "state": "same",
+    "where": "realmcraft\\js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
+   },
    "craft-rail.js": {
     "state": "same",
     "where": "realmcraft\\js/craft-rail.js",
@@ -1244,6 +1414,11 @@ window.CraftIncludes = {
     "state": "same",
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
+   },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
    },
    "craft-files.js": {
     "state": "same",

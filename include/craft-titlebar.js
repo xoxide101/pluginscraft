@@ -512,7 +512,15 @@ button.ctb-chip:hover { background: rgba(255,255,255,.3); }
     if (!w || w.dataset.es || !w.parentNode) return;
     w.dataset.es = '1';
     const host = document.createElement('div'); host.className = 'es-host';
+    const cs = getComputedStyle(w);
+    for (const p of ['flex', 'alignSelf', 'justifySelf', 'gridArea', 'gridColumn', 'gridRow', 'order', 'margin', 'width', 'maxWidth', 'minWidth', 'position', 'top', 'bottom', 'left', 'right', 'zIndex']) {
+      const v = w.style[p] || (['flex', 'gridArea', 'gridColumn', 'gridRow', 'order', 'alignSelf', 'margin'].includes(p) ? cs[p] : '');
+      if (v && v !== 'auto' && !(p === 'margin' && v === '0px') && !(p === 'order' && v === '0') && !(p === 'flex' && v === '0 1 auto')) host.style[p] = v;
+    }
+    if (cs.position === 'sticky' || cs.position === 'fixed' || cs.position === 'absolute') { host.style.position = cs.position; for (const p of ['top', 'bottom', 'left', 'right', 'zIndex']) if (cs[p] !== 'auto') host.style[p] = cs[p]; w.style.position = 'static'; }
+    if (cs.display === 'none') return; if (cs.flexGrow !== '0' || /%/.test(w.style.width)) w.style.width = '100%';
     w.parentNode.insertBefore(host, w); host.append(w); w.classList.add('es-wrap');
+    if (w.style.margin || cs.margin !== '0px') w.style.margin = '0';
     const btn = (dir) => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'es-btn no-print ' + (dir < 0 ? 'l' : 'r');
       b.title = dir < 0 ? 'Scroll left (hold to keep going)' : 'Scroll right (hold to keep going)'; b.setAttribute('aria-label', dir < 0 ? 'Scroll left' : 'Scroll right');
@@ -531,7 +539,7 @@ button.ctb-chip:hover { background: rgba(255,255,255,.3); }
     if (window.ResizeObserver) { const ro = new ResizeObserver(sync); ro.observe(w); for (const c of w.children) ro.observe(c); new MutationObserver(() => { for (const c of w.children) ro.observe(c); sync(); }).observe(w, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] }); }
     sync(); setTimeout(sync, 300);
   }
-  window.CraftEdgeScroll = edgeScroll;
+  if (!window.CraftEdgeScroll) window.CraftEdgeScroll = edgeScroll;   // (craft-edge.js may have it already, with .auto)
 
   // =====================================================================
   // Phones and folded phones: the side panels open and close from two buttons at the bottom corners
