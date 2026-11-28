@@ -1,11 +1,13 @@
 {
   "parts": {
     "craft-account.js": {
-      "sha256": "4f2301e58044c9cd6db1134419b879bdbf552263e77e66980d6d24d01eb072e4",
-      "history": [],
-      "updated": "2026-11-25 10:01",
+      "sha256": "0bbfcd76d93e876e0eb7de3daf59f029e5204803bb4f1b8ed03de9db6ec57b51",
+      "history": [
+        "4f2301e58044c9cd6db1134419b879bdbf552263e77e66980d6d24d01eb072e4"
+      ],
+      "updated": "2026-11-28 16:31",
       "about": "the Craft login (one account for every app)",
-      "bytes": 27341
+      "bytes": 27511
     },
     "craft-ai-run.js": {
       "sha256": "bf8d2a07c38523462531bbb680faab1836eac1cd7abfec34b24dc98f45756def",

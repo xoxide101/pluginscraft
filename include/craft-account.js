@@ -22,7 +22,7 @@
   'use strict';
   const STATE = 'craft-account', SERVER = 'craft-account-server', KEYS = 'craft-ai-keys', HOME = 'craft-home', ACT = 'craft-active', ROUNDS = 250000;
   const enc = new TextEncoder(), dec = new TextDecoder();
-  const b64 = (u8) => btoa(String.fromCharCode(...u8)), unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); }, unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));   // (b64 in pieces: one big spread overflows the stack past ~100 KB)
   const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   const write = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* blocked */ } };
   const tell = () => window.dispatchEvent(new CustomEvent('craft-account', { detail: { user: user() } }));
