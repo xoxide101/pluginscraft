@@ -1,9 +1,11 @@
 /* 📝 Craft editor (craft-editor.js): a Word-like rich text editor for every Craft app (mail, notes, labels, pages...).
    Its toolbar is made of groups, like Word's Home tab; an app shows the ones it wants, and adds its own with register():
-     style      Style (Normal, Heading 1-3, Quote, Code), Font, Size (7)
+     style      Style (Normal, Heading 1-3, Quote, Code), Font (opts.fonts, or the mail-safe ones), Size (6-200 pt, as PressCraft),
+                Bigger / Smaller (Ctrl+Shift+> / <), Change case, Letter spacing
      font       B I U S, superscript, subscript, text colour, highlight (with White on black / Black on white)
      paragraph  align left / centre / right / justify (Ctrl+L/E/R/J), indent, line and paragraph spacing, shading, bullets, numbering, quote
-     insert     a line across, link, picture (in the text), ⊞ table (a size grid)
+     insert     a line across, link, picture (in the text), ⊞ table (a size grid), symbols and emoji (CraftSymbols when the page has
+                it, craft-symbols.js; a quick list when not), date and time
      table      (shown while the cursor is in a table) rows and columns in and out, delete, merge, split, borders, header row, cell alignment
      history    clear formatting, undo, redo (its own history: table changes, shading and backgrounds undo too), paste: clean / keep / text
      background (in insert) a colour, a picture, stationery (our own papers: parchment, linen, notebook, graph, kraft, blueprint,
@@ -189,16 +191,50 @@
         fn(cv.toDataURL('image/png'), pic);
       } catch (e) { toast('That picture could not be read: ' + e.message); } } });
     };
-    const tools = { ed, cmd, clipart, saveSel, backSel, blocks, eachBlock, changed, flush, undo: () => go(-1), redo: () => go(1), ask, toast, btn, list, colour, sep, h, cleanHtml, paintBg };
+    const PTS = [6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 56, 64, 72, 96, 120, 144, 200];   // (the same sizes as PressCraft)
+    function styleSel(fn) {   // a style on the chosen words: the browser's size 7 marks them, then the mark becomes the style wanted
+      backSel(); cssOn(); document.execCommand('fontSize', false, '7');
+      ed.querySelectorAll('font[size="7"]').forEach((f) => { const s = document.createElement('span'); s.append(...f.childNodes); f.replaceWith(s); fn(s); });
+      ed.querySelectorAll('span').forEach((s) => { if (/xxx-large/.test(s.style.fontSize)) { s.style.fontSize = ''; fn(s); if (!s.getAttribute('style')) s.removeAttribute('style'); } });
+      changed();
+    }
+    const sizePt = (v) => styleSel((s) => { s.style.fontSize = v + 'pt'; });
+    function stepSize(up) {   // Bigger / Smaller: the next size in the list from the size where the selection starts
+      const s = document.getSelection(); if (!s.rangeCount) return; let n = s.getRangeAt(0).startContainer; if (n.nodeType === 3) n = n.parentNode;
+      const pt = parseFloat(getComputedStyle(n).fontSize) * 0.75, next = up ? PTS.find((p) => p > pt + 0.1) : [...PTS].reverse().find((p) => p < pt - 0.1);
+      if (next) { saveSel(); sizePt(next); }
+    }
+    function changeCase(how) {   // the chosen words in another case, their formatting kept (text node by text node)
+      backSel(); const s = document.getSelection(); if (!s.rangeCount || s.isCollapsed) return toast('Choose the words first'); const r = s.getRangeAt(0);
+      const whole = r.toString(), done = []; let at = 0;
+      const conv = (str, from) => { if (how === 'upper') return str.toUpperCase(); if (how === 'lower') return str.toLowerCase();
+        if (how === 'title') return str.toLowerCase().replace(/(^|[\s\-\/(\["'])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+        return str.toLowerCase().replace(/(^|[.!?]\s+)(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/^(\p{L})/u, (m) => (from === 0 ? m.toUpperCase() : m)); };
+      const w = document.createTreeWalker(r.commonAncestorContainer.nodeType === 3 ? r.commonAncestorContainer.parentNode : r.commonAncestorContainer, NodeFilter.SHOW_TEXT); let x;
+      while ((x = w.nextNode())) { if (!r.intersectsNode(x)) continue; const a = x === r.startContainer ? r.startOffset : 0, b = x === r.endContainer ? r.endOffset : x.length; if (b <= a) continue; done.push([x, a, b]); }
+      const full = conv(whole, 0); for (const [x, a, b] of done) { const part = full.substr(at, b - a); at += b - a; x.data = x.data.slice(0, a) + part + x.data.slice(b); }
+      if (done.length) { const r2 = document.createRange(); r2.setStart(done[0][0], done[0][1]); const l = done[done.length - 1]; r2.setEnd(l[0], l[2]); s.removeAllRanges(); s.addRange(r2); }
+      changed();
+    }
+    const DATES = () => { const d = new Date(), o = (x) => d.toLocaleDateString(undefined, x); return [[o({ day: 'numeric', month: 'long', year: 'numeric' })], [o({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })], [o()], [d.toISOString().slice(0, 10)], [d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })], [o({ day: 'numeric', month: 'long', year: 'numeric' }) + ', ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })]].map(([v]) => [v, v]); };
+    const QUICK = '© ® ™ ° ± × ÷ ½ ¼ ¾ € £ ¥ ¢ § ¶ • … → ← ↑ ↓ ✓ ✗ ★ ☆ ♥ ☎ ✉ ⚠ ♻ ✂ ☀ ☂ ♪ ♫ ∞ ≤ ≥ ≠'.split(' ');
+    function symbols() {
+      saveSel(); const S = window.CraftSymbols;
+      if (S && S.open) return S.open({ onPick: (r) => { backSel(); const ff = S.fontFor ? S.fontFor(r).replace(/"/g, "'") : ''; document.execCommand('insertHTML', false, r.font || r.kind === 'emoji' ? `<span style="font-family:${ff}">${r.char}</span>` : r.char); changed(); } });
+      const pop = h('div', { class: 'cre-pop', style: { display: 'grid', gridTemplateColumns: 'repeat(10, 28px)', gap: '3px' } }), close = () => { pop.remove(); document.removeEventListener('pointerdown', out, true); }, out = (e) => { if (!pop.contains(e.target)) close(); };
+      for (const c of QUICK) pop.append(h('button', { type: 'button', style: { padding: '2px', fontSize: '15px' }, onmousedown: (e) => e.preventDefault(), onclick: () => { close(); backSel(); document.execCommand('insertText', false, c); changed(); } }, c));
+      document.body.append(pop); const r = bar.getBoundingClientRect(); pop.style.left = Math.max(8, r.left + 40) + 'px'; pop.style.top = (r.bottom + 4) + 'px'; setTimeout(() => document.addEventListener('pointerdown', out, true));
+    }
+    const tools = { ed, cmd, clipart, styleSel, changeCase, saveSel, backSel, blocks, eachBlock, changed, flush, undo: () => go(-1), redo: () => go(1), ask, toast, btn, list, colour, sep, h, cleanHtml, paintBg };
     const tk = tableKit(ed, tools), G = (id, ...kids) => { const g = h('span', { class: (opts.groupClass || 'cre-g') + ' cre-' + id }, ...kids); for (const x of EXTRA.filter((x) => x.group === id)) { try { const el = x.make(tools); if (el) g.append(el); } catch (e) { console.warn('CraftEditor tool ' + x.id, e); } } return g; };
     const bar = h('div', { class: 'cre-bar' + (opts.own ? ' cre-own' : '') });
     if (has('style')) bar.append(G('style',
       list('Style', 'Style', [['p', 'Normal'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['h3', 'Heading 3'], ['blockquote', 'Quote'], ['pre', 'Code']], (v) => { backSel(); document.execCommand('formatBlock', false, v); changed(); }),
-      list('Font', 'Font', FONTS, (v) => { backSel(); cssOn(); document.execCommand('fontName', false, v); changed(); }),
-      list('Size in points', 'Size', [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72].map((p) => [String(p), p + ' pt']), (v) => {   // (the browser's size 7, then made the real point size)
-        backSel(); cssOn(); document.execCommand('fontSize', false, '7');
-        ed.querySelectorAll('font[size="7"]').forEach((f) => { const s = document.createElement('span'); s.style.fontSize = v + 'pt'; s.append(...f.childNodes); f.replaceWith(s); });
-        ed.querySelectorAll('span').forEach((s) => { if (/xxx-large/.test(s.style.fontSize)) s.style.fontSize = v + 'pt'; }); changed(); })));
+      list('Font', 'Font', opts.fonts ? opts.fonts.map((f) => (Array.isArray(f) ? f : [f, String(f).split(',')[0].replace(/["']/g, '')])) : FONTS, (v) => { backSel(); cssOn(); document.execCommand('fontName', false, v); changed(); }),
+      list('Size in points', 'Size', PTS.map((p) => [String(p), p + ' pt']), (v) => sizePt(v)),
+      btn('A+', 'Bigger text (Ctrl+Shift+>)', () => stepSize(true)), btn('A−', 'Smaller text (Ctrl+Shift+<)', () => stepSize(false)),
+      list('Change case', 'Aa', [['upper', 'UPPERCASE'], ['lower', 'lowercase'], ['title', 'Title Case'], ['sentence', 'Sentence case']], changeCase),
+      list('Letter spacing', '↔ Spacing', [['-0.5', 'Tight'], ['0', 'Normal'], ['1', 'Wide'], ['2.5', 'Wider'], ['5', 'Widest']], (v) => styleSel((s) => { s.style.letterSpacing = +v ? v + 'px' : ''; }))));
     if (has('font')) bar.append(G('font',
       ...[['B', 'bold', 'Bold (Ctrl+B)', 'font-weight:700'], ['I', 'italic', 'Italic (Ctrl+I)', 'font-style:italic'], ['U', 'underline', 'Underline (Ctrl+U)', 'text-decoration:underline'], ['S', 'strikeThrough', 'Strike through', 'text-decoration:line-through']].map(([t, c, ti, st]) => btn(t, ti, () => cmd(c), st)),
       btn('x²', 'Superscript', () => cmd('superscript')), btn('x₂', 'Subscript', () => cmd('subscript')),
@@ -209,7 +245,7 @@
       btn(alignIcon('left'), 'Align left (Ctrl+L)', () => cmd('justifyLeft')), btn(alignIcon('center'), 'Centre (Ctrl+E)', () => cmd('justifyCenter')),
       btn(alignIcon('right'), 'Align right (Ctrl+R)', () => cmd('justifyRight')), btn(alignIcon('justify'), 'Justify (Ctrl+J)', () => cmd('justifyFull')),
       btn('⇤', 'Decrease indent', () => cmd('outdent')), btn('⇥', 'Increase indent', () => cmd('indent')),
-      list('Line and paragraph spacing', '↕ Spacing', [['1', 'Lines 1.0'], ['1.15', 'Lines 1.15'], ['1.5', 'Lines 1.5'], ['2', 'Lines 2.0'], ['2.5', 'Lines 2.5'], ['3', 'Lines 3.0'], ['add', 'Add space after paragraphs'], ['none', 'Remove space after paragraphs']],
+      list('Line and paragraph spacing', '↕ Lines', [['1', 'Lines 1.0'], ['1.15', 'Lines 1.15'], ['1.5', 'Lines 1.5'], ['2', 'Lines 2.0'], ['2.5', 'Lines 2.5'], ['3', 'Lines 3.0'], ['add', 'Add space after paragraphs'], ['none', 'Remove space after paragraphs']],
         (v) => eachBlock((b) => { if (v === 'add') b.style.marginBottom = '12px'; else if (v === 'none') { b.style.marginBottom = '0'; b.style.marginTop = '0'; } else b.style.lineHeight = v; })),
       colour('#fff2cc', (c, x) => eachBlock((b) => { if (x && x.auto) { b.style.backgroundColor = ''; if (b.tagName !== 'TD' && b.tagName !== 'TH') b.style.padding = ''; if (b.dataset.pair) { b.style.color = ''; delete b.dataset.pair; } } else { b.style.backgroundColor = x && x.extra ? x.back : c; if (x && x.extra) { b.style.color = x.text; b.dataset.pair = x.extra; } if (!b.style.padding) b.style.padding = '4px 8px'; } }),
         { title: 'Shading: the colour behind the paragraph or cell (or White on black, Black on white)', label: '▦', auto: 'transparent', tool: { visual: 'office', autoLabel: 'No colour', extras: true } }),
@@ -220,6 +256,8 @@
       btn('🖼', 'Picture in the text', () => { saveSel(); const i = h('input', { type: 'file', accept: 'image/*' }); i.onchange = () => { const f = i.files[0]; if (!f) return; const max = opts.pictureMax || 1.5e6; if (f.size > max) return toast('Pictures in the text: up to ' + (max / 1e6).toFixed(1) + ' MB'); const r = new FileReader(); r.onload = () => { backSel(); document.execCommand('insertImage', false, r.result); changed(); }; r.readAsDataURL(f); }; i.click(); }),
       has('table') ? tk.insertBtn : null,
       btn('🖼 Clip art', 'A picture from the clip-art library (the server, this browser, My pictures)', () => clipart((src, pic) => { backSel(); document.execCommand('insertHTML', false, `<img src="${src}" alt="${String(pic.name || 'clip art').replace(/["<>&]/g, '')}" style="max-width:100%">`); changed(); })),
+      btn('Ω', 'Symbols and emoji', () => symbols()),
+      list('Date and time (put in as text)', '📅 Date', DATES(), (v) => { backSel(); document.execCommand('insertText', false, v); changed(); }),
       btn('🎨 Background', 'A colour or a picture behind the page, the table or the chosen cells', () => bgPanel())));
     let pasteMode = 'clean'; try { pasteMode = localStorage.getItem('craft-editor-paste') || 'clean'; } catch (e) { /* */ }
     const PASTE = { clean: 'Paste: clean', keep: 'Paste: keep all', text: 'Paste: text only' };
@@ -258,7 +296,9 @@
     let shiftV = false;
     const key = (e) => { if (!(e.ctrlKey || e.metaKey) || e.altKey) return; const k = e.key.toLowerCase();
       if (k === 'z' && !e.shiftKey) { e.preventDefault(); return go(-1); } if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); return go(1); }
-      if (k === 'v') { shiftV = e.shiftKey; return; } if (e.shiftKey) return; const c = { l: 'justifyLeft', e: 'justifyCenter', r: 'justifyRight', j: 'justifyFull' }[e.key.toLowerCase()]; if (c && has('paragraph')) { e.preventDefault(); cmd(c); } };
+      if (k === 'v') { shiftV = e.shiftKey; return; }
+      if (e.shiftKey && (e.key === '>' || e.key === '.' || e.key === '<' || e.key === ',')) { e.preventDefault(); return stepSize(e.key === '>' || e.key === '.'); }
+      if (e.shiftKey) return; const c = { l: 'justifyLeft', e: 'justifyCenter', r: 'justifyRight', j: 'justifyFull' }[e.key.toLowerCase()]; if (c && has('paragraph')) { e.preventDefault(); cmd(c); } };
     const onInput = () => { soon(); if (opts.changed) opts.changed(); };
     const onBefore = (e) => { if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') { e.preventDefault(); go(e.inputType === 'historyUndo' ? -1 : 1); } };
     const onPaste = (e) => {

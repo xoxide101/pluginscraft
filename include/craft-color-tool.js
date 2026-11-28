@@ -556,6 +556,7 @@
       let last = null, fin = false; const end = (v) => { if (fin) return; fin = true; back.remove(); removeEventListener('keydown', key, true); done(v); };
       const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); end(null); } }; addEventListener('keydown', key, true);
       back.addEventListener('pointerdown', (e) => { if (e.target === back) end(null); });
+      if (opts.keepFocus !== false) card.addEventListener('mousedown', (e) => { if (!e.target.closest('input,select,textarea')) e.preventDefault(); });   // (the text being edited keeps its selection)
       let t = null; const quick = () => t && (VIS.find((v) => v.id === t.get().visual) || {}).kind === 'set';
       t = mount(card, Object.assign({}, opts, { onChange: (c) => { last = c; if (opts.onChange) opts.onChange(c); }, onPick: (c) => { last = c; if (c.auto || c.extra || (opts.closeOnPick !== false && quick())) end(c); } }));
       last = t.get();
