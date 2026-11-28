@@ -15,7 +15,7 @@
       const KEY = 'craft-text-editor-draft'; let saved = ''; try { saved = localStorage.getItem(KEY) || ''; } catch (e) { /* (private window) */ }
       const start = (input && input.value) ? String(input.value) : saved || '<p>Write here. Try ⊞ Table, then drag across cells and ⧉ Merge.</p>';
       const info = api.el('div', { style: { font: '12px system-ui', opacity: '.7' } });
-      let t = 0; const ce = window.CraftEditor.mount(el, { html: start, height: (input && input.preset) ? '60vh' : 'min(52vh, 520px)', toast: api.toast,
+      let t = 0; const ce = window.CraftEditor.mount(el, { scripts: { symbols: [api.base + 'craft-symbols.js'], barcode: [api.base + 'lib/bwip-js-min.js', api.base + 'lib/qrcode.min.js', api.base + 'craft-barcode.js'] }, html: start, height: (input && input.preset) ? '60vh' : 'min(52vh, 520px)', toast: api.toast,
         changed: () => { clearTimeout(t); t = setTimeout(() => { try { localStorage.setItem(KEY, ce.html()); } catch (e) { /* */ } const w = (ce.text().match(/\S+/g) || []).length; info.textContent = w + ' words · kept in this browser as you type'; }, 400); } });
       const copy = async (s, what) => { try { await navigator.clipboard.writeText(s); api.toast && api.toast('Copied the ' + what); } catch (e) { api.toast && api.toast('Copy failed: ' + e.message); } };
       const save = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['<!doctype html><meta charset="utf-8"><title>Text</title><body style="font:14px Arial,Helvetica,sans-serif">' + ce.html() + '</body>'], { type: 'text/html' })); a.download = 'text.html'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };

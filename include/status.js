@@ -1,6 +1,6 @@
 /* written by craft-deploy/sync-includes.py: the shared parts and where every app stands */
 window.CraftIncludes = {
- "at": "2026-11-28 08:22",
+ "at": "2026-11-28 08:33",
  "parts": {
   "craft-account.js": {
    "sha256": "4f2301e58044c9cd6db1134419b879bdbf552263e77e66980d6d24d01eb072e4",
@@ -87,13 +87,14 @@ window.CraftIncludes = {
    "bytes": 31252
   },
   "craft-color-tool.js": {
-   "sha256": "4ec91a8b0a1dd955003a9544e30f31ac2f1e6c40286b8c8d28faf4c4d988478c",
+   "sha256": "f08634da63e9a49f74da42225b8b8b0807099b0a9948c27f58a58de0040e9ccf",
    "history": [
-    "ab9fae6e94ff9880b5f3a45ae43bcbeb7e6657d32c2c522508b4f6ba80fb0220"
+    "ab9fae6e94ff9880b5f3a45ae43bcbeb7e6657d32c2c522508b4f6ba80fb0220",
+    "4ec91a8b0a1dd955003a9544e30f31ac2f1e6c40286b8c8d28faf4c4d988478c"
    ],
-   "updated": "2026-11-28 08:22",
+   "updated": "2026-11-28 08:33",
    "about": "the Craft colour tool: every kind of picker, any palette, any colour depth",
-   "bytes": 72125
+   "bytes": 78872
   },
   "craft-colors.js": {
    "sha256": "2886161c31f968671f17622aabb8c246f3f84f387d11740c447fa0867b0c2d0f",
@@ -103,13 +104,28 @@ window.CraftIncludes = {
    "bytes": 10461
   },
   "craft-editor.js": {
-   "sha256": "36f3e126ebf71f5e9a8be95b6aa63917748c0da6f3aff52be86c55332e923b36",
+   "sha256": "afcf9f8dc561d9b8c797ec765c3468dfa57dc8a1110d0a7ca4faa47689b0851a",
    "history": [
-    "e4276e21f5e0d1e401c91a31e2d24013b0a443d339a3df104c51d9fed33b5f71"
+    "e4276e21f5e0d1e401c91a31e2d24013b0a443d339a3df104c51d9fed33b5f71",
+    "36f3e126ebf71f5e9a8be95b6aa63917748c0da6f3aff52be86c55332e923b36"
    ],
-   "updated": "2026-11-28 08:22",
+   "updated": "2026-11-28 08:33",
    "about": "the Craft editor: Word-like rich text with tables, colours and paragraphs",
-   "bytes": 67540
+   "bytes": 70183
+  },
+  "craft-barcode.js": {
+   "sha256": "17d596dc2d259b9a6b9c2126cc00b1ed3e7b1c31ebc6b3d4b2eb245c85e3dc76",
+   "history": [],
+   "updated": "2026-11-28 08:33",
+   "about": "the barcode engine from BarcodeCraft: every barcode and QR code, the Insert \u203a Barcode window",
+   "bytes": 49473
+  },
+  "craft-symbols.js": {
+   "sha256": "8dd9df436098119541a2413d82f0b61e9574400e9f7e4e1ab981bd5393490bac",
+   "history": [],
+   "updated": "2026-11-28 08:33",
+   "about": "the Symbols and emoji picker (dingbats, emoji, skin tones; data in fonts/symbols.js)",
+   "bytes": 14012
   }
  },
  "apps": {
@@ -134,10 +150,15 @@ window.CraftIncludes = {
     "where": "js/craft-ai-settings.js",
     "sha256": "1a9414ac2775"
    },
+   "craft-barcode.js": {
+    "state": "same",
+    "where": "js/craft-barcode.js",
+    "sha256": "17d596dc2d25"
+   },
    "craft-color-tool.js": {
     "state": "same",
     "where": "js/craft-color-tool.js",
-    "sha256": "4ec91a8b0a1d"
+    "sha256": "f08634da63e9"
    },
    "craft-colors.js": {
     "state": "same",
@@ -163,6 +184,11 @@ window.CraftIncludes = {
     "state": "same",
     "where": "js/craft-rail.js",
     "sha256": "80501a2174d4"
+   },
+   "craft-symbols.js": {
+    "state": "same",
+    "where": "js/craft-symbols.js",
+    "sha256": "8dd9df436098"
    },
    "craft-titlebar.js": {
     "state": "same",
@@ -230,10 +256,15 @@ window.CraftIncludes = {
     "where": "js/craft-account.js",
     "sha256": "4f2301e58044"
    },
+   "craft-barcode.js": {
+    "state": "same",
+    "where": "js/craft-barcode.js",
+    "sha256": "17d596dc2d25"
+   },
    "craft-color-tool.js": {
     "state": "same",
     "where": "js/craft-color-tool.js",
-    "sha256": "4ec91a8b0a1d"
+    "sha256": "f08634da63e9"
    },
    "craft-colors.js": {
     "state": "same",
@@ -307,7 +338,7 @@ window.CraftIncludes = {
    "craft-color-tool.js": {
     "state": "same",
     "where": "js/craft-color-tool.js",
-    "sha256": "4ec91a8b0a1d"
+    "sha256": "f08634da63e9"
    },
    "craft-colors.js": {
     "state": "same",
@@ -341,10 +372,15 @@ window.CraftIncludes = {
     "where": "app\\js/clipart-picker.js",
     "sha256": "191374e9b95e"
    },
+   "craft-barcode.js": {
+    "state": "same",
+    "where": "app\\js/craft-barcode.js",
+    "sha256": "17d596dc2d25"
+   },
    "craft-color-tool.js": {
     "state": "same",
     "where": "app\\js/craft-color-tool.js",
-    "sha256": "4ec91a8b0a1d"
+    "sha256": "f08634da63e9"
    },
    "craft-colors.js": {
     "state": "same",
@@ -360,6 +396,11 @@ window.CraftIncludes = {
     "state": "same",
     "where": "app\\js/craft-rail.js",
     "sha256": "80501a2174d4"
+   },
+   "craft-symbols.js": {
+    "state": "same",
+    "where": "app\\js/craft-symbols.js",
+    "sha256": "8dd9df436098"
    },
    "craft-titlebar.js": {
     "state": "own edits",
@@ -469,10 +510,15 @@ window.CraftIncludes = {
     "where": "js/craft-ai-settings.js",
     "sha256": "1a9414ac2775"
    },
+   "craft-barcode.js": {
+    "state": "same",
+    "where": "js/craft-barcode.js",
+    "sha256": "17d596dc2d25"
+   },
    "craft-color-tool.js": {
     "state": "same",
     "where": "js/craft-color-tool.js",
-    "sha256": "4ec91a8b0a1d"
+    "sha256": "f08634da63e9"
    },
    "craft-colors.js": {
     "state": "same",
@@ -487,7 +533,7 @@ window.CraftIncludes = {
    "craft-editor.js": {
     "state": "same",
     "where": "js/craft-editor.js",
-    "sha256": "36f3e126ebf7"
+    "sha256": "afcf9f8dc561"
    },
    "craft-files.js": {
     "state": "same",
@@ -508,6 +554,11 @@ window.CraftIncludes = {
     "state": "same",
     "where": "js/craft-rail.js",
     "sha256": "80501a2174d4"
+   },
+   "craft-symbols.js": {
+    "state": "same",
+    "where": "js/craft-symbols.js",
+    "sha256": "8dd9df436098"
    },
    "craft-titlebar.js": {
     "state": "same",
@@ -627,7 +678,7 @@ window.CraftIncludes = {
    "craft-color-tool.js": {
     "state": "same",
     "where": "js/craft-color-tool.js",
-    "sha256": "4ec91a8b0a1d"
+    "sha256": "f08634da63e9"
    },
    "craft-colors.js": {
     "state": "same",
@@ -661,10 +712,15 @@ window.CraftIncludes = {
     "where": "js/craft-ai-settings.js",
     "sha256": "1a9414ac2775"
    },
+   "craft-barcode.js": {
+    "state": "same",
+    "where": "js/craft-barcode.js",
+    "sha256": "17d596dc2d25"
+   },
    "craft-color-tool.js": {
     "state": "same",
     "where": "js/craft-color-tool.js",
-    "sha256": "4ec91a8b0a1d"
+    "sha256": "f08634da63e9"
    },
    "craft-colors.js": {
     "state": "same",
@@ -701,7 +757,7 @@ window.CraftIncludes = {
    "craft-color-tool.js": {
     "state": "same",
     "where": "js/craft-color-tool.js",
-    "sha256": "4ec91a8b0a1d"
+    "sha256": "f08634da63e9"
    },
    "craft-colors.js": {
     "state": "same",
@@ -762,10 +818,15 @@ window.CraftIncludes = {
     "where": "js/craft-account.js",
     "sha256": "4f2301e58044"
    },
+   "craft-barcode.js": {
+    "state": "same",
+    "where": "js/craft-barcode.js",
+    "sha256": "17d596dc2d25"
+   },
    "craft-color-tool.js": {
     "state": "same",
     "where": "js/craft-color-tool.js",
-    "sha256": "4ec91a8b0a1d"
+    "sha256": "f08634da63e9"
    },
    "craft-colors.js": {
     "state": "same",
@@ -791,6 +852,11 @@ window.CraftIncludes = {
     "state": "same",
     "where": "js/craft-rail.js",
     "sha256": "80501a2174d4"
+   },
+   "craft-symbols.js": {
+    "state": "same",
+    "where": "js/craft-symbols.js",
+    "sha256": "8dd9df436098"
    },
    "craft-titlebar.js": {
     "state": "same",
@@ -890,10 +956,15 @@ window.CraftIncludes = {
     "where": "craft-account.js",
     "sha256": "4f2301e58044"
    },
+   "craft-barcode.js": {
+    "state": "same",
+    "where": "craft-barcode.js",
+    "sha256": "17d596dc2d25"
+   },
    "craft-color-tool.js": {
     "state": "same",
     "where": "craft-color-tool.js",
-    "sha256": "4ec91a8b0a1d"
+    "sha256": "f08634da63e9"
    },
    "craft-colors.js": {
     "state": "same",
@@ -908,7 +979,7 @@ window.CraftIncludes = {
    "craft-editor.js": {
     "state": "same",
     "where": "craft-editor.js",
-    "sha256": "36f3e126ebf7"
+    "sha256": "afcf9f8dc561"
    },
    "craft-plugins.js": {
     "state": "same",
@@ -919,6 +990,11 @@ window.CraftIncludes = {
     "state": "same",
     "where": "craft-rail.js",
     "sha256": "80501a2174d4"
+   },
+   "craft-symbols.js": {
+    "state": "same",
+    "where": "craft-symbols.js",
+    "sha256": "8dd9df436098"
    },
    "craft-titlebar.js": {
     "state": "same",
@@ -937,10 +1013,15 @@ window.CraftIncludes = {
     "where": "js/craft-account.js",
     "sha256": "4f2301e58044"
    },
+   "craft-barcode.js": {
+    "state": "same",
+    "where": "js/craft-barcode.js",
+    "sha256": "17d596dc2d25"
+   },
    "craft-color-tool.js": {
     "state": "same",
     "where": "js/craft-color-tool.js",
-    "sha256": "4ec91a8b0a1d"
+    "sha256": "f08634da63e9"
    },
    "craft-colors.js": {
     "state": "same",
@@ -967,6 +1048,11 @@ window.CraftIncludes = {
     "where": "js/craft-rail.js",
     "sha256": "80501a2174d4"
    },
+   "craft-symbols.js": {
+    "state": "same",
+    "where": "js/craft-symbols.js",
+    "sha256": "8dd9df436098"
+   },
    "craft-titlebar.js": {
     "state": "same",
     "where": "js/craft-titlebar.js",
@@ -987,7 +1073,7 @@ window.CraftIncludes = {
    "craft-color-tool.js": {
     "state": "same",
     "where": "src\\lib/craft-color-tool.js",
-    "sha256": "4ec91a8b0a1d"
+    "sha256": "f08634da63e9"
    },
    "craft-colors.js": {
     "state": "same",
@@ -1021,10 +1107,15 @@ window.CraftIncludes = {
     "where": "js/craft-account.js",
     "sha256": "4f2301e58044"
    },
+   "craft-barcode.js": {
+    "state": "same",
+    "where": "js/craft-barcode.js",
+    "sha256": "17d596dc2d25"
+   },
    "craft-color-tool.js": {
     "state": "same",
     "where": "js/craft-color-tool.js",
-    "sha256": "4ec91a8b0a1d"
+    "sha256": "f08634da63e9"
    },
    "craft-colors.js": {
     "state": "same",

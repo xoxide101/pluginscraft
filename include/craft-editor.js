@@ -4,8 +4,9 @@
                 Bigger / Smaller (Ctrl+Shift+> / <), Change case, Letter spacing
      font       B I U S, superscript, subscript, text colour, highlight (with White on black / Black on white)
      paragraph  align left / centre / right / justify (Ctrl+L/E/R/J), indent, line and paragraph spacing, shading, bullets, numbering, quote
-     insert     a line across, link, picture (in the text), ⊞ table (a size grid), symbols and emoji (CraftSymbols when the page has
-                it, craft-symbols.js; a quick list when not), date and time
+     insert     a line across, link, picture (in the text), ⊞ table (a size grid), Ω symbols and 😊 emoji (CraftSymbols when the page
+                has it, craft-symbols.js + fonts/symbols.js; quick lists when not), ▥ barcode or QR code (CraftBarcode, BarcodeCraft's
+                engine craft-barcode.js, put in as a picture so every mail program shows it), date and time
      table      (shown while the cursor is in a table) rows and columns in and out, delete, merge, split, borders, header row, cell alignment
      history    clear formatting, undo, redo (its own history: table changes, shading and backgrounds undo too), paste: clean / keep / text
      background (in insert) a colour, a picture, stationery (our own papers: parchment, linen, notebook, graph, kraft, blueprint,
@@ -17,6 +18,8 @@
    Colours use the Craft colour tool (craft-color-tool.js) when the page has it, a plain colour box when not.
      CraftEditor.attach(contentEditableEl, opts) → api   (an editing box the app already has: the app places api.bar and api.tableBar)
      CraftEditor.mount(el, opts) → api                    (its own toolbar and box: opts.html, opts.height)
+     opts.scripts: where the symbols picker and the barcode engine are, loaded the first time they are wanted (bwip-js is big):
+       { symbols: ['js/craft-symbols.js'], barcode: ['lib/bwip-js-min.js', 'lib/qrcode.min.js', 'js/craft-barcode.js'] } (these by default)
      opts: { groups: ['style', 'font', ...], changed(), ask(title, text, { input: { value } }) → Promise, toast(text), pictureMax (bytes, 1.5 MB),
              groupClass ('cre-g'), own (true: its own button styles; mount sets it) }
      api: { ed, bar, tableBar, html() (with the page background, if any), setHtml(h), text(), cmd(c, v), focus(), undo(), redo(), destroy(), tools }   (tools: the helpers below, for register)
@@ -218,14 +221,31 @@
     }
     const DATES = () => { const d = new Date(), o = (x) => d.toLocaleDateString(undefined, x); return [[o({ day: 'numeric', month: 'long', year: 'numeric' })], [o({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })], [o()], [d.toISOString().slice(0, 10)], [d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })], [o({ day: 'numeric', month: 'long', year: 'numeric' }) + ', ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })]].map(([v]) => [v, v]); };
     const QUICK = '© ® ™ ° ± × ÷ ½ ¼ ¾ € £ ¥ ¢ § ¶ • … → ← ↑ ↓ ✓ ✗ ★ ☆ ♥ ☎ ✉ ⚠ ♻ ✂ ☀ ☂ ♪ ♫ ∞ ≤ ≥ ≠'.split(' ');
-    function symbols() {
-      saveSel(); const S = window.CraftSymbols;
-      if (S && S.open) return S.open({ onPick: (r) => { backSel(); const ff = S.fontFor ? S.fontFor(r).replace(/"/g, "'") : ''; document.execCommand('insertHTML', false, r.font || r.kind === 'emoji' ? `<span style="font-family:${ff}">${r.char}</span>` : r.char); changed(); } });
+    const QUICK_EMOJI = '😀 😃 😄 😁 😆 😅 😂 🙂 😉 😊 😍 🥰 😘 😎 🤔 😐 😴 😢 😭 😡 👍 👎 👏 🙌 🙏 💪 👋 🤝 ❤️ 💔 ⭐ 🔥 🎉 🎂 🎁 🌹 🌞 🌧️ ❄️ ☕ 🍕 🍺 🚗 ✈️ 🏠 📞 📧 📅 📌 ✅ ❌ ⚠️ ❓ 💡 🔔 🎵'.split(' ');
+    const SCRIPTS = Object.assign({ symbols: ['js/craft-symbols.js'], barcode: ['lib/bwip-js-min.js', 'lib/qrcode.min.js', 'js/craft-barcode.js'] }, opts.scripts || {});
+    const loaded = {};
+    function need(what, ready) {   // the scripts for a tool, once (each one that is already on the page is skipped by its test)
+      if (ready()) return Promise.resolve();
+      return loaded[what] || (loaded[what] = SCRIPTS[what].reduce((p, src) => p.then(() => {
+        if (/bwip/.test(src) && window.bwipjs) return; if (/qrcode/.test(src) && window.qrcode) return;
+        return new Promise((ok) => { const s = document.createElement('script'); s.src = src; s.onload = s.onerror = () => ok(); document.head.append(s); });
+      }), Promise.resolve()));
+    }
+    async function symbols(tab) {
+      saveSel(); await need('symbols', () => window.CraftSymbols); const S = window.CraftSymbols;
+      if (S && S.open) return S.open({ tab: tab || 'dingbat', onPick: (r) => { backSel(); const ff = S.fontFor ? S.fontFor(r).replace(/"/g, "'") : ''; document.execCommand('insertHTML', false, r.font || r.kind === 'emoji' ? `<span style="font-family:${ff}">${r.char}</span>` : r.char); changed(); } });
       const pop = h('div', { class: 'cre-pop', style: { display: 'grid', gridTemplateColumns: 'repeat(10, 28px)', gap: '3px' } }), close = () => { pop.remove(); document.removeEventListener('pointerdown', out, true); }, out = (e) => { if (!pop.contains(e.target)) close(); };
-      for (const c of QUICK) pop.append(h('button', { type: 'button', style: { padding: '2px', fontSize: '15px' }, onmousedown: (e) => e.preventDefault(), onclick: () => { close(); backSel(); document.execCommand('insertText', false, c); changed(); } }, c));
+      for (const c of (tab === 'emoji' ? QUICK_EMOJI : QUICK)) pop.append(h('button', { type: 'button', style: { padding: '2px', fontSize: '15px' }, onmousedown: (e) => e.preventDefault(), onclick: () => { close(); backSel(); document.execCommand('insertText', false, c); changed(); } }, c));
       document.body.append(pop); const r = bar.getBoundingClientRect(); pop.style.left = Math.max(8, r.left + 40) + 'px'; pop.style.top = (r.bottom + 4) + 'px'; setTimeout(() => document.addEventListener('pointerdown', out, true));
     }
-    const tools = { ed, cmd, clipart, styleSel, changeCase, saveSel, backSel, blocks, eachBlock, changed, flush, undo: () => go(-1), redo: () => go(1), ask, toast, btn, list, colour, sep, h, cleanHtml, paintBg };
+    async function barcode() {
+      saveSel(); await need('barcode', () => window.CraftBarcode && window.bwipjs); const B = window.CraftBarcode; if (!B || !B.open) return toast('Barcode: this page has no barcode engine (craft-barcode.js from BarcodeCraft)');
+      saveSel(); B.open({ app: opts.app || 'Craft', onInsert: async (made) => { try {
+        const src = await B.dataUrl(made, opts.barcodeDpi || 200), w = Math.round(made.wmm * 96 / 25.4), hh = Math.round(made.hmm * 96 / 25.4);
+        backSel(); document.execCommand('insertHTML', false, `<img src="${src}" width="${w}" height="${hh}" alt="${String(made.value || '').replace(/[<>"&]/g, ' ').slice(0, 120)}" style="width:${w}px;height:${hh}px">`); changed();
+      } catch (e) { toast('The barcode could not be put in: ' + e.message); } } });
+    }
+    const tools = { ed, cmd, clipart, barcode, styleSel, changeCase, saveSel, backSel, blocks, eachBlock, changed, flush, undo: () => go(-1), redo: () => go(1), ask, toast, btn, list, colour, sep, h, cleanHtml, paintBg };
     const tk = tableKit(ed, tools), G = (id, ...kids) => { const g = h('span', { class: (opts.groupClass || 'cre-g') + ' cre-' + id }, ...kids); for (const x of EXTRA.filter((x) => x.group === id)) { try { const el = x.make(tools); if (el) g.append(el); } catch (e) { console.warn('CraftEditor tool ' + x.id, e); } } return g; };
     const bar = h('div', { class: 'cre-bar' + (opts.own ? ' cre-own' : '') });
     if (has('style')) bar.append(G('style',
@@ -256,7 +276,8 @@
       btn('🖼', 'Picture in the text', () => { saveSel(); const i = h('input', { type: 'file', accept: 'image/*' }); i.onchange = () => { const f = i.files[0]; if (!f) return; const max = opts.pictureMax || 1.5e6; if (f.size > max) return toast('Pictures in the text: up to ' + (max / 1e6).toFixed(1) + ' MB'); const r = new FileReader(); r.onload = () => { backSel(); document.execCommand('insertImage', false, r.result); changed(); }; r.readAsDataURL(f); }; i.click(); }),
       has('table') ? tk.insertBtn : null,
       btn('🖼 Clip art', 'A picture from the clip-art library (the server, this browser, My pictures)', () => clipart((src, pic) => { backSel(); document.execCommand('insertHTML', false, `<img src="${src}" alt="${String(pic.name || 'clip art').replace(/["<>&]/g, '')}" style="max-width:100%">`); changed(); })),
-      btn('Ω', 'Symbols and emoji', () => symbols()),
+      btn('Ω', 'Symbols (dingbats, arrows, signs)', () => symbols('dingbat')), btn('😊', 'Emoji', () => symbols('emoji')),
+      btn('▥ Barcode', 'A barcode or QR code (website, contact, Wi-Fi, …): BarcodeCraft', () => barcode()),
       list('Date and time (put in as text)', '📅 Date', DATES(), (v) => { backSel(); document.execCommand('insertText', false, v); changed(); }),
       btn('🎨 Background', 'A colour or a picture behind the page, the table or the chosen cells', () => bgPanel())));
     let pasteMode = 'clean'; try { pasteMode = localStorage.getItem('craft-editor-paste') || 'clean'; } catch (e) { /* */ }
