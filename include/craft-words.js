@@ -15,6 +15,8 @@
  *   spelling(el?)      → opens the Spelling panel for a text box / editor (default: the focused one)
  *   thesaurus(el?)     → opens the Thesaurus panel for the word at the cursor
  *   mine()             → your own added words (this browser)
+ * In WordCraft (a canvas app) the same keys work on the document through its commands, plus Ctrl+Shift+H: replace
+ * everywhere (every match listed with its line, untick any to keep, several old => new pairs at once).
  */
 (function () {
   'use strict';
@@ -55,8 +57,31 @@
 
   async function check(text, opts) {
     const LC = await ready();
-    const r = LC.spell.check(text, new Set(), mineSet(), Object.assign({ caps: true }, opts || {}));
-    return r.issues.map((i) => Object.assign(i, { suggest: LC.spell.suggest(i.w, 6).map((s) => LC.spell.applyCase(s, i.w)) }));
+    const mine = mineSet(), r = LC.spell.check(text, new Set(), mine, Object.assign({ caps: true }, opts || {}));
+    const out = r.issues.map((i) => Object.assign(i, { suggest: LC.spell.suggest(i.w, 6).map((s) => LC.spell.applyCase(s, i.w)) }));
+    // words known only from Wiktionary as a misspelling ("teh": "Deliberate misspelling of the") are still flagged, with the real word first
+    const seen = new Set(out.map((i) => i.n));
+    for (const t of LC.spell.tokens(text)) {
+      const n = LC.norm(t.w).replace(/^['-]+|['-]+$/g, '');
+      if (seen.has(n) || mine.has(n) || LC.flagsOf(n) !== LC.F.X) continue;
+      const real = await misspelt(n);
+      if (real) out.push({ w: t.w, n, start: t.start, end: t.end, suggest: [LC.spell.applyCase(real, t.w)] });
+      else seen.add(n);
+    }
+    return out.sort((a, b) => a.start - b.start);
+  }
+  const missCache = new Map();
+  async function misspelt(n) {
+    if (missCache.has(n)) return missCache.get(n);
+    let real = '';
+    try {
+      const e = await window.LC.entry(n), gl = [];
+      (e && e.x || []).forEach((g) => (g[1] || []).forEach((d) => gl.push(d)));
+      const rx = /(?:misspelling|mistyping|misspelt|common error) (?:form )?of ([\p{L}'-]+)/iu, hit = gl.find((d) => rx.test(d)), m = hit && rx.exec(hit);
+      if (m) real = m[1];
+    } catch (e) { /* not reachable: leave the word alone */ }
+    missCache.set(n, real);
+    return real;
   }
   async function suggest(word) { const LC = await ready(); return LC.spell.suggest(word, 8).map((s) => LC.spell.applyCase(s, word)); }
 
@@ -70,8 +95,11 @@
     const out = { word: w, known: LC.has(w), defs: [], synonyms: [], opposites: [], slang: [], related: [] };
     if (!e) return out;
     const syn = [], ant = [], slang = [];
+    if (e.o && e.o[0]) {   // Oxford first: its senses lead with the everyday meaning ("—adj. 1 taking only a short time … 2 …")
+      const m = /^\s*—?\s*([a-z. ]+?)\.?\s+1\s+(.+?)(?:\s+2\s+|$)/i.exec(String(e.o[0][0]));
+      out.defs.push(m ? [m[1].replace(/\.$/, ''), m[2].replace(/\s*\([^)]*\)\s*$/, '').replace(/\.$/, '')] : ['', String(e.o[0][0]).replace(/^\s*—\s*/, '').slice(0, 260)]);
+    }
     (e.t || []).forEach((s) => { if (s[2] && s[2][0] && out.defs.length < 4) out.defs.push([POS[s[0]] || s[0] || '', s[2].filter((x) => !/^["“]/.test(x))[0] || s[2][0]]); });
-    if (!out.defs.length && e.o && e.o[0]) out.defs.push(['', String(e.o[0][0]).slice(0, 260)]);
     if (!out.defs.length && e.w && e.w[0]) out.defs.push(['', String(e.w[0][1]).slice(0, 260)]);
     (e.x || []).forEach((g) => {
       (g[1] || []).forEach((d) => {
@@ -90,7 +118,13 @@
   }
 
   // ---- text boxes and editors ------------------------------------------------------------------------------------
-  const isBox = (el) => el && ((el.tagName === 'TEXTAREA') || (el.tagName === 'INPUT' && /^(text|search|)$/i.test(el.type || '')) || el.isContentEditable);
+  const isBox = (el) => el && !hiddenBox(el) && ((el.tagName === 'TEXTAREA') || (el.tagName === 'INPUT' && /^(text|search|)$/i.test(el.type || '')) || el.isContentEditable);
+  // canvas apps (WordCraft's egui) keep a hidden input for typing: that is not a text box, the document is
+  function hiddenBox(el) {
+    if (el.closest && el.closest('.cw-panel')) return false;
+    const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+    return r.width < 8 || r.height < 6 || +cs.opacity < 0.05 || cs.visibility === 'hidden' || r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight;
+  }
   const rootOf = (el) => { if (!el || !el.isContentEditable) return el; while (el.parentElement && el.parentElement.isContentEditable) el = el.parentElement; return el; };
   const WCH = /[\p{L}\p{M}\p{N}'’-]/u;
 
@@ -136,6 +170,7 @@
     document.body.append(panel);
     const r = box.getBoundingClientRect(), p = lastPointer && lastPointer.x >= r.left && lastPointer.x <= r.right && lastPointer.y >= r.top && lastPointer.y <= r.bottom ? lastPointer : { x: r.left + 20, y: Math.min(r.bottom, r.top + 40) };
     panel.style.left = Math.max(4, Math.min(innerWidth - 350, p.x)) + 'px';
+    requestAnimationFrame(() => { if (!panel) return; const b = panel.getBoundingClientRect(); if (b.right > innerWidth - 4) panel.style.left = Math.max(4, innerWidth - b.width - 8) + 'px'; if (b.bottom > innerHeight - 4) panel.style.top = Math.max(4, innerHeight - b.height - 8) + 'px'; });   // keep it on screen
     panel.style.top = Math.max(4, Math.min(innerHeight - 200, p.y + 12)) + 'px';
     return panel;
   }
@@ -219,17 +254,146 @@
     return found;
   }
 
+  // ---- WordCraft (and any ArtCraft app with the same command API): the document lives in a canvas, so we work through
+  //      its commands: document.text (paragraphs as lines), select.range, document.selection, select.word, text.insert
+  const host = () => (window.wordcraft && typeof window.wordcraft.execute === 'function') ? window.wordcraft : null;
+  const hx = (id, p) => host().execute(id, p || {});
+  const hostBox = () => document.querySelector('canvas') || document.body;
+  const pos = (i, off) => ({ path: [i], off, story: 'body' });
+  async function hostSelect(i, a, b, expect) {
+    await hx('select.range', { anchor: pos(i, a), focus: pos(i, b) });
+    const s = await hx('document.selection');
+    return !expect || (s && s.text === expect);
+  }
+  async function hostParas() { const t = await hx('document.text'); return String((t && t.text) || '').split('\n'); }
+
+  async function hostThesaurus() {
+    let s = await hx('document.selection');
+    if (!s || !s.text || !s.text.trim()) { await hx('select.word'); s = await hx('document.selection'); }
+    const word = s && s.text ? s.text.trim() : '';
+    if (!word) return null;
+    const keep = { anchor: s.anchor, focus: s.focus };
+    const p = open('Thesaurus: ' + word, hostBox()), m = wait(p, 'Opening the library\u2026');
+    let info;
+    try { info = await lookup(word); } catch (e) { m.textContent = e.message; return null; }
+    if (!panel || panel !== p) return info;
+    m.remove();
+    if (!info || (!info.defs.length && !info.synonyms.length)) p.append(el('div', 'cw-lbl', info && info.known ? 'No definition yet.' : 'Not in the library.'));
+    if (info) {
+      info.defs.forEach(([ps, t]) => { const d = el('div', 'cw-def'); if (ps) d.append(el('span', 'cw-pos', ps)); d.append(t); p.append(d); });
+      const swap = (w) => async () => { await hx('select.range', keep); const now = await hx('document.selection'); if (now && now.text === s.text) await hx('text.insert', { text: w }); close(); };
+      [['Synonyms (click to use)', info.synonyms], ['Opposites', info.opposites], ['Slang and informal', info.slang], ['Related', info.related.slice(0, 24)]].forEach(([lbl, list]) => {
+        if (!list.length) return;
+        p.append(el('div', 'cw-lbl', lbl));
+        const row = el('div'); list.forEach((w) => row.append(chip(w, swap(w)))); p.append(row);
+      });
+      const f = el('div', 'cw-foot'); f.append(libLink(info.word), el('span', null, 'Shift+F7')); p.append(f);
+    }
+    return info;
+  }
+
+  async function hostSpelling() {
+    const p = open('Spelling', hostBox()), m = wait(p, 'Opening the library\u2026');
+    let found = [];
+    try {
+      await ready();
+      const paras = await hostParas();
+      for (let i = 0; i < paras.length; i++) (await check(paras[i])).forEach((it) => found.push(Object.assign(it, { para: i })));
+    } catch (e) { m.textContent = e.message; return null; }
+    if (!panel || panel !== p) return found;
+    m.remove();
+    const draw = () => {
+      [...p.querySelectorAll('.cw-row,.cw-foot,.cw-lbl')].forEach((x) => x.remove());
+      found = found.filter((i) => !i.done);
+      if (!found.length) p.append(el('div', 'cw-lbl', 'No spelling problems found.'));
+      found.slice(0, 60).forEach((i) => {
+        const row = el('div', 'cw-row'), bad = chip(i.w, () => hostSelect(i.para, i.start, i.end, i.w));
+        bad.className = 'cw-chip cw-bad'; bad.title = 'Show it in the document'; row.append(bad);
+        const fix = (w) => async () => {
+          if (!(await hostSelect(i.para, i.start, i.end, i.w))) { row.append(el('span', 'cw-pos', ' (changed since; check again with F7)')); return; }
+          await hx('text.insert', { text: w }); i.done = true;
+          const d = w.length - i.w.length;
+          found.forEach((j) => { if (j !== i && j.para === i.para && j.start > i.start) { j.start += d; j.end += d; } });
+          draw();
+        };
+        i.suggest.forEach((sg) => row.append(chip(sg, fix(sg))));
+        if (!i.suggest.length) row.append(el('span', 'cw-pos', 'no suggestions'));
+        row.append(chip('Ignore', () => { found.forEach((j) => { if (j.n === i.n) j.done = true; }); draw(); }));
+        row.append(chip('Add to my words', () => { addMine(i.n); found.forEach((j) => { if (j.n === i.n) j.done = true; }); draw(); }));
+        p.append(row);
+      });
+      if (found.length > 60) p.append(el('div', 'cw-lbl', (found.length - 60) + ' more after these.'));
+      const f = el('div', 'cw-foot'); f.append(el('span', null, 'F7 \u00b7 LibraryCraft\u2019s ' + Math.round(window.LC.count() / 1000) + 'K words')); p.append(f);
+    };
+    draw();
+    return found;
+  }
+
+  // Replace everywhere: every match listed with its line, tick the ones to change (all by default), several pairs at once
+  async function hostReplace() {
+    const p = open('Find and replace everywhere', hostBox());
+    p.style.width = '440px';
+    const form = el('div');
+    const inp = (ph) => { const i = el('input'); i.placeholder = ph; i.style.cssText = 'width:100%;box-sizing:border-box;margin:2px 0;padding:4px;font:inherit'; return i; };
+    const pairs = el('textarea'); pairs.placeholder = 'Or several at once, one pair a line:  old => new'; pairs.rows = 2; pairs.style.cssText = 'width:100%;box-sizing:border-box;margin:2px 0;font:inherit';
+    const fi = inp('Find'), ri = inp('Replace with');
+    const opt = (lbl) => { const l = el('label'); const c = el('input'); c.type = 'checkbox'; l.append(c, ' ' + lbl + ' '); l.style.marginRight = '8px'; return [l, c]; };
+    const [l1, cs] = opt('Match case'), [l2, ww] = opt('Whole words'), [l3, rx] = opt('Pattern (regex)');
+    const go = chip('List matches', () => list()), list_ = el('div');
+    form.append(fi, ri, pairs, l1, l2, l3, el('br'), go); p.append(form, list_);
+    fi.addEventListener('keydown', (e) => { if (e.key === 'Enter') list(); });
+    fi.focus();
+    let hits = [];
+    async function list() {
+      list_.textContent = '';
+      const rules = [];
+      if (fi.value) rules.push([fi.value, ri.value]);
+      pairs.value.split('\n').forEach((ln) => { const m = /^(.*?)\s*=>\s*(.*)$/.exec(ln); if (m && m[1]) rules.push([m[1], m[2]]); });
+      if (!rules.length) return;
+      const paras = await hostParas();
+      hits = [];
+      for (const [f, r] of rules) {
+        let re;
+        try { re = new RegExp((rx.checked ? f : f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).replace(/^/, ww.checked ? '(?<![\\p{L}\\p{N}])' : '') + (ww.checked ? '(?![\\p{L}\\p{N}])' : ''), 'gu' + (cs.checked ? '' : 'i')); }
+        catch (e) { list_.append(el('div', 'cw-lbl', 'Pattern problem: ' + e.message)); return; }
+        paras.forEach((t, i) => { for (const m of t.matchAll(re)) if (m[0]) hits.push({ para: i, start: m.index, end: m.index + m[0].length, w: m[0], to: rx.checked ? m[0].replace(new RegExp(re.source, re.flags.replace('g', '')), r) : r, line: t, on: true }); });
+      }
+      hits.sort((a, b) => a.para - b.para || a.start - b.start);
+      list_.append(el('div', 'cw-lbl', hits.length + ' match' + (hits.length === 1 ? '' : 'es') + (hits.length ? ' (untick any to keep)' : '')));
+      hits.slice(0, 300).forEach((h) => {
+        const row = el('div', 'cw-row'), c = el('input'); c.type = 'checkbox'; c.checked = true; c.onchange = () => { h.on = c.checked; };
+        const ctx = el('span'); ctx.style.cursor = 'pointer'; ctx.title = 'Show it in the document'; ctx.onclick = () => hostSelect(h.para, h.start, h.end, h.w);
+        ctx.append(h.line.slice(Math.max(0, h.start - 30), h.start), Object.assign(el('b', null, h.w), { style: 'background:#fde68a' }), ' \u2192 ', Object.assign(el('b', null, h.to), { style: 'color:#1a56c4' }), h.line.slice(h.end, h.end + 30));
+        row.append(c, ' ', ctx); list_.append(row);
+      });
+      if (hits.length > 300) list_.append(el('div', 'cw-lbl', 'Showing the first 300; Replace changes all ticked matches.'));
+      if (hits.length) list_.append(chip('Replace ticked', replace));
+    }
+    async function replace() {
+      let n = 0, skipped = 0;
+      const todo = hits.filter((h) => h.on).sort((a, b) => b.para - a.para || b.start - a.start);   // from the end, so earlier places stay put
+      for (const h of todo) { if (await hostSelect(h.para, h.start, h.end, h.w)) { await hx('text.insert', { text: h.to }); n++; } else skipped++; }
+      list_.textContent = ''; list_.append(el('div', 'cw-lbl', 'Replaced ' + n + (skipped ? ', skipped ' + skipped + ' that had changed' : '') + '. Undo (Ctrl+Z) steps back one at a time.'));
+    }
+    return p;
+  }
+
   // ---- keys --------------------------------------------------------------------------------------------------------
   let lastBox = null;
   addEventListener('focusin', (e) => { if (isBox(e.target)) lastBox = e.target; }, true);
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && panel) { close(); return; }
     if (e.key !== 'F7' || e.ctrlKey || e.altKey || e.metaKey) return;
-    const box = isBox(document.activeElement) ? document.activeElement : lastBox;
-    if (!box) return;
+    const box = isBox(document.activeElement) ? document.activeElement : (host() ? null : lastBox);
+    if (!box && !host()) return;
     e.preventDefault(); e.stopPropagation();
-    (e.shiftKey ? thesaurus : spelling)(box);
+    if (box) (e.shiftKey ? thesaurus : spelling)(box);
+    else (e.shiftKey ? hostThesaurus : hostSpelling)();
+  }, true);
+  addEventListener('keydown', (e) => {   // Ctrl+Shift+H: replace everywhere (WordCraft keeps its own Ctrl+H)
+    if (!host() || isBox(document.activeElement) || !(e.ctrlKey || e.metaKey) || !e.shiftKey || e.key.toLowerCase() !== 'h') return;
+    e.preventDefault(); e.stopPropagation(); hostReplace();
   }, true);
 
-  window.CraftWords = { ready, has: (w) => !!(window.LC && window.LC.ready && window.LC.has(window.LC.norm(w))), check, suggest, lookup, spelling, thesaurus, close, mine: () => [...mineSet()], base: BASE };
+  window.CraftWords = { ready, has: (w) => !!(window.LC && window.LC.ready && window.LC.has(window.LC.norm(w))), check, suggest, lookup, spelling, thesaurus, close, replaceEverywhere: () => host() && hostReplace(), docSpelling: () => host() && hostSpelling(), docThesaurus: () => host() && hostThesaurus(), mine: () => [...mineSet()], base: BASE };
 })();
