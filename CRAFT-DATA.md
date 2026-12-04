@@ -42,3 +42,19 @@ How every Craft app knows who you are and keeps what you make. Followed first by
 - **Your spelling words** are one list for every app: localStorage `craft-words-mine` (lowercase words), shared by
   LibraryCraft's own dictionary and the Craft spell check (craft-words.js).
 - Credentials never go into data, links, repos or web folders.
+
+## Big tables (FoodCraft, 2026-12-04; for LibraryCraft and every large store next)
+
+Measured on .8 (2 threads): page start-up went from 3–5 s per call to under 10 ms.
+- **Cache whole-table counts** (totals, A–Z, categories, sizes) in a small file cache. Clear it on every write, and
+  put the newest row id in the key, so writes that bypass the API (CLI imports) still start fresh counts.
+- **Never `LIKE '%word%'` over millions of rows.** Use a FULLTEXT index (`MATCH … AGAINST ('+word*' IN BOOLEAN
+  MODE)`), but only when the visible set is large: for a guest who sees a few rows, the visibility index is faster.
+- **Sort keys as VIRTUAL columns with an index** (`title_key`, `first_letter`). They are added instantly
+  (MariaDB 10.3+), worked out from the row, and never stale. A page then reads 24 rows in order and stops,
+  instead of sorting everything.
+- **CRC32 word indexes** for "which rows contain these words": `(word_crc, row_id, part_no)` as the primary key, plus
+  `(row_id, word_crc)`. Use the rarest words to find candidates, then score them all.
+- **Heavy jobs run in small resumable steps** that the owner starts. The page drives the loop, aiming for about
+  3 s per step, and the cursor is kept in `fc_jobs`. Never run one huge ALTER or a burst of test queries on the
+  live server: a runaway query plus PHP's session lock can freeze the site for minutes.
