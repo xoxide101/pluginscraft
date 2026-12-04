@@ -10,13 +10,13 @@
    downloads once. Master in AccountCraft (craft-host-bar.js); each app keeps a copy in js/. */
 (() => {
   'use strict';
-  const me = document.currentScript, APP = me.dataset.app, NAME = me.dataset.name || APP, MODE = me.dataset.mode === 'host' ? 'host' : 'drop';
+  const me = document.currentScript, APP = me.dataset.app, NAME = me.dataset.name || APP, MODE = me.dataset.mode === 'host' ? 'host' : me.dataset.mode === 'page' ? 'page' : 'drop';   // page: an ordinary web page (no canvas): the bar and the apps bar above and beside it
   const $ = (id) => document.getElementById(id);
   const canvas = $(me.dataset.canvas || APP + '_canvas') || document.querySelector('canvas');
   const A = () => (window.CraftAccount && CraftAccount.user() ? CraftAccount : null), F = () => window.CraftFiles;
   const TYPES = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', csv: 'text/csv', txt: 'text/plain', json: 'application/json', wav: 'audio/wav', mp3: 'audio/mpeg', mp4: 'video/mp4', webm: 'video/webm', stl: 'model/stl', obj: 'model/obj', zip: 'application/zip' };
   const typeOf = (n) => TYPES[(String(n).split('.').pop() || '').toLowerCase()] || 'application/octet-stream';
-  let ready = MODE === 'drop', waiting = [], dirty = false, docName = '', once = '', msgT = 0, lastSave = null, saveWaits = [];
+  let ready = MODE !== 'host', waiting = [], dirty = false, docName = '', once = '', msgT = 0, lastSave = null, saveWaits = [];
 
   // ---- the bar along the top (the app's canvas moves down under it and right of the apps bar)
   const css = document.createElement('style');
@@ -26,8 +26,9 @@
 #chbar .chb-name{flex:0 1 auto;min-width:40px;overflow:hidden;text-overflow:ellipsis;font-weight:600;margin-right:4px}
 #chbar .chb-msg{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:#9aa0b0;font-size:12px}#chbar .chb-msg.bad{color:#f07070}
 html.chbarred body>canvas,html.chbarred #${CSS.escape(canvas ? canvas.id : 'x')}{position:fixed!important;top:34px!important;left:var(--craft-rail,0px)!important;right:0!important;bottom:0!important;width:calc(100% - var(--craft-rail,0px))!important;height:calc(100% - 34px)!important;inset:auto}
+html.chbarred.chpage body{padding-top:34px!important;box-sizing:border-box}
 @media(max-width:700px){#chbar .lb{display:none}}`;
-  document.head.append(css); document.documentElement.classList.add('chbarred');
+  document.head.append(css); document.documentElement.classList.add('chbarred'); if (MODE === 'page') document.documentElement.classList.add('chpage');
   const bar = document.createElement('div'); bar.id = 'chbar'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Craft account and My files');
   bar.innerHTML = `<span class="chb-name" id="chb-doc"></span>
     <button type="button" id="chb-open">📂 <span class="lb">Open from My files</span></button>
@@ -36,6 +37,8 @@ html.chbarred body>canvas,html.chbarred #${CSS.escape(canvas ? canvas.id : 'x')}
     <span class="chb-msg" id="chb-msg" aria-live="polite"></span><span id="chb-acct"></span>`;
   document.body.prepend(bar);
   if (window.CraftAccount && CraftAccount.button) $('chb-acct').append(CraftAccount.button());
+  // page mode: the file buttons show only when the page offers window.CraftPage = { open(name, blob), save() → { name, blob } } (added when the app is integrated)
+  if (MODE === 'page') addEventListener('load', () => { const has = !!window.CraftPage; for (const id of ['chb-open', 'chb-save', 'chb-down']) $(id).style.display = has ? '' : 'none'; });
   const say = (t, bad) => { const m = $('chb-msg'); m.textContent = t; m.classList.toggle('bad', !!bad); clearTimeout(msgT); msgT = setTimeout(() => { m.textContent = ''; }, 6000); };
   function paint() {
     $('chb-doc').textContent = (docName || NAME) + (dirty ? ' •' : ''); $('chb-doc').title = dirty ? 'Unsaved changes' : '';
@@ -73,6 +76,9 @@ html.chbarred body>canvas,html.chbarred #${CSS.escape(canvas ? canvas.id : 'x')}
       if (d.saveAs || !docName) docName = name; paint();
     });
     var openFile = (name, blob) => blob.arrayBuffer().then((bytes) => { const go = () => { send('open', { name, bytes }); docName = name; dirty = false; paint(); say('Opened ' + name); }; if (ready) go(); else waiting.push(go); });
+  } else if (MODE === 'page') {
+    // ---- an ordinary web page: nothing is caught or dropped; files go through window.CraftPage once the app offers it
+    var openFile = (name, blob) => window.CraftPage && window.CraftPage.open ? Promise.resolve(window.CraftPage.open(name, blob)).then(() => { docName = name; paint(); say('Opened ' + name); }) : Promise.resolve(say(`${NAME} cannot open files from here yet.`, true));
   } else {
     // ---- no host mode: drop the file on the app; keep what it downloads
     var openFile = (name, blob) => { const dt = new DataTransfer(); dt.items.add(new File([blob], name, { type: blob.type || typeOf(name), lastModified: Date.now() })); const at = canvas.getBoundingClientRect(), o = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: at.left + at.width / 2, clientY: at.top + at.height / 2 };
