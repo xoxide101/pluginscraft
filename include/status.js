@@ -1,6 +1,6 @@
 /* written by craft-deploy/sync-includes.py: the shared parts and where every app stands */
 window.CraftIncludes = {
- "at": "2026-12-06 12:52",
+ "at": "2026-12-06 12:55",
  "parts": {
   "craft-account.js": {
    "sha256": "9533a6f123e9059e3db86dd9374beaa90f28087f7557519dbc1e1f85fa98141f",
@@ -185,15 +185,16 @@ window.CraftIncludes = {
    "bytes": 1937985
   },
   "craft-forma.js": {
-   "sha256": "9cb8d1b839c325ef165c81e4e7d959ecc5af9f7840570c11b269f183c5d6c70c",
+   "sha256": "807b02fec1e1759921835bf0b9d9d0d979cbf72bdb68a625fd8326d8e568a6d0",
    "history": [
     "f3c909436fba19dc84140480cf86b010297b41c35a1696fb2ef4f23eedd43b7e",
     "0e0bfb7266b316bc9dc225b9f29c5dbceb4b26e5eecafd5089977a56a26b2b64",
-    "24411a6245d92af72707b1cacca7cf08041361367c1e3692843fad1daee4f2e8"
+    "24411a6245d92af72707b1cacca7cf08041361367c1e3692843fad1daee4f2e8",
+    "9cb8d1b839c325ef165c81e4e7d959ecc5af9f7840570c11b269f183c5d6c70c"
    ],
-   "updated": "2026-12-06 12:52",
+   "updated": "2026-12-06 12:55",
    "about": "Model by code: the Forma engine (FormaCraft) in any app: build(), the Model by code window, examples",
-   "bytes": 15616
+   "bytes": 15799
   }
  },
  "apps": {
@@ -261,7 +262,7 @@ window.CraftIncludes = {
    "craft-forma.js": {
     "state": "updated",
     "where": "js/craft-forma.js",
-    "sha256": "24411a6245d9"
+    "sha256": "9cb8d1b839c3"
    },
    "craft-keys.js": {
     "state": "same",
@@ -990,7 +991,7 @@ window.CraftIncludes = {
    "craft-forma.js": {
     "state": "updated",
     "where": "js/craft-forma.js",
-    "sha256": "24411a6245d9"
+    "sha256": "9cb8d1b839c3"
    },
    "craft-rail.js": {
     "state": "same",
@@ -1937,7 +1938,7 @@ window.CraftIncludes = {
    "craft-forma.js": {
     "state": "updated",
     "where": "realmcraft\\js/craft-forma.js",
-    "sha256": "24411a6245d9"
+    "sha256": "9cb8d1b839c3"
    },
    "craft-rail.js": {
     "state": "same",
