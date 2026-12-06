@@ -183,14 +183,15 @@
       "bytes": 1937985
     },
     "craft-forma.js": {
-      "sha256": "24411a6245d92af72707b1cacca7cf08041361367c1e3692843fad1daee4f2e8",
+      "sha256": "9cb8d1b839c325ef165c81e4e7d959ecc5af9f7840570c11b269f183c5d6c70c",
       "history": [
         "f3c909436fba19dc84140480cf86b010297b41c35a1696fb2ef4f23eedd43b7e",
-        "0e0bfb7266b316bc9dc225b9f29c5dbceb4b26e5eecafd5089977a56a26b2b64"
+        "0e0bfb7266b316bc9dc225b9f29c5dbceb4b26e5eecafd5089977a56a26b2b64",
+        "24411a6245d92af72707b1cacca7cf08041361367c1e3692843fad1daee4f2e8"
       ],
-      "updated": "2026-12-06 12:36",
+      "updated": "2026-12-06 12:52",
       "about": "Model by code: the Forma engine (FormaCraft) in any app: build(), the Model by code window, examples",
-      "bytes": 13444
+      "bytes": 15616
     }
   }
 }
