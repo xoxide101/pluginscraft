@@ -11,18 +11,22 @@
       "bytes": 27549
     },
     "craft-ai-run.js": {
-      "sha256": "bf8d2a07c38523462531bbb680faab1836eac1cd7abfec34b24dc98f45756def",
-      "history": [],
-      "updated": "2026-11-25 10:01",
+      "sha256": "b448c659d90a3383393d469650203f91333b6b7060c077ea2501209cbb6dfd0b",
+      "history": [
+        "bf8d2a07c38523462531bbb680faab1836eac1cd7abfec34b24dc98f45756def"
+      ],
+      "updated": "2026-12-06 21:55",
       "about": "asking any AI (page, your computer, cloud)",
-      "bytes": 14011
+      "bytes": 17079
     },
     "craft-ai-settings.js": {
-      "sha256": "1a9414ac2775f6ab7c634dd605597ee7566069387dfce1fef90f6cc2936ce370",
-      "history": [],
-      "updated": "2026-11-25 10:01",
+      "sha256": "7a6bcd414368246de12cfbef3b51796e64ccf0ea2db47a2516cebec1111c37ba",
+      "history": [
+        "1a9414ac2775f6ab7c634dd605597ee7566069387dfce1fef90f6cc2936ce370"
+      ],
+      "updated": "2026-12-06 21:55",
       "about": "the AI engines and their settings",
-      "bytes": 20654
+      "bytes": 21420
     },
     "craft-crypto.js": {
       "sha256": "e94f0f5c2c2b18293eb33c8d7693472f418fc566ddf31634a8cc20751fe78fef",
@@ -201,6 +205,20 @@
       "updated": "2026-12-06 14:55",
       "about": "2D outline union and cut (polygon-clipping), loaded by craft-forma.js for font_text",
       "bytes": 29404
+    },
+    "craft-manifold-engine.js": {
+      "sha256": "7556dd6f88de4ebeb86cfbda7f5856c403a562da40f545a39d4a06fb3d81229b",
+      "history": [],
+      "updated": "2026-12-06 21:55",
+      "about": "",
+      "bytes": 83082
+    },
+    "craft-manifold-wasm.js": {
+      "sha256": "8c715ef2d99c0c928c5f44f9482b1948d1c9f6794b36ac855e741fe675a3bc7d",
+      "history": [],
+      "updated": "2026-12-06 21:55",
+      "about": "",
+      "bytes": 723819
     }
   }
 }

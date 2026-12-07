@@ -2,7 +2,7 @@
    Each app keeps its own copy (from AccountCraft). Grouped by where the AI runs:
      In this browser   the app's own small models (the app lists them: CLIP, Florence-2, cut-outs…); no graphics card needed
      This computer     Ollama (:11434), LM Studio (:1234), llama.cpp (:9931 router, :8080 llama-server), Automatic1111 /
-                       Forge (:7860): found by themselves, with what each model can do (see pictures, think, make pictures)
+                       Forge (:7860), Craft AI helper (:9941: Picture to SVG): found by themselves, with what each model can do (see pictures, think, make pictures)
      Your network      other computers running any of those: add their address
      Cloud             Claude, Gemini, GPT, OpenRouter, Ollama Cloud, Runware, Together.ai: your keys (AI keys / AccountCraft)
    Use for: which AI does each job (look at pictures, make drawings, make pictures, write and answer); 'Automatic' lets
@@ -17,9 +17,9 @@
 (function () {
   'use strict';
   const STORE = 'craft-ai-choices', KEYS = 'craft-ai-keys';
-  const JOBS = [['see', 'Look at pictures', 'name, sort and describe pictures'], ['draw', 'Make drawings', 'SVG drawings from words'], ['paint', 'Make pictures', 'pictures from words, and redrawing'], ['chat', 'Write and answer', 'text, help and the Ask box']];
-  const DEFAULTS = [['ollama', 'http://localhost:11434'], ['lmstudio', 'http://localhost:1234'], ['llamacpp', 'http://127.0.0.1:9931'], ['llamacpp', 'http://127.0.0.1:8080'], ['a1111', 'http://127.0.0.1:7860']];
-  const KIND = { ollama: 'Ollama', lmstudio: 'LM Studio', llamacpp: 'llama.cpp', a1111: 'Automatic1111 / Forge', nvidia: 'NVIDIA NIM', other: 'AI server' };
+  const JOBS = [['see', 'Look at pictures', 'name, sort and describe pictures'], ['draw', 'Make drawings', 'SVG drawings from words'], ['paint', 'Make pictures', 'pictures from words, and redrawing'], ['chat', 'Write and answer', 'text, help and the Ask box'], ['trace', 'Picture to SVG', 'redraw a picture as an editable SVG drawing']];
+  const DEFAULTS = [['ollama', 'http://localhost:11434'], ['lmstudio', 'http://localhost:1234'], ['llamacpp', 'http://127.0.0.1:9931'], ['llamacpp', 'http://127.0.0.1:8080'], ['a1111', 'http://127.0.0.1:7860'], ['helper', 'http://127.0.0.1:9941']];
+  const KIND = { ollama: 'Ollama', lmstudio: 'LM Studio', llamacpp: 'llama.cpp', a1111: 'Automatic1111 / Forge', nvidia: 'NVIDIA NIM', other: 'AI server', helper: 'Craft AI helper' };
   const CLOUD = [['anthropic', 'Claude (Anthropic)', ['see', 'draw', 'chat']], ['gemini', 'Gemini (Google)', ['see', 'draw', 'paint', 'chat']], ['openai', 'GPT (OpenAI)', ['see', 'draw', 'paint', 'chat']], ['openrouter', 'OpenRouter', ['see', 'draw', 'paint', 'chat']], ['ollama', 'Ollama Cloud', ['see', 'draw', 'chat']], ['runware', 'Runware', ['paint']], ['together', 'Together.ai', ['see', 'draw', 'paint', 'chat']]];
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const read = () => { try { const s = JSON.parse(localStorage.getItem(STORE) || 'null'); return { ...s, jobs: { ...(s && s.jobs) }, servers: (s && s.servers) || [], named: (s && s.named) || [] }; } catch (e) { return { jobs: {}, servers: [], named: [] }; } };   // named: AccountCraft › Local AI
@@ -32,6 +32,11 @@
   // ------------------------------------------------------------------ finding the AI programs
   async function probe(kind, base) {
     base = base.replace(/\/+$/, '').replace(/\/v1$/, '');
+    if (kind === 'helper' || kind === 'auto') {   // the Craft AI helper (GPU jobs on your PC: Picture to SVG, later speech)
+      const h = await get(base + '/health');
+      if (h && h.app === 'craft-ai-helper' && Array.isArray(h.jobs)) return { kind: 'helper', name: KIND.helper, base, version: h.version, models: h.jobs.map((j) => ({ id: j.model || j.id, job: j.id, jobName: j.name, loaded: !!j.loaded, busy: !!j.busy })) };
+      if (kind === 'helper') return null;
+    }
     if (kind === 'ollama' || kind === 'auto') {
       const t = await get(base + '/api/tags');
       if (t && Array.isArray(t.models)) {
@@ -76,6 +81,7 @@
     const o = [{ value: '', label: 'Automatic (the app chooses)', group: '' }];
     for (const b of builtIn) if ((b.jobs || []).includes(job)) o.push({ value: `browser|${b.id}`, label: b.name, group: 'In this browser', note: b.note || '' });
     for (const srv of found) for (const m of srv.models) {
+      if (m.job ? m.job !== job : job === 'trace') continue;   // helper jobs show only under their own job
       if (job === 'paint' ? !m.paints : m.paints) continue;
       if (job === 'see' && m.sees === false) continue;
       if (m.incomplete) continue;   // not fully downloaded yet

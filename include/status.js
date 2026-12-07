@@ -1,6 +1,6 @@
 /* written by craft-deploy/sync-includes.py: the shared parts and where every app stands */
 window.CraftIncludes = {
- "at": "2026-12-06 14:55",
+ "at": "2026-12-06 21:55",
  "parts": {
   "craft-account.js": {
    "sha256": "9533a6f123e9059e3db86dd9374beaa90f28087f7557519dbc1e1f85fa98141f",
@@ -13,18 +13,22 @@ window.CraftIncludes = {
    "bytes": 27549
   },
   "craft-ai-run.js": {
-   "sha256": "bf8d2a07c38523462531bbb680faab1836eac1cd7abfec34b24dc98f45756def",
-   "history": [],
-   "updated": "2026-11-25 10:01",
+   "sha256": "b448c659d90a3383393d469650203f91333b6b7060c077ea2501209cbb6dfd0b",
+   "history": [
+    "bf8d2a07c38523462531bbb680faab1836eac1cd7abfec34b24dc98f45756def"
+   ],
+   "updated": "2026-12-06 21:55",
    "about": "asking any AI (page, your computer, cloud)",
-   "bytes": 14011
+   "bytes": 17079
   },
   "craft-ai-settings.js": {
-   "sha256": "1a9414ac2775f6ab7c634dd605597ee7566069387dfce1fef90f6cc2936ce370",
-   "history": [],
-   "updated": "2026-11-25 10:01",
+   "sha256": "7a6bcd414368246de12cfbef3b51796e64ccf0ea2db47a2516cebec1111c37ba",
+   "history": [
+    "1a9414ac2775f6ab7c634dd605597ee7566069387dfce1fef90f6cc2936ce370"
+   ],
+   "updated": "2026-12-06 21:55",
    "about": "the AI engines and their settings",
-   "bytes": 20654
+   "bytes": 21420
   },
   "craft-crypto.js": {
    "sha256": "e94f0f5c2c2b18293eb33c8d7693472f418fc566ddf31634a8cc20751fe78fef",
@@ -203,6 +207,20 @@ window.CraftIncludes = {
    "updated": "2026-12-06 14:55",
    "about": "2D outline union and cut (polygon-clipping), loaded by craft-forma.js for font_text",
    "bytes": 29404
+  },
+  "craft-manifold-engine.js": {
+   "sha256": "7556dd6f88de4ebeb86cfbda7f5856c403a562da40f545a39d4a06fb3d81229b",
+   "history": [],
+   "updated": "2026-12-06 21:55",
+   "about": "",
+   "bytes": 83082
+  },
+  "craft-manifold-wasm.js": {
+   "sha256": "8c715ef2d99c0c928c5f44f9482b1948d1c9f6794b36ac855e741fe675a3bc7d",
+   "history": [],
+   "updated": "2026-12-06 21:55",
+   "about": "",
+   "bytes": 723819
   }
  },
  "apps": {
@@ -218,12 +236,12 @@ window.CraftIncludes = {
     "sha256": "9533a6f123e9"
    },
    "craft-ai-run.js": {
-    "state": "same",
+    "state": "updated",
     "where": "js/craft-ai-run.js",
     "sha256": "bf8d2a07c385"
    },
    "craft-ai-settings.js": {
-    "state": "same",
+    "state": "updated",
     "where": "js/craft-ai-settings.js",
     "sha256": "1a9414ac2775"
    },
@@ -268,9 +286,9 @@ window.CraftIncludes = {
     "sha256": "647013061316"
    },
    "craft-forma.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-forma.js",
-    "sha256": "807b02fec1e1"
+    "sha256": "de65a19cc169"
    },
    "craft-keys.js": {
     "state": "same",
@@ -305,12 +323,12 @@ window.CraftIncludes = {
     "sha256": "9533a6f123e9"
    },
    "craft-ai-run.js": {
-    "state": "same",
+    "state": "updated",
     "where": "craft-ai-run.js",
     "sha256": "bf8d2a07c385"
    },
    "craft-ai-settings.js": {
-    "state": "same",
+    "state": "updated",
     "where": "craft-ai-settings.js",
     "sha256": "1a9414ac2775"
    },
@@ -468,12 +486,12 @@ window.CraftIncludes = {
     "sha256": "9533a6f123e9"
    },
    "craft-ai-run.js": {
-    "state": "same",
+    "state": "updated",
     "where": "js/craft-ai-run.js",
     "sha256": "bf8d2a07c385"
    },
    "craft-ai-settings.js": {
-    "state": "same",
+    "state": "updated",
     "where": "js/craft-ai-settings.js",
     "sha256": "1a9414ac2775"
    },
@@ -520,12 +538,12 @@ window.CraftIncludes = {
     "sha256": "9533a6f123e9"
    },
    "craft-ai-run.js": {
-    "state": "same",
+    "state": "updated",
     "where": "js/craft-ai-run.js",
     "sha256": "bf8d2a07c385"
    },
    "craft-ai-settings.js": {
-    "state": "same",
+    "state": "updated",
     "where": "js/craft-ai-settings.js",
     "sha256": "1a9414ac2775"
    },
@@ -752,12 +770,12 @@ window.CraftIncludes = {
     "sha256": "9533a6f123e9"
    },
    "craft-ai-run.js": {
-    "state": "same",
+    "state": "updated",
     "where": "js/craft-ai-run.js",
     "sha256": "bf8d2a07c385"
    },
    "craft-ai-settings.js": {
-    "state": "same",
+    "state": "updated",
     "where": "js/craft-ai-settings.js",
     "sha256": "1a9414ac2775"
    },
@@ -1002,9 +1020,9 @@ window.CraftIncludes = {
     "sha256": "647013061316"
    },
    "craft-forma.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-forma.js",
-    "sha256": "807b02fec1e1"
+    "sha256": "de65a19cc169"
    },
    "craft-polyclip.js": {
     "state": "same",
@@ -1103,12 +1121,12 @@ window.CraftIncludes = {
     "sha256": "9533a6f123e9"
    },
    "craft-ai-run.js": {
-    "state": "same",
+    "state": "updated",
     "where": "js/craft-ai-run.js",
     "sha256": "bf8d2a07c385"
    },
    "craft-ai-settings.js": {
-    "state": "same",
+    "state": "updated",
     "where": "js/craft-ai-settings.js",
     "sha256": "1a9414ac2775"
    },
@@ -1954,9 +1972,9 @@ window.CraftIncludes = {
     "sha256": "647013061316"
    },
    "craft-forma.js": {
-    "state": "updated",
+    "state": "same",
     "where": "realmcraft\\js/craft-forma.js",
-    "sha256": "807b02fec1e1"
+    "sha256": "de65a19cc169"
    },
    "craft-polyclip.js": {
     "state": "same",

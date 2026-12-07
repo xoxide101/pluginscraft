@@ -7,6 +7,7 @@
         → { text, tier, engine, model, ms }
      CraftAIRun.engines({ force })  → every engine this browser can reach now, per tier
      CraftAIRun.test({ job, onRow })  → asks each engine the same small question; rows of { tier, engine, model, ok, ms, answer, error }
+     CraftAIRun.canTrace() / CraftAIRun.trace({ image, temp })  → Picture to SVG through the Craft AI helper (see below)
 
    Tiers (and what was learned making them work):
      browser  Transformers.js inside the page (lib/craft-ai-libs.js, when the app has it): a small instruct model
@@ -81,7 +82,7 @@
   async function engines({ force = false } = {}) {
     const out = { browser: [], local: [], cloud: [] };
     if (hasBrowserLib()) out.browser.push({ tier: 'browser', engine: 'Transformers.js', model: BROWSER_MODEL.id, label: `${BROWSER_MODEL.name} in this page (${(await gpuOk()) ? 'graphics card' : 'processor'})`, value: 'browser|chat' });
-    if (S()) { found = await S().scan({ force }); for (const srv of found) for (const m of srv.models) { if (m.paints || m.incomplete) continue; (m.cloud ? out.cloud : out.local).push({ tier: m.cloud ? 'cloud' : 'local', engine: srv.label || srv.name, kind: srv.kind, base: srv.base, model: m.id, sees: m.sees, label: `${m.id} · ${srv.label || srv.name}${m.cloud ? ' (Ollama Cloud, through your Ollama)' : ''}`, value: `local|${srv.kind}|${srv.base}|${m.id}` }); } }
+    if (S()) { found = await S().scan({ force }); for (const srv of found) for (const m of srv.models) { if (m.paints || m.incomplete || m.job) continue;   /* (helper jobs such as Picture to SVG are not chat engines) */ (m.cloud ? out.cloud : out.local).push({ tier: m.cloud ? 'cloud' : 'local', engine: srv.label || srv.name, kind: srv.kind, base: srv.base, model: m.id, sees: m.sees, label: `${m.id} · ${srv.label || srv.name}${m.cloud ? ' (Ollama Cloud, through your Ollama)' : ''}`, value: `local|${srv.kind}|${srv.base}|${m.id}` }); } }
     const k = keys(); for (const p of ['anthropic', 'gemini', 'openai', 'openrouter', 'together']) if (k[p]) out.cloud.push({ tier: 'cloud', engine: NAMES[p], provider: p, label: `${NAMES[p]} (your key)`, value: `cloud|${p}` });
     return out;
   }
@@ -128,6 +129,35 @@
     throw new Error(errors.length ? 'No AI could answer: ' + errors.join(' · ') : mode() === 'local' ? 'No local AI is reachable (in this page or an AI program here), and the mode is Local only.' : 'No AI is set up yet: add a key, start Ollama / LM Studio / llama.cpp, or use an app with AI in the page.');
   }
 
+  // ------------------------------------------------------------------ Picture to SVG: the Craft AI helper on your PC (graphics card)
+  //   CraftAIRun.canTrace() → true when a helper answers;  CraftAIRun.trace({ image: Blob | data: URL | base64, temp }) → { svg, ms, tokens, width, height }
+  //   temp 0 = exact (diagrams, logos, screenshots); 0.5-0.8 for photos. A big picture can take a few minutes.
+  async function helpers({ force = false } = {}) { if (!S()) return []; return (await S().scan({ force })).filter((s) => s.kind === 'helper' && s.models.some((m) => m.job === 'trace')); }
+  async function canTrace({ force = false } = {}) { return (await helpers({ force })).length > 0; }
+  async function trace({ image, temp = 0, what = 'Picture to SVG', use = 'auto', ms = 900000 } = {}) {
+    const ch = use && use.includes('|') ? parse(use) : S() && S().choice('trace'), list = await helpers();
+    const h = ch && ch.where === 'local' && ch.kind === 'helper' ? { base: ch.base } : list.find((x) => /localhost|127\.0\.0\.1/.test(x.base)) || list[0];
+    if (!h) throw new Error('The Craft AI helper is not running (it turns pictures into SVG on the graphics card of your PC).');
+    let body = image, type = 'application/octet-stream';
+    if (typeof image === 'string') { const b64 = image.startsWith('data:') ? image.slice(image.indexOf(',') + 1) : image; body = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); }
+    else if (image instanceof Blob) type = image.type || type;
+    else throw new Error('Give trace() a picture: a File or Blob, a data: address, or base64.');
+    const run = async () => {
+      const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+      try { const r = await fetch(h.base + '/trace?temp=' + encodeURIComponent(temp), { method: 'POST', body, headers: { 'content-type': type }, signal: c.signal }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || `the helper said ${r.status}`); return j; }
+      catch (e) { if (e.name === 'AbortError') throw new Error('The picture took too long.'); throw e; } finally { clearTimeout(t); }
+    };
+    const t0 = performance.now();
+    try {
+      const r = K() ? await K().track('local', run, { engine: 'Craft AI helper · Unlimited-SVG' }) : await run(), took = Math.round(performance.now() - t0);
+      if (K()) K().activity('local', { what, engine: 'Craft AI helper', model: r.model || 'Unlimited-SVG', ms: took, ok: true, sent: 'a picture', came: `SVG drawing (${r.tokens} parts)` });
+      return { svg: r.svg, ms: took, tokens: r.tokens, width: r.width, height: r.height, model: r.model, base: h.base };
+    } catch (err) {
+      if (K()) K().activity('local', { what, engine: 'Craft AI helper', model: 'Unlimited-SVG', ms: 0, ok: false, sent: 'a picture', came: short(err.message) });
+      throw err;
+    }
+  }
+
   // ------------------------------------------------------------------ testing every engine
   async function test({ job = 'chat', prompt = 'Reply with just the word: hello', onRow, browser = true } = {}) {
     const all = await engines({ force: true }), rows = [];
@@ -141,5 +171,5 @@
     return rows;
   }
 
-  window.CraftAIRun = { ask, engines, test, askCloud, BROWSER_MODEL, hasBrowserLib, version: 1 };
+  window.CraftAIRun = { ask, engines, test, askCloud, trace, canTrace, BROWSER_MODEL, hasBrowserLib, version: 2 };
 })();
