@@ -1,0 +1,7 @@
+{
+  "hostnames": ["example.com", "home.example.net"],
+  "hash": "sha256-of-your-dynu-ip-update-password-goes-here",
+  "every": 300,
+  "ipv6": true,
+  "on": false
+}
