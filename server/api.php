@@ -65,5 +65,25 @@ switch ($do) {
     if (!empty($j['domain'])) { $d = strtolower((string) $j['domain']); $st = jread('domains-state', ['at' => 0, 'own6' => own_ipv6(), 'domains' => []]); $r = domain_pull($d, own_ipv6(), dynu_settings()['hostnames']);
       $st['domains'] = array_values(array_filter($st['domains'], fn ($x) => $x['domain'] !== $d)); $st['domains'][] = $r; usort($st['domains'], fn ($x, $y) => strcmp($x['domain'], $y['domain'])); jwrite('domains-state', $st); out(200, ['ok' => true, 'domain' => $r]); }
     out(200, domains_task()); }
+  // 📡 Network scan: the home network's devices (private: only here, never in a public file)
+  case 'scan.state': { require_once __DIR__ . '/../tasks/scan.php'; $s = scan_settings(); $w = jread('status', [])['devices'] ?? [];
+    $dev = jread('devices', ['at' => 0, 'devices' => []]); foreach ($dev['devices'] as $ip => &$d) { $x = $w[$ip] ?? null; $d['status'] = $x ? ['ok' => $x['ok'], 'up24' => $x['up24'] ?? null, 'up7' => $x['up7'] ?? null, 'changed' => $x['changed'] ?? null] : null; } unset($d);
+    out(200, ['settings' => $s, 'own' => scan_own_ranges(), 'state' => jread('scan-state', null), 'devices' => $dev, 'task' => (jread('tasks', [])['scan'] ?? null), 'worker' => jread('tasks-beat', null),
+      'pinger' => (int) @filemtime(pc_data() . '/scan-ping/.beat'), 'oui' => jread('oui-state', null), 'now' => time()]); }
+  case 'scan.save': { require_once __DIR__ . '/../tasks/scan.php'; $s = jread('scan', []);
+    $ranges = array_values(array_filter(array_map('trim', (array) ($j['ranges'] ?? [])))); $why = null; if ($ranges && !scan_expand($ranges, $why)) out(400, ['error' => $why]);
+    $ports = array_values(array_unique(array_filter(array_map('intval', (array) ($j['ports'] ?? [])), fn ($p) => $p > 0 && $p < 65536))); if (count($ports) > 16) out(400, ['error' => '16 ports at most.']);
+    $s['ranges'] = array_slice($ranges, 0, 16); $s['ports'] = $ports ?: [22, 80, 443, 445, 3389, 8080]; $s['every'] = max(3600, min(604800, (int) ($j['every'] ?? 21600))); $s['on'] = !empty($j['on']);
+    jwrite('scan', $s); out(200, ['ok' => true]); }
+  case 'scan.start': { require_once __DIR__ . '/../tasks/scan.php'; $s = scan_settings(); $ranges = array_values(array_filter(array_map('trim', (array) ($j['ranges'] ?? [])))) ?: $s['ranges']; $why = null;
+    if (!scan_start($ranges, $who['name'] ?? '?', $why)) out(400, ['error' => $why]); out(200, ['ok' => true]); }
+  case 'scan.stop': { $st = jread('scan-state', []); if (($st['job']['state'] ?? '') === 'run') { $st['job']['state'] = 'stopped'; $st['job']['ended'] = time(); jwrite('scan-state', $st); } out(200, ['ok' => true]); }
+  case 'device.keep': case 'device.publish': case 'device.watch': case 'device.name': {
+    $dev = jread('devices', ['at' => 0, 'devices' => []]); $ip = (string) ($j['ip'] ?? ''); if (!isset($dev['devices'][$ip])) out(404, ['error' => 'No such device: ' . $ip]);
+    $k = substr($do, 7); $dev['devices'][$ip][$k] = $k === 'name' ? mb_substr(trim((string) ($j['value'] ?? '')), 0, 60) : !empty($j['value']);
+    if ($k === 'watch' && !empty($j['value'])) $dev['devices'][$ip]['keep'] = true;   // (watching keeps it)
+    jwrite('devices', $dev);
+    if ($k === 'keep' || $k === 'watch') { $st = jread('scan-state', []); if (($st['job']['state'] ?? '') !== 'run') file_put_contents(pc_data() . '/scan-targets.txt', implode("\n", array_keys(array_filter($dev['devices'], fn ($d) => $d['keep'] || $d['watch']))) . "\n"); }
+    out(200, ['ok' => true, 'device' => $dev['devices'][$ip]]); }
 }
 out(400, ['error' => 'No such call: ' . $do]);

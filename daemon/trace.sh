@@ -5,10 +5,19 @@
 # ICMP probes (-I, like Windows tracert): many networks drop the UDP ones at their edge.
 # Traces one at a time: busybox traceroute copies running together use the same ports and mix up each other's answers.
 # Pings 16 at a time (each ping has its own id, so they do not mix).
+# 📡 Network scan: data/scan-targets.txt (written by the scan task: a running scan's addresses, else the kept and watched devices)
+# into data/scan-ping/<address>.txt, 32 at a time (2 pings, 1 s wait: home network). A new list is pinged within 5 s.
 # New code copied in: it starts itself again (no container restart needed).
 D=/app/data
 ME="$0"; SUM=$(md5sum "$ME" | cut -c1-32)
-mkdir -p "$D/trace" "$D/ping"
+mkdir -p "$D/trace" "$D/ping" "$D/scan-ping"
+scan_ping() {
+  if [ -f "$D/scan-targets.txt" ]; then
+    date +%s > "$D/scan-ping/.start"
+    grep -Eo '^[0-9.]+' "$D/scan-targets.txt" | xargs -P 32 -n 1 sh -c 'ping -c 2 -W 1 -q "$1" > "/app/data/scan-ping/$1.tmp" 2>&1; mv "/app/data/scan-ping/$1.tmp" "/app/data/scan-ping/$1.txt"; chmod 644 "/app/data/scan-ping/$1.txt"' _
+    touch "$D/scan-ping/.beat"
+  fi
+}
 while true; do
   if [ -f "$D/ping-targets.txt" ]; then
     grep -Eo '^[0-9.]+' "$D/ping-targets.txt" | xargs -P 16 -n 1 sh -c 'ping -c 3 -W 2 -q "$1" > "/app/data/ping/$1.tmp" 2>&1; mv "/app/data/ping/$1.tmp" "/app/data/ping/$1.txt"; chmod 644 "/app/data/ping/$1.txt"' _
@@ -21,9 +30,11 @@ while true; do
     done
     date +%s > "$D/trace/.beat"
   fi
+  scan_ping
   i=0
   while [ $i -lt 60 ]; do
     sleep 5; i=$((i + 1))
+    [ "$D/scan-targets.txt" -nt "$D/scan-ping/.beat" ] && scan_ping
     [ "$(md5sum "$ME" | cut -c1-32)" != "$SUM" ] && exec sh "$ME"
   done
 done
