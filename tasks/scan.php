@@ -55,7 +55,13 @@ function scan_expand(array $ranges, ?string &$why = null, ?array &$lp = null): ?
 }
 
 // which ports answer, for many addresses at once (one select loop, like home_check)
+// (stream_select watches 1,024 sockets at most (FD_SETSIZE): many addresses × many ports go in batches under that)
+const SCAN_SOCKETS = 480;
 function scan_ports(array $ips, array $ports, float $wait = 1.5): array {
+  if (!$ports) return array_fill_keys($ips, []);
+  $per = max(1, intdiv(SCAN_SOCKETS, count($ports))); if (count($ips) > $per) { $open = []; foreach (array_chunk($ips, $per) as $c) $open += scan_ports($c, $ports, $wait); return $open; }
+  if (count($ports) > SCAN_SOCKETS) { $open = array_fill_keys($ips, []); foreach (array_chunk($ports, SCAN_SOCKETS) as $pc) foreach (scan_ports($ips, $pc, $wait) as $ip => $l) $open[$ip] = array_merge($open[$ip], $l);
+    foreach ($open as &$l) sort($l); unset($l); return $open; }
   $socks = []; $open = array_fill_keys($ips, []); $t0 = microtime(true);
   foreach ($ips as $ip) foreach ($ports as $p) { $s = @stream_socket_client("tcp://$ip:$p", $en, $es, $wait, STREAM_CLIENT_CONNECT | STREAM_CLIENT_ASYNC_CONNECT); if ($s) { stream_set_blocking($s, false); $socks["$ip|$p"] = $s; } }
   while ($socks && microtime(true) - $t0 < $wait) { $w = $socks; $r = $e = null; if (@stream_select($r, $w, $e, 0, 150000) === false) break;
@@ -127,7 +133,7 @@ function scan_targets(array $ips): void { file_put_contents(pc_data() . '/scan-t
 function scan_start(array $ranges, string $by = 'schedule', ?string &$why = null, array $ports = []): bool {
   $ips = scan_expand($ranges, $why); if (!$ips) { $why = $why ?: 'nothing to scan'; return false; }
   $st = jread('scan-state', []); $st['job'] = ['ranges' => array_values($ranges), 'ports' => array_slice($ports, 0, 32), 'i' => 0, 'total' => count($ips), 'state' => 'run', 'started' => time(), 'by' => $by, 'found' => 0];
-  jwrite('scan-state', $st); scan_targets($ips); return true;
+  jwrite('scan-state', $st); scan_targets(array_slice($ips, 0, 2 * SCAN_SLICE)); return true;
 }
 
 function scan_task(): string {
@@ -164,6 +170,8 @@ function scan_task(): string {
     foreach ($slice as $ip) { $p = scan_ping($ip, (int) $job['started']); $up = (bool) $open[$ip] || ($p['up'] ?? false) || isset($arp[$ip]);
       if ($up || isset($D[$ip])) $touch($ip, $up, $open[$ip], $p); if ($up) $job['found']++; }
     $job['i'] += count($slice);
+    // craft-trace pings ahead: the next two slices (not the whole job at once: a burst of hundreds of pings is noise on the network)
+    if ($job['i'] < $job['total']) scan_targets(array_slice($ips, (int) $job['i'], 2 * SCAN_SLICE));
     if ($job['i'] >= $job['total']) { $job['state'] = 'done'; $job['ended'] = $now; $st['done'] = $now;
       scan_targets(array_keys(array_filter($D, fn ($d) => $d['keep'] || $d['watch']))); }
     $said = ($said ? "$said; " : '') . ($job['state'] === 'done' ? "scan done: {$job['found']} of {$job['total']} answered" : "scanning {$job['i']} of {$job['total']} ({$job['found']} so far)");
