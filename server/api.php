@@ -85,7 +85,7 @@ switch ($do) {
       : ($k === 'myports' ? array_slice(array_values(array_unique(array_filter(array_map('intval', (array) ($j['value'] ?? [])), fn ($p) => $p > 0 && $p < 65536))), 0, 32) : !empty($j['value']));
     if ($k === 'watch' && !empty($j['value'])) $dev['devices'][$ip]['keep'] = true;   // (watching keeps it)
     jwrite('devices', $dev);
-    if ($k === 'keep' || $k === 'watch') { $st = jread('scan-state', []); if (($st['job']['state'] ?? '') !== 'run') file_put_contents(pc_data() . '/scan-targets.txt', implode("\n", array_keys(array_filter($dev['devices'], fn ($d) => $d['keep'] || $d['watch']))) . "\n"); }
+    if ($k === 'keep' || $k === 'watch') { require_once __DIR__ . '/../tasks/scan.php'; scan_targets(); }   // (pinged at once, during a scan too)
     out(200, ['ok' => true, 'device' => $dev['devices'][$ip]]); }
 }
 out(400, ['error' => 'No such call: ' . $do]);

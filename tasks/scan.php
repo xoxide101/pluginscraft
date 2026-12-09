@@ -102,20 +102,24 @@ function scan_vendor(string $mac, ?array &$oui): string {
   if ($mac === '') return '';
   if (hexdec(substr($mac, 0, 2)) & 0x02) return 'private (random) MAC';
   if ($oui === null) $oui = jread('oui', []);
-  return (string) ($oui[strtoupper(str_replace(':', '', substr($mac, 0, 8)))] ?? '');
+  $h = strtoupper(str_replace(':', '', $mac));   // (the smallest block first: MA-S 36 bits, MA-M 28, then the usual 24)
+  return (string) ($oui['36:' . substr($h, 0, 9)] ?? $oui['28:' . substr($h, 0, 7)] ?? $oui[substr($h, 0, 6)] ?? '');
 }
 function scan_build_oui(): string {
   // Wireshark's "manuf" (IEEE's list, kept for tools to fetch: IEEE's own site turns scripts away); IEEE's CSV as the fallback
   $src = ['https://www.wireshark.org/download/automated/data/manuf', 'https://standards-oui.ieee.org/oui/oui.csv'];
-  $st = jread('oui-state', ['at' => 0]); if (is_file(pc_data() . '/oui.json') || (($st['v'] ?? 0) === 2 && time() - (int) $st['at'] < 86400)) return '';
+  // built again when the format is new (v3: the small MA-M / MA-S blocks too), monthly, or a day after a failed try
+  $st = jread('oui-state', ['at' => 0]); $age = time() - (int) $st['at']; $good = ($st['n'] ?? 0) >= 1000;
+  if (($st['v'] ?? 0) === 3 && is_file(pc_data() . '/oui.json') && ($good ? $age < 30 * 86400 : $age < 86400)) return '';
   $map = []; $code = 0;
   foreach ($src as $u) { [$code, $b] = http($u, false, 60); if ($code !== 200) continue;
-    foreach (explode("
-", $b) as $l) {
-      if (str_ends_with($u, 'manuf')) { $r = explode("	", rtrim($l)); if (count($r) >= 2 && preg_match('/^([0-9A-F]{2}):([0-9A-F]{2}):([0-9A-F]{2})$/i', $r[0], $m)) $map[strtoupper($m[1] . $m[2] . $m[3])] = trim($r[2] ?? $r[1]); }
+    foreach (explode("\n", $b) as $l) {
+      if (str_ends_with($u, 'manuf')) { $r = explode("\t", rtrim($l)); if (count($r) < 2) continue; $nm = trim($r[2] ?? $r[1]);
+        if (preg_match('/^([0-9A-F]{2}):([0-9A-F]{2}):([0-9A-F]{2})$/i', $r[0], $m)) $map[strtoupper($m[1] . $m[2] . $m[3])] = $nm;
+        elseif (preg_match('~^((?:[0-9A-F]{2}:){5}[0-9A-F]{2})/(28|36)$~i', $r[0], $m)) $map[$m[2] . ':' . substr(strtoupper(str_replace(':', '', $m[1])), 0, intdiv((int) $m[2], 4))] = $nm; }
       else { $r = str_getcsv($l); if (count($r) >= 3 && preg_match('/^[0-9A-F]{6}$/', $r[1])) $map[$r[1]] = trim($r[2]); } }
     if (count($map) >= 1000) break; }
-  jwrite('oui-state', ['at' => time(), 'v' => 2, 'code' => $code, 'n' => count($map)]);
+  jwrite('oui-state', ['at' => time(), 'v' => 3, 'code' => $code, 'n' => count($map)]);   // (a failed try leaves the old list in use)
   if (count($map) < 1000) return "maker list not built (answered $code)";
   jwrite('oui', $map); return 'maker list built (' . count($map) . ')';
 }
@@ -128,7 +132,12 @@ function scan_ping(string $ip, int $since): ?array {
 }
 
 // the addresses craft-trace pings: the running job's, else the kept and watched devices
-function scan_targets(array $ips): void { file_put_contents(pc_data() . '/scan-targets.txt', $ips ? implode("\n", $ips) . "\n" : ''); }
+// what craft-trace pings: the running scan's next addresses AND every kept or watched device (a device ticked mid-scan is pinged at once)
+function scan_targets(array $ips = []): void {
+  $kept = array_keys(array_filter(jread('devices', ['devices' => []])['devices'], fn ($d) => !empty($d['keep']) || !empty($d['watch'])));
+  if (!$ips) { $st = jread('scan-state', []); if (($st['job']['state'] ?? '') === 'run') $ips = array_slice(scan_expand($st['job']['ranges']) ?: [], (int) $st['job']['i'], 2 * SCAN_SLICE); }
+  $all = array_values(array_unique(array_merge($ips, $kept))); file_put_contents(pc_data() . '/scan-targets.txt', $all ? implode("\n", $all) . "\n" : '');
+}
 
 function scan_start(array $ranges, string $by = 'schedule', ?string &$why = null, array $ports = []): bool {
   $ips = scan_expand($ranges, $why); if (!$ips) { $why = $why ?: 'nothing to scan'; return false; }
@@ -142,12 +151,13 @@ function scan_task(): string {
   if ((!$job || $job['state'] !== 'run') && $s['on'] && $now - (int) ($st['done'] ?? 0) >= $s['every'] && scan_start($s['ranges'])) { $st = jread('scan-state', []); $job = $st['job']; }
   $dev = jread('devices', ['at' => 0, 'devices' => []]); $D = &$dev['devices']; $oui = null; $names = jread('device-names', []); $newNames = 0;
   $arp = scan_arp(); $n6 = scan_neigh6();
-  $touch = function (string $ip, bool $up, array $ports = [], ?array $ping = null) use (&$D, $now, &$arp, $n6, &$oui) {
+  $since = ($job['state'] ?? '') === 'run' ? (int) $job['started'] : $now - 600;   // (seen since then at its old address = one device with two addresses, not a move)
+  $touch = function (string $ip, bool $up, array $ports = [], ?array $ping = null) use (&$D, $now, &$arp, $n6, &$oui, $since) {
     $d = $D[$ip] ?? ['ip' => $ip, 'v6' => [], 'mac' => '', 'vendor' => '', 'ptr' => '', 'name' => '', 'ports' => [], 'alive' => false, 'first' => $now, 'last' => 0, 'seen' => 0, 'keep' => false, 'publish' => false, 'watch' => false, 'ms' => null, 'was' => [], 'myports' => []];
     // the same device on a new address (DHCP gave it another one): known by its MAC, so its card moves here with its name and ticks
     // (a private random MAC is not followed: a phone makes a new one per network, and it can change)
     $mac = $arp[$ip] ?? ''; if ($mac !== '' && !(hexdec(substr($mac, 0, 2)) & 0x02) && ($d['mac'] ?? '') !== $mac)
-      foreach ($D as $j => $o) if ($j !== $ip && ($o['mac'] ?? '') === $mac) { $d = ['ip' => $ip, 'ptr' => '', 'ports' => [], 'was' => array_slice(array_merge([$j], (array) ($o['was'] ?? [])), 0, 8)] + $o; unset($D[$j]); break; }
+      foreach ($D as $j => $o) if ($j !== $ip && ($o['mac'] ?? '') === $mac && (int) ($o['last'] ?? 0) < $since && ($arp[$j] ?? '') !== $mac) { $d = ['ip' => $ip, 'ptr' => '', 'ports' => [], 'was' => array_slice(array_merge([$j], (array) ($o['was'] ?? [])), 0, 8)] + $o; unset($D[$j]); break; }
     if (isset($arp[$ip])) { $up = true; if ($d['mac'] !== $arp[$ip]) { $d['mac'] = $arp[$ip]; $d['vendor'] = scan_vendor($d['mac'], $oui); } }
     elseif ($d['mac'] !== '' && $d['vendor'] === '') $d['vendor'] = scan_vendor($d['mac'], $oui);
     if ($up) { $d['ports'] = $ports ?: $d['ports']; $d['last'] = $now; $d['seen']++; }
@@ -173,7 +183,7 @@ function scan_task(): string {
     // craft-trace pings ahead: the next two slices (not the whole job at once: a burst of hundreds of pings is noise on the network)
     if ($job['i'] < $job['total']) scan_targets(array_slice($ips, (int) $job['i'], 2 * SCAN_SLICE));
     if ($job['i'] >= $job['total']) { $job['state'] = 'done'; $job['ended'] = $now; $st['done'] = $now;
-      scan_targets(array_keys(array_filter($D, fn ($d) => $d['keep'] || $d['watch']))); }
+      $doneJob = true; }
     $said = ($said ? "$said; " : '') . ($job['state'] === 'done' ? "scan done: {$job['found']} of {$job['total']} answered" : "scanning {$job['i']} of {$job['total']} ({$job['found']} so far)");
   } else {
     // between scans: late pings and the ARP table still freshen what is known
