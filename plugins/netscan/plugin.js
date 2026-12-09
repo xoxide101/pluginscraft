@@ -21,11 +21,12 @@ CraftPlugins.define({
     const say = (t, c = 'cpl-dim') => { msg.textContent = t; msg.className = c; };
     const call = async (body) => { try { return await api.call(body); } catch (e) { say(e.message, 'cpl-bad'); throw e; } };
     const rangeList = () => ranges.value.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
-    const start = async () => { say('Starting…'); await call({ do: 'scan.start', ranges: rangeList() }); say('Scan started: the server works through 32 addresses every 30 s.', 'cpl-ok'); draw(); };
+    const runPorts = E('input', { placeholder: 'ports for this scan (empty: the settings’)', style: { width: '16em' }, title: 'Only for this scan, e.g. 554 8554 for cameras, 8006 for Proxmox, 631 9100 for printers. A range line can also carry its own: 192.168.1.50 8006 9443' });
+    const start = async () => { say('Starting…'); await call({ do: 'scan.start', ranges: rangeList(), ports: runPorts.value.split(/[\s,;]+/).filter(Boolean) }); say('Scan started: the server works through 32 addresses every 30 s.', 'cpl-ok'); draw(); };
     const stop = async () => { await call({ do: 'scan.stop' }); say('Stopped.'); draw(); };
     const tick = async (ip, k, v) => { await call({ do: 'device.' + k, ip, value: v }); draw(); };
-    form.append(E('div', { class: 'cpl-dim', style: { fontSize: '12px' } }, 'What to scan (home-network addresses only, up to 1,024 at a time; ', ab('CIDR'), ', a-b ranges or single addresses). Empty = the networks the server itself is on.'),
-      ranges, E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: start }, '▶ Scan'), E('button', { onclick: stop }, '■ Stop'), msg), bar);
+    form.append(E('div', { class: 'cpl-dim', style: { fontSize: '12px' } }, 'What to scan (home-network addresses only, up to 1,024 at a time; ', ab('CIDR'), ', a-b ranges or single addresses). A line can carry its own ports after it: 192.168.1.50 8006 9443. Empty = the networks the server itself is on.'),
+      ranges, E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: start }, '▶ Scan'), runPorts, E('button', { onclick: stop }, '■ Stop'), msg), bar);
     const cell = (v, cls) => E('td', { class: cls || '' }, v == null || v === '' ? '—' : v);
     const rowsFor = (devs) => devs.map((x) => ({ address: x.ip, name: x.name, ptr: x.ptr, mac: x.mac, maker: x.vendor, ipv6: (x.v6 || []).map((v) => v.a).join(' '), stable_ipv6: x.stable6 || '', ports: (x.ports || []).join(' '),
       ping_ms: x.ms ?? '', alive: x.alive ? 'yes' : 'no', last_seen: x.last ? new Date(x.last * 1000).toISOString() : '', keep: x.keep ? 'yes' : '', watch: x.watch ? 'yes' : '', publish: x.publish ? 'yes' : '', was: (x.was || []).join(' ') }));
@@ -66,7 +67,8 @@ CraftPlugins.define({
               E('td', { class: 'cpl-mono', title: x.was && x.was.length ? 'Was: ' + x.was.join(', ') + ' (same MAC: followed)' : '' }, x.ip, x.was && x.was.length ? ' ↺' : ''), E('td', null, name), cell(x.ptr, 'cpl-mono'),
               E('td', { class: 'cpl-mono' }, x.mac || '—', x.vendor ? E('div', { class: 'cpl-dim' }, x.vendor) : null),
               E('td', { class: 'cpl-mono', style: { fontSize: '11px' } }, (x.v6 || []).length ? (x.v6 || []).map((v, i) => E('div', { title: v.eui ? 'Made from its MAC: stable' : 'Seen since ' + when(v.first) }, (i === 0 ? '★ ' : '') + v.a)) : '—'),
-              cell((x.ports || []).join(' '), 'cpl-mono'), cell(x.ms), E('td', { class: 'cpl-dim' }, ago(x.last, now)),
+              E('td', { class: 'cpl-mono' }, (x.ports || []).join(' ') || '—', E('div', null, E('input', { value: (x.myports || []).join(' '), placeholder: '+ its own', style: { width: '7em', fontSize: '11px' },
+                title: 'This device’s own ports: added to every scan of it, and the first one is what Watch checks (e.g. 554 for a camera, 8006 for Proxmox)', onchange: (ev) => tick(x.ip, 'myports', ev.target.value.split(/[\s,;]+/).filter(Boolean)) }))), cell(x.ms), E('td', { class: 'cpl-dim' }, ago(x.last, now)),
               E('td', null, tickBox(x, 'keep', 'Keep it in the list')), E('td', null, tickBox(x, 'watch', 'Check it every minute (keeps it too)')),
               E('td', null, tickBox(x, 'publish', 'Mark it for Dynu. Publishing makes this device findable from the internet: in the router’s IPv6 firewall allow only the ports you mean to open.')),
               E('td', null, web ? E('a', { href: (web === 443 ? 'https://' : 'http://') + x.ip + (web === 8080 ? ':8080' : '') + '/', target: '_blank', rel: 'noopener', title: 'Open its web page' }, '↗') : ''));

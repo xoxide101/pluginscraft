@@ -30,11 +30,17 @@ function scan_settings(): array { $s = jread('scan', []) + ['ranges' => [], 'por
 // only home-network addresses: 10/8, 172.16/12, 192.168/16, 100.64/10 (the provider's shared space is left out on purpose: not yours)
 function scan_private(string $ip): bool { return (bool) preg_match('/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/', $ip) && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false; }
 
-// "192.168.43.0/24", "192.168.43.10-60", "192.168.43.10-192.168.43.60" or one address → the addresses (null: not allowed / too many)
-function scan_expand(array $ranges, ?string &$why = null): ?array {
-  $out = [];
-  foreach ($ranges as $r) {
-    $r = trim((string) $r); if ($r === '') continue;
+// "192.168.43.0/24", "192.168.43.10-60", "192.168.43.10-192.168.43.60" or one address → the addresses (null: not allowed / too many).
+// A line may name its own ports after the range ("192.168.43.50 8006 9443"): those go in $lp (address → ports) for that line's addresses.
+function scan_line_ports(string $line, ?string &$range = null): array {
+  $t = preg_split('/[\s,;:]+/', trim($line)); $range = (string) array_shift($t);
+  return array_values(array_unique(array_filter(array_map('intval', $t), fn ($p) => $p > 0 && $p < 65536)));
+}
+function scan_expand(array $ranges, ?string &$why = null, ?array &$lp = null): ?array {
+  $out = []; $lp = [];
+  foreach ($ranges as $line) {
+    $own = scan_line_ports((string) $line, $r); if ($r === '') continue;
+    if (count($own) > 32) { $why = "$r: 32 ports a line at most"; return null; }
     if (preg_match('~^(\d+\.\d+\.\d+\.\d+)/(\d+)$~', $r, $m)) { $bits = (int) $m[2]; if ($bits < 22 || $bits > 32) { $why = "$r: from /22 to /32 only"; return null; }
       $base = ip2long($m[1]) & (-1 << (32 - $bits)); $n = 1 << (32 - $bits); $a = $bits >= 31 ? $base : $base + 1; $b = $bits >= 31 ? $base + $n - 1 : $base + $n - 2; }
     elseif (preg_match('~^(\d+\.\d+\.\d+\.)(\d+)-(\d+)$~', $r, $m)) { $a = ip2long($m[1] . $m[2]); $b = ip2long($m[1] . $m[3]); }
@@ -43,7 +49,7 @@ function scan_expand(array $ranges, ?string &$why = null): ?array {
     else { $why = "$r: not a range (192.168.43.0/24, 192.168.43.10-60 or one address)"; return null; }
     if ($a === false || $b === false || $b < $a) { $why = "$r: not a range"; return null; }
     if (!scan_private(long2ip($a)) || !scan_private(long2ip($b))) { $why = "$r: home-network addresses only (10.x, 172.16–31.x, 192.168.x)"; return null; }
-    for ($i = $a; $i <= $b; $i++) { $out[long2ip($i)] = true; if (count($out) > SCAN_MAX) { $why = 'more than ' . SCAN_MAX . ' addresses: scan a smaller range'; return null; } }
+    for ($i = $a; $i <= $b; $i++) { $out[long2ip($i)] = true; if ($own) $lp[long2ip($i)] = array_values(array_unique(array_merge($lp[long2ip($i)] ?? [], $own))); if (count($out) > SCAN_MAX) { $why = 'more than ' . SCAN_MAX . ' addresses: scan a smaller range'; return null; } }
   }
   return array_keys($out);
 }
@@ -111,9 +117,9 @@ function scan_ping(string $ip, int $since): ?array {
 // the addresses craft-trace pings: the running job's, else the kept and watched devices
 function scan_targets(array $ips): void { file_put_contents(pc_data() . '/scan-targets.txt', $ips ? implode("\n", $ips) . "\n" : ''); }
 
-function scan_start(array $ranges, string $by = 'schedule', ?string &$why = null): bool {
+function scan_start(array $ranges, string $by = 'schedule', ?string &$why = null, array $ports = []): bool {
   $ips = scan_expand($ranges, $why); if (!$ips) { $why = $why ?: 'nothing to scan'; return false; }
-  $st = jread('scan-state', []); $st['job'] = ['ranges' => array_values($ranges), 'i' => 0, 'total' => count($ips), 'state' => 'run', 'started' => time(), 'by' => $by, 'found' => 0];
+  $st = jread('scan-state', []); $st['job'] = ['ranges' => array_values($ranges), 'ports' => array_slice($ports, 0, 32), 'i' => 0, 'total' => count($ips), 'state' => 'run', 'started' => time(), 'by' => $by, 'found' => 0];
   jwrite('scan-state', $st); scan_targets($ips); return true;
 }
 
@@ -124,7 +130,7 @@ function scan_task(): string {
   $dev = jread('devices', ['at' => 0, 'devices' => []]); $D = &$dev['devices']; $oui = null; $names = jread('device-names', []); $newNames = 0;
   $arp = scan_arp(); $n6 = scan_neigh6();
   $touch = function (string $ip, bool $up, array $ports = [], ?array $ping = null) use (&$D, $now, &$arp, $n6, &$oui) {
-    $d = $D[$ip] ?? ['ip' => $ip, 'v6' => [], 'mac' => '', 'vendor' => '', 'ptr' => '', 'name' => '', 'ports' => [], 'alive' => false, 'first' => $now, 'last' => 0, 'seen' => 0, 'keep' => false, 'publish' => false, 'watch' => false, 'ms' => null, 'was' => []];
+    $d = $D[$ip] ?? ['ip' => $ip, 'v6' => [], 'mac' => '', 'vendor' => '', 'ptr' => '', 'name' => '', 'ports' => [], 'alive' => false, 'first' => $now, 'last' => 0, 'seen' => 0, 'keep' => false, 'publish' => false, 'watch' => false, 'ms' => null, 'was' => [], 'myports' => []];
     // the same device on a new address (DHCP gave it another one): known by its MAC, so its card moves here with its name and ticks
     // (a private random MAC is not followed: a phone makes a new one per network, and it can change)
     $mac = $arp[$ip] ?? ''; if ($mac !== '' && !(hexdec(substr($mac, 0, 2)) & 0x02) && ($d['mac'] ?? '') !== $mac)
@@ -142,8 +148,11 @@ function scan_task(): string {
     $d['alive'] = $up; return $D[$ip] = $d;
   };
   if ($job && $job['state'] === 'run') {
-    $ips = scan_expand($job['ranges']) ?: []; $slice = array_slice($ips, (int) $job['i'], SCAN_SLICE);
-    $open = scan_ports($slice, array_slice(array_map('intval', $s['ports']), 0, 16));
+    $lp = []; $ips = scan_expand($job['ranges'], $why, $lp) ?: []; $slice = array_slice($ips, (int) $job['i'], SCAN_SLICE);
+    // each address its own ports: the line's own (or this scan's, or the settings'), plus the ones its device card asks for
+    $base = array_map('intval', ($job['ports'] ?? []) ?: $s['ports']); $open = [];
+    $byPorts = []; foreach ($slice as $ip) { $pp = array_values(array_unique(array_merge($lp[$ip] ?? $base, array_map('intval', (array) ($D[$ip]['myports'] ?? []))))); sort($pp); $byPorts[implode(',', $pp)][] = $ip; }
+    foreach ($byPorts as $pp => $ips2) $open += scan_ports($ips2, $pp === '' ? [] : array_map('intval', explode(',', $pp)));
     $arp = scan_arp();   // (the connects just made fill the ARP table for every address that is there, even with no port open)
     foreach ($slice as $ip) { $p = scan_ping($ip, (int) $job['started']); $up = (bool) $open[$ip] || ($p['up'] ?? false) || isset($arp[$ip]);
       if ($up || isset($D[$ip])) $touch($ip, $up, $open[$ip], $p); if ($up) $job['found']++; }
@@ -164,7 +173,7 @@ function scan_task(): string {
   foreach ($D as $ip => $d) if (!$d['keep'] && !$d['watch'] && $now - max($d['last'], $d['first']) > SCAN_FORGET) unset($D[$ip]);
   uksort($D, fn ($a, $b) => ip2long($a) <=> ip2long($b));
   // ticks and names set in the card while this pass ran win (read again just before writing)
-  foreach (jread('devices', ['devices' => []])['devices'] as $ip => $o) if (isset($D[$ip])) foreach (['keep', 'publish', 'watch', 'name'] as $k) if (array_key_exists($k, $o)) $D[$ip][$k] = $o[$k];
+  foreach (jread('devices', ['devices' => []])['devices'] as $ip => $o) if (isset($D[$ip])) foreach (['keep', 'publish', 'watch', 'name', 'myports'] as $k) if (array_key_exists($k, $o)) $D[$ip][$k] = $o[$k];
   unset($D); $dev['at'] = $now; $dev['range'] = implode(', ', $job['ranges'] ?? $s['ranges']);
   jwrite('devices', $dev); jwrite('device-names', $names);
   $st['job'] = $job; $st['at'] = $now; $st['said'] = $said; jwrite('scan-state', $st);

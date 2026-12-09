@@ -76,11 +76,13 @@ switch ($do) {
     $s['ranges'] = array_slice($ranges, 0, 16); $s['ports'] = $ports ?: [22, 80, 443, 445, 3389, 8080]; $s['every'] = max(3600, min(604800, (int) ($j['every'] ?? 21600))); $s['on'] = !empty($j['on']);
     jwrite('scan', $s); out(200, ['ok' => true]); }
   case 'scan.start': { require_once __DIR__ . '/../tasks/scan.php'; $s = scan_settings(); $ranges = array_values(array_filter(array_map('trim', (array) ($j['ranges'] ?? [])))) ?: $s['ranges']; $why = null;
-    if (!scan_start($ranges, $who['name'] ?? '?', $why)) out(400, ['error' => $why]); out(200, ['ok' => true]); }
+    $ports = array_values(array_unique(array_filter(array_map('intval', (array) ($j['ports'] ?? [])), fn ($p) => $p > 0 && $p < 65536))); if (count($ports) > 32) out(400, ['error' => '32 ports at most.']);
+    if (!scan_start($ranges, $who['name'] ?? '?', $why, $ports)) out(400, ['error' => $why]); out(200, ['ok' => true]); }
   case 'scan.stop': { $st = jread('scan-state', []); if (($st['job']['state'] ?? '') === 'run') { $st['job']['state'] = 'stopped'; $st['job']['ended'] = time(); jwrite('scan-state', $st); } out(200, ['ok' => true]); }
-  case 'device.keep': case 'device.publish': case 'device.watch': case 'device.name': {
+  case 'device.keep': case 'device.publish': case 'device.watch': case 'device.name': case 'device.myports': {
     $dev = jread('devices', ['at' => 0, 'devices' => []]); $ip = (string) ($j['ip'] ?? ''); if (!isset($dev['devices'][$ip])) out(404, ['error' => 'No such device: ' . $ip]);
-    $k = substr($do, 7); $dev['devices'][$ip][$k] = $k === 'name' ? mb_substr(trim((string) ($j['value'] ?? '')), 0, 60) : !empty($j['value']);
+    $k = substr($do, 7); $dev['devices'][$ip][$k] = $k === 'name' ? mb_substr(trim((string) ($j['value'] ?? '')), 0, 60)
+      : ($k === 'myports' ? array_slice(array_values(array_unique(array_filter(array_map('intval', (array) ($j['value'] ?? [])), fn ($p) => $p > 0 && $p < 65536))), 0, 32) : !empty($j['value']));
     if ($k === 'watch' && !empty($j['value'])) $dev['devices'][$ip]['keep'] = true;   // (watching keeps it)
     jwrite('devices', $dev);
     if ($k === 'keep' || $k === 'watch') { $st = jread('scan-state', []); if (($st['job']['state'] ?? '') !== 'run') file_put_contents(pc_data() . '/scan-targets.txt', implode("\n", array_keys(array_filter($dev['devices'], fn ($d) => $d['keep'] || $d['watch']))) . "\n"); }

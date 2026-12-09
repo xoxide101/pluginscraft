@@ -24,7 +24,7 @@ function status_track(?array $s, bool $ok, int $now): array {
 // 📡 watched devices (ticked in the Network scan): up = a port that answered before answers again, else its ping (craft-trace) is fresh and answered
 function status_devices(array $st, int $now, array &$said): array {
   $dev = jread('devices', ['devices' => []])['devices']; $out = []; $targets = []; $want = [];
-  foreach ($dev as $ip => $d) { if (empty($d['watch'])) continue; $port = (int) ($d['ports'][0] ?? 0); $want[$ip] = $port; if ($port) $targets[$port][] = $ip; }
+  foreach ($dev as $ip => $d) { if (empty($d['watch'])) continue; $port = (int) (($d['myports'] ?? [])[0] ?? $d['ports'][0] ?? 0); /* (its own first port, else the first that answered) */ $want[$ip] = $port; if ($port) $targets[$port][] = $ip; }
   $tcp = [];   // (all at once, the scan's way: one slow device never holds up the minute)
   if ($targets) { require_once __DIR__ . '/scan.php'; foreach ($targets as $port => $ips) foreach (scan_ports($ips, [$port], 2.5) as $ip => $open) $tcp[$ip] = (bool) $open; }
   foreach ($want as $ip => $port) {
