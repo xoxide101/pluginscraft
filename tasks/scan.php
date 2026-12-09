@@ -99,11 +99,18 @@ function scan_vendor(string $mac, ?array &$oui): string {
   return (string) ($oui[strtoupper(str_replace(':', '', substr($mac, 0, 8)))] ?? '');
 }
 function scan_build_oui(): string {
-  $st = jread('oui-state', ['at' => 0]); if (is_file(pc_data() . '/oui.json') || time() - (int) $st['at'] < 86400) return '';
-  [$c, $b] = http('https://standards-oui.ieee.org/oui/oui.csv', false, 60); $map = [];
-  if ($c === 200) foreach (explode("\n", $b) as $l) { $r = str_getcsv($l); if (count($r) >= 3 && preg_match('/^[0-9A-F]{6}$/', $r[1])) $map[$r[1]] = trim($r[2]); }
-  jwrite('oui-state', ['at' => time(), 'code' => $c, 'n' => count($map)]);
-  if (count($map) < 1000) return "maker list not built (IEEE answered $c)";
+  // Wireshark's "manuf" (IEEE's list, kept for tools to fetch: IEEE's own site turns scripts away); IEEE's CSV as the fallback
+  $src = ['https://www.wireshark.org/download/automated/data/manuf', 'https://standards-oui.ieee.org/oui/oui.csv'];
+  $st = jread('oui-state', ['at' => 0]); if (is_file(pc_data() . '/oui.json') || (($st['v'] ?? 0) === 2 && time() - (int) $st['at'] < 86400)) return '';
+  $map = []; $code = 0;
+  foreach ($src as $u) { [$code, $b] = http($u, false, 60); if ($code !== 200) continue;
+    foreach (explode("
+", $b) as $l) {
+      if (str_ends_with($u, 'manuf')) { $r = explode("	", rtrim($l)); if (count($r) >= 2 && preg_match('/^([0-9A-F]{2}):([0-9A-F]{2}):([0-9A-F]{2})$/i', $r[0], $m)) $map[strtoupper($m[1] . $m[2] . $m[3])] = trim($r[2] ?? $r[1]); }
+      else { $r = str_getcsv($l); if (count($r) >= 3 && preg_match('/^[0-9A-F]{6}$/', $r[1])) $map[$r[1]] = trim($r[2]); } }
+    if (count($map) >= 1000) break; }
+  jwrite('oui-state', ['at' => time(), 'v' => 2, 'code' => $code, 'n' => count($map)]);
+  if (count($map) < 1000) return "maker list not built (answered $code)";
   jwrite('oui', $map); return 'maker list built (' . count($map) . ')';
 }
 
