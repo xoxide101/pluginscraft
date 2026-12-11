@@ -125,7 +125,7 @@ switch ($do) {
         'snmp' => isset($n['snmp']['sys']) ? array_filter(['name' => $n['snmp']['sys']['name'] ?? '', 'descr' => $n['snmp']['sys']['descr'] ?? '', 'uptimeDays' => isset($n['snmp']['sys']['uptime']) ? round($n['snmp']['sys']['uptime'] / 8640000, 1) : null,
           'location' => $n['snmp']['sys']['location'] ?? '', 'ports' => array_map(fn ($f) => array_filter(['name' => $f['name'], 'up' => $f['up'], 'mbps' => $f['mbps'] ?: null, 'inBps' => $f['inBps'] ?? null, 'outBps' => $f['outBps'] ?? null], fn ($v) => $v !== null), array_slice((array) ($n['snmp']['ifs'] ?? []), 0, 48))], fn ($v) => $v !== '' && $v !== null && $v !== []) : null,
         'nas' => $q ? array_filter(['model' => $q['model'] ?? null, 'firmware' => $q['firmware'] ?? null, 'cpuTempC' => $q['cpuTemp'] ?? null, 'systemTempC' => $q['sysTemp'] ?? null, 'cpu' => $q['cpu'] ?? null,
-          'memTotal' => $q['memTotal'] ?? null, 'memFree' => $q['memFree'] ?? null, 'fans' => $q['fans'] ?? null, 'disks' => $q['disks'] ?? null, 'volumes' => $q['vols'] ?? null], fn ($v) => $v !== null && $v !== '' && $v !== []) : null,
+          'memTotal' => $q['memTotal'] ?? null, 'memFree' => $q['memFree'] ?? null, 'fans' => $q['fans'] ?? null, 'disks' => $q['disks'] ?? null, 'volumes' => array_map(fn ($v) => $v + (isset($v['size']) ? ['sizeGB' => round($v['size'] * 1024 / 1e9), 'freeGB' => round(($v['free'] ?? 0) * 1024 / 1e9)] : []), (array) ($q['vols'] ?? [])) ?: null], fn ($v) => $v !== null && $v !== '' && $v !== []) : null,
         'internet' => $n['igd'] ?? null,
       ], fn ($v) => $v !== null && $v !== '' && $v !== [] && $v !== false); }
     out(200, ['at' => time(), 'scanAt' => (int) ($dev['at'] ?? 0), 'count' => $count, 'devices' => $list,
