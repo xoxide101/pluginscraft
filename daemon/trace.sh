@@ -8,7 +8,7 @@
 # 📡 Network scan: data/scan-targets.txt (written by the scan task: a running scan's addresses, else the kept and watched devices)
 # into data/scan-ping/<address>.txt, 32 at a time (2 pings, 1 s wait: home network; not -q, so each reply's ttl= is kept: the system hint). A new list is pinged within 5 s.
 # IPv6: data/scan-v6-targets.txt ("address [interface]" a line: ff02::1 = every IPv6 device on that segment, then each device's likely
-# addresses) into data/scan-ping6/<address with : as _>.txt. Pinging fills the server's IPv6 neighbour list (MAC → address), which the
+# addresses; the ff02::1 ping also goes out from each of the server’s internet addresses, so devices answer from theirs) into data/scan-ping6/<address with : as _>.txt. Pinging fills the server's IPv6 neighbour list (MAC → address), which the
 # scan reads: a device that drops the ping itself still answers the neighbour question first.
 # NetCraft's probe (the agent): daemon/netcraft-probe.mjs, a copy of netcraft/probe/probe.mjs, on 127.0.0.1:7077 only (ping, trace, DNS,
 # SNMP, Wake-on-LAN, TCP, nmap sweeps for NetCraft); server/probe.php passes calls through for the owner and admins. The first start
@@ -28,7 +28,14 @@ scan_ping() {
 }
 scan_v6() {
   if [ -f "$D/scan-v6-targets.txt" ]; then
-    grep -E '^ff02::' "$D/scan-v6-targets.txt" | while read -r a ifc; do timeout -s KILL 8 ping -6 -c 2 -W 1 -I "$ifc" "$a" > /dev/null 2>&1; done
+    grep -E '^ff02::' "$D/scan-v6-targets.txt" | while read -r a ifc; do
+      timeout -s KILL 8 ping -6 -c 2 -W 1 -I "$ifc" "$a" > /dev/null 2>&1
+      # the same "everyone" ping from each of the server's internet (global) addresses on that wire: devices then answer
+      # from THEIR internet address (privacy and random ones too, which can not be guessed), so it lands in the neighbour list
+      for g in $(ip -6 addr show dev "$ifc" scope global 2>/dev/null | awk '/inet6/ && !/temporary|deprecated|tentative/ {sub(/\/.*/, "", $2); print $2}' | head -3); do
+        timeout -s KILL 8 ping -6 -c 2 -W 2 -I "$g" "$a" > /dev/null 2>&1
+      done
+    done
     grep -Eiv '^ff02::' "$D/scan-v6-targets.txt" | grep -Ei '^[0-9a-f]*:[0-9a-f:]+( [A-Za-z0-9_.@-]+)?$' | tr ' ' '|' | xargs -P 32 -n 1 sh -c 'a="${1%%|*}"; i=""; case "$1" in *"|"*) i="${1#*|}";; esac; set -- "$a" "$i"; f="/app/data/scan-ping6/$(echo "$1" | tr : _)"; if [ -n "$2" ]; then timeout -s KILL 8 ping -6 -c 2 -W 1 -I "$2" "$1" > "$f.tmp" 2>&1; else timeout -s KILL 8 ping -6 -c 2 -W 1 "$1" > "$f.tmp" 2>&1; fi; mv "$f.tmp" "$f.txt"; chmod 644 "$f.txt"' _
     touch "$D/scan-ping6/.beat"
   fi
