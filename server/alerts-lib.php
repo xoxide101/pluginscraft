@@ -9,11 +9,11 @@
 declare(strict_types=1);
 require_once __DIR__ . '/common.php';
 
-const ALERT_KINDS = ['down', 'unreachable', 'failing', 'up', 'shared', 'single'];
-function alerts_settings(): array { $s = jread('alerts-settings', []); return ['url' => (string) ($s['url'] ?? ''), 'kinds' => array_values(array_intersect((array) ($s['kinds'] ?? ['down', 'failing', 'up', 'shared']), ALERT_KINDS)), 'last' => $s['last'] ?? null]; }
+const ALERT_KINDS = ['down', 'unreachable', 'failing', 'up', 'shared', 'single', 'trap-error', 'trap-warning', 'trap-info'];
+function alerts_settings(): array { $s = jread('alerts-settings', []); return ['url' => (string) ($s['url'] ?? ''), 'kinds' => array_values(array_intersect((array) ($s['kinds'] ?? ['down', 'failing', 'up', 'shared', 'trap-error', 'trap-warning']), ALERT_KINDS)), 'last' => $s['last'] ?? null]; }
 
 function alerts_line(array $e): string {
-  $w = ['down' => 'DOWN', 'unreachable' => 'unreachable (behind a down device)', 'failing' => 'FAILING', 'up' => 'up again', 'shared' => 'SHARED IP (two network cards)', 'single' => 'one network card again'][$e['to']] ?? (string) $e['to'];
+  $w = ['down' => 'DOWN', 'unreachable' => 'unreachable (behind a down device)', 'failing' => 'FAILING', 'up' => 'up again', 'shared' => 'SHARED IP (two network cards)', 'single' => 'one network card again', 'trap-error' => 'ERROR (it says)', 'trap-warning' => 'warning (it says)', 'trap-info' => 'says'][$e['to']] ?? (string) $e['to'];
   $who = (string) ($e['name'] ?? '') !== '' && ($e['name'] ?? '') !== ($e['key'] ?? '') ? "{$e['name']} ({$e['key']})" : (string) ($e['key'] ?? '?');
   return "$who: $w" . (!empty($e['why']) ? " — {$e['why']}" : '') . (!empty($e['macs']) ? ' — ' . implode(', ', (array) $e['macs']) : '');
 }
@@ -23,7 +23,7 @@ function alerts_send(array $events, bool $force = false): array {
   $s = alerts_settings(); if ($s['url'] === '') return [0, 'no webhook set'];
   $ev = $force ? $events : array_values(array_filter($events, fn ($e) => in_array($e['to'] ?? '', $s['kinds'], true) && !($e['to'] === 'up' && ($e['from'] ?? null) === null)));
   if (!$ev) return [0, 'nothing to send'];
-  $text = implode("\n", array_map('alerts_line', $ev)); $bad = (bool) array_filter($ev, fn ($e) => in_array($e['to'] ?? '', ['down', 'shared'], true));
+  $text = implode("\n", array_map('alerts_line', $ev)); $bad = (bool) array_filter($ev, fn ($e) => in_array($e['to'] ?? '', ['down', 'shared', 'trap-error'], true));
   $title = count($ev) === 1 ? 'Network: ' . alerts_line($ev[0]) : 'Network: ' . count($ev) . ' changes';
   $u = $s['url']; $host = strtolower((string) parse_url($u, PHP_URL_HOST)); $hdr = ['User-Agent: PluginsCraft/1.0 (alerts)'];
   if (strpos($host, 'ntfy') !== false || preg_match('~/ntfy/~', $u)) { $body = $text; $hdr[] = 'Title: ' . mb_substr(preg_replace('/[\r\n]+/', ' ', $title), 0, 120); $hdr[] = 'Priority: ' . ($bad ? 'high' : 'default'); $hdr[] = 'Tags: ' . ($bad ? 'rotating_light' : 'white_check_mark'); $hdr[] = 'Content-Type: text/plain; charset=utf-8'; }

@@ -88,7 +88,9 @@ switch ($do) {
     if (!scan_start($ranges, $who['name'] ?? '?', $why, $ports)) out(400, ['error' => $why]); out(200, ['ok' => true]); }
   case 'scan.stop': { $st = jread('scan-state', []); if (($st['job']['state'] ?? '') === 'run') { $st['job']['state'] = 'stopped'; $st['job']['ended'] = time(); jwrite('scan-state', $st); } out(200, ['ok' => true]); }
   // the alert log of the watched devices: every change of state, newest first (tasks/status.php writes it)
-  case 'status.events': { $log = jread('status-events', []); $n = max(1, min(500, (int) ($j['last'] ?? 100))); out(200, ['events' => array_reverse(array_slice(is_array($log) ? $log : [], -$n)), 'now' => time()]); }
+  // (with what devices sent by themselves: SNMP traps, data/traps.json, written by daemon/traps.php)
+  case 'status.events': { $log = array_merge((array) jread('status-events', []), (array) jread('traps', [])); usort($log, fn ($a, $b) => ($a['at'] ?? 0) <=> ($b['at'] ?? 0));
+    $n = max(1, min(500, (int) ($j['last'] ?? 100))); out(200, ['events' => array_reverse(array_slice($log, -$n)), 'now' => time()]); }
   // 🔔 alert actions: one webhook for every change of state (the address is never sent back whole: it can hold a key)
   case 'alerts.get': { require_once __DIR__ . '/alerts-lib.php'; $s = alerts_settings(); $u = $s['url'];
     out(200, ['has' => $u !== '', 'host' => $u !== '' ? (string) parse_url($u, PHP_URL_HOST) : '', 'kinds' => $s['kinds'], 'all' => ALERT_KINDS, 'last' => $s['last']]); }
@@ -129,7 +131,7 @@ switch ($do) {
         'internet' => $n['igd'] ?? null,
       ], fn ($v) => $v !== null && $v !== '' && $v !== [] && $v !== false); }
     out(200, ['at' => time(), 'scanAt' => (int) ($dev['at'] ?? 0), 'count' => $count, 'devices' => $list,
-      'alerts' => array_slice(array_reverse((array) jread('status-events', [])), 0, 20)]); }
+      'alerts' => array_slice(array_reverse((array) jread('status-events', [])), 0, 20), 'traps' => array_slice(array_reverse((array) jread('traps', [])), 0, 20)]); }
   // 🔎 one device by hand: what it speaks (SNMP v1/v2c/v3, UPnP, IGD, web); a community that works is kept for it (never sent back)
   case 'device.speaks': { require_once __DIR__ . '/../tasks/netinfo.php'; $ip = (string) ($j['ip'] ?? '');
     if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) out(400, ['error' => 'An IPv4 address, please.']);

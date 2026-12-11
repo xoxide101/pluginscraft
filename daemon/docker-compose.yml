@@ -31,3 +31,18 @@ services:
     logging:
       driver: json-file
       options: { max-size: "1m", max-file: "3" }
+
+  # craft-traps: the SNMP trap receiver (devices tell at once what happened: a QNAP's info / warning / error messages).
+  # Root only to open UDP 162, then it runs as the web user 99. Writes data/traps.json; sends to the alert webhook.
+  craft-traps:
+    image: php:8.2-cli-alpine
+    container_name: craft-traps
+    restart: unless-stopped
+    network_mode: host
+    working_dir: /app
+    command: ["php", "daemon/traps.php"]
+    volumes:
+      - /share/CACHEDEV1_DATA/Web/craft/pluginscraft:/app
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "3" }
