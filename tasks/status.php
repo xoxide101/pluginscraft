@@ -26,15 +26,57 @@ function status_track(?array $s, bool $ok, int $now): array {
 //   cert: days left on the HTTPS certificate, a warning under N days (14 when not set) · hourly
 //   dns:  the name resolves and, when set, to that address · every 5 minutes
 // A monitor not due keeps its last result. → [key => [monitor id => {ok, said, at}]]
-const STATUS_MON_EVERY = ['http' => 50, 'cert' => 3600, 'dns' => 290];
+//   port:  a TCP port answers (“443”, or “name:port”) · every minute
+//   value: a measured number crosses a line (“volfree < 10”: failing while a volume has under 10 % free) · every minute
+const STATUS_MON_EVERY = ['http' => 50, 'cert' => 3600, 'dns' => 290, 'port' => 50, 'value' => 0];
+
+// 📏 a device's numbers now, for value monitors, the history and agents. Only what it has:
+//   ping ms (last 5 passes) · loss % (last 30 minutes) · cputemp systemp disktemp °C · cpu % · memfree % · volfree % (the fullest volume)
+//   portin portout Mbps (its busiest port, SNMP) · netin netout Mbps (the router’s internet, UPnP)
+const STATUS_METRICS = ['ping' => ['Ping', 'ms'], 'loss' => ['Packet loss', '%'], 'cputemp' => ['CPU temperature', '°C'], 'systemp' => ['System temperature', '°C'],
+  'disktemp' => ['Hottest disk', '°C'], 'cpu' => ['CPU use', '%'], 'memfree' => ['Memory free', '%'], 'volfree' => ['Volume free (the fullest)', '%'],
+  'portin' => ['Busiest port, in', 'Mbps'], 'portout' => ['Busiest port, out', 'Mbps'], 'netin' => ['Internet, down', 'Mbps'], 'netout' => ['Internet, up', 'Mbps']];
+function status_num($v): ?float { return is_numeric($v) ? (float) $v : (is_string($v) && preg_match('/-?\d+(?:\.\d+)?/', $v, $m) ? (float) $m[0] : null); }
+function status_metrics(?array $s, array $n): array {
+  $m = []; $lat = (array) ($s['lat'] ?? []);
+  $ok = array_filter(array_slice($lat, -5), fn ($v) => is_numeric($v) && $v >= 0); if ($ok) $m['ping'] = round(array_sum($ok) / count($ok), 1);
+  $l = array_slice($lat, -30); if ($l) $m['loss'] = round(100 * count(array_filter($l, fn ($v) => is_numeric($v) && $v < 0)) / count($l), 1);
+  $q = (array) ($n['snmp']['qnap'] ?? []);
+  foreach (['cputemp' => 'cpuTemp', 'systemp' => 'sysTemp'] as $k => $f) if (($x = status_num($q[$f] ?? null)) !== null && $x > 0) $m[$k] = $x;
+  $dt = array_filter(array_map(fn ($x) => status_num($x['temp'] ?? null) ?? 0, (array) ($q['disks'] ?? [])), fn ($v) => $v > 0); if ($dt) $m['disktemp'] = max($dt);
+  if (($x = status_num($q['cpu'] ?? null)) !== null) $m['cpu'] = $x;
+  $mt = status_num($q['memTotal'] ?? null); $mf = status_num($q['memAvail'] ?? ($q['memFree'] ?? null)); if ($mt && $mf !== null) $m['memfree'] = round(100 * $mf / $mt, 1);
+  $vf = []; foreach ((array) ($q['vols'] ?? []) as $v) if (($v['size'] ?? 0) > 0) $vf[] = round(100 * ($v['free'] ?? 0) / $v['size'], 1); if ($vf) $m['volfree'] = min($vf);
+  $ifs = array_filter((array) ($n['snmp']['ifs'] ?? []), fn ($f) => isset($f['inBps']) && !preg_match('/^(lo|docker|veth|br-|virbr)/', (string) ($f['name'] ?? '')));
+  if ($ifs) { $m['portin'] = round(max(array_column($ifs, 'inBps')) / 1e6, 2); $m['portout'] = round(max(array_column($ifs, 'outBps')) / 1e6, 2); }
+  if (isset($n['igd']['inBps'])) { $m['netin'] = round($n['igd']['inBps'] / 1e6, 2); $m['netout'] = round(($n['igd']['outBps'] ?? 0) / 1e6, 2); }
+  return $m;
+}
+// “< 10”, “>= 70” → [op, number] (no op: “above”)
+function status_rule(string $w): ?array { return preg_match('/^\s*(<=|>=|<|>|=)?\s*(-?\d+(?:\.\d+)?)\s*$/', $w, $x) ? [$x[1] ?: '>', (float) $x[2]] : null; }
 function status_monitors(array $dev, array $prev, int $now): array {
-  $out = []; $web = [];
+  $out = []; $web = []; $ni = jread('netinfo', ['devices' => []])['devices'] ?? [];
   foreach ($dev as $ip => $d) { if (empty($d['watch'])) continue;
     foreach (array_slice((array) ($d['monitors'] ?? []), 0, 8) as $m) {
       if (!is_array($m) || !isset(STATUS_MON_EVERY[$m['kind'] ?? ''])) continue; $id = (string) ($m['id'] ?? ''); if ($id === '') continue;
       $last = $prev[$ip]['mon'][$id] ?? null; $t = (string) ($m['target'] ?? ''); $want = (string) ($m['want'] ?? '');
       if ($last && $now - (int) ($last['at'] ?? 0) < STATUS_MON_EVERY[$m['kind']] && ($last['for'] ?? '') === "$t|$want") { $out[$ip][$id] = $last; continue; }
       if ($m['kind'] === 'http') { $web[] = [$ip, $id, $t, $want]; continue; }
+      if ($m['kind'] === 'value') {   // failing while the number crosses the line; no number (yet) = fine, said so
+        $k = $t; $have = status_metrics($prev[$ip] ?? null, $ni[(string) ($d['ip'] ?? $ip)] ?? []); $rule = status_rule($want); $u = STATUS_METRICS[$k][1] ?? '';
+        if (!isset($have[$k])) $r = ['ok' => true, 'said' => 'no value yet (' . (in_array($k, ['ping', 'loss'], true) ? 'watch it a few minutes' : 'needs it read over SNMP or UPnP') . ')'];
+        elseif (!$rule) $r = ['ok' => true, 'said' => "{$have[$k]} $u (no line set)"];
+        else { [$op, $n] = $rule; $v = $have[$k]; $bad = ['<' => $v < $n, '<=' => $v <= $n, '>' => $v > $n, '>=' => $v >= $n, '=' => $v == $n][$op];
+          $r = ['ok' => !$bad, 'said' => "$v $u" . ($bad ? " — $op $n" : ''), 'v' => $v]; }
+        $out[$ip][$id] = $r + ['at' => $now, 'for' => "$t|$want"]; continue;
+      }
+      if ($m['kind'] === 'port') {   // “443” = this device; “name:443” or “[v6]:443” = there
+        [$h, $port] = ctype_digit($t) ? [(string) ($d['ip'] ?? $ip), (int) $t] : (preg_match('/^\[?([^\]]+?)\]?:(\d+)$/', $t, $x) ? [$x[1], (int) $x[2]] : [$t, 0]);
+        if ($port < 1 || $port > 65535) $r = ['ok' => false, 'said' => 'no port given (e.g. 22, or name:22)'];
+        else { $t0 = microtime(true); $c = @stream_socket_client('tcp://' . (strpos($h, ':') !== false ? "[$h]" : $h) . ":$port", $en, $es, 3);
+          $r = $c ? ['ok' => true, 'said' => "port $port answers (" . round(1000 * (microtime(true) - $t0)) . ' ms)'] : ['ok' => false, 'said' => "port $port does not answer" . ($es ? ": $es" : '')]; if ($c) fclose($c); }
+        $out[$ip][$id] = $r + ['at' => $now, 'for' => "$t|$want"]; continue;
+      }
       if ($m['kind'] === 'cert') {
         [$h, $port] = preg_match('/^\[?([^\]]+?)\]?(?::(\d+))?$/', $t, $x) ? [$x[1], (int) ($x[2] ?? 0) ?: 443] : [$t, 443]; $days = max(1, (int) $want ?: 14);
         $ctx = stream_context_create(['ssl' => ['capture_peer_cert' => true, 'verify_peer' => false, 'verify_peer_name' => false, 'SNI_enabled' => true, 'peer_name' => $h]]);
@@ -109,6 +151,32 @@ function status_devices(array $st, int $now, array &$said): array {
   return $out;
 }
 
+// 📈 history: every 5 minutes, each watched device's numbers (and every device read over SNMP / UPnP), kept 7 days;
+// hourly averages kept 90 days. data/history/<key>.json (private): {t: [...], m: {ping: [...], …}, h: {t, m}} (null = no value then)
+function status_hist_file(string $key): string { return pc_data() . '/history/' . preg_replace('/[^a-zA-Z0-9._-]/', '_', $key) . '.json'; }
+function status_history(array $st, int $now): int {
+  $dev = jread('devices', ['devices' => []])['devices'] ?? []; $ni = jread('netinfo', ['devices' => []])['devices'] ?? []; $n = 0;
+  if (!is_dir(pc_data() . '/history')) @mkdir(pc_data() . '/history', 0775, true);
+  $t = intdiv($now, 300) * 300;
+  foreach ($dev as $key => $d) { $s = $st['devices'][$key] ?? null; $x = $ni[(string) ($d['ip'] ?? $key)] ?? [];
+    if (!$s && empty($x['snmp']['sys']) && empty($x['igd'])) continue;
+    $m = status_metrics($s, $x); if ($s) $m['up'] = !empty($s['ok']) ? 1 : 0; if (!$m) continue;
+    $f = status_hist_file((string) $key); $h = is_file($f) ? (json_decode((string) file_get_contents($f), true) ?: []) : []; $h += ['t' => [], 'm' => [], 'h' => ['t' => [], 'm' => []]];
+    if ($h['t'] && end($h['t']) >= $t) continue;
+    $len = count($h['t']); foreach (array_keys($m) as $k) if (!isset($h['m'][$k])) $h['m'][$k] = array_fill(0, $len, null);
+    $h['t'][] = $t; foreach ($h['m'] as $k => &$col) $col[] = $m[$k] ?? null; unset($col);
+    // the hour just ended → its average (up: the share of passes up, as %)
+    $hr = intdiv($t, 3600) * 3600 - 3600; if (!$h['h']['t'] || end($h['h']['t']) < $hr) { $idx = array_keys(array_filter($h['t'], fn ($x) => $x >= $hr && $x < $hr + 3600));
+      if ($idx) { $hl = count($h['h']['t']); $h['h']['t'][] = $hr;
+        foreach ($h['m'] as $k => $col) { $v = array_filter(array_map(fn ($i) => $col[$i] ?? null, $idx), fn ($x) => $x !== null); if (!isset($h['h']['m'][$k])) $h['h']['m'][$k] = array_fill(0, $hl, null);
+          $h['h']['m'][$k][] = $v ? round(array_sum($v) / count($v) * ($k === 'up' ? 100 : 1), 2) : null; }
+        foreach ($h['h']['m'] as $k => &$col) if (count($col) < $hl + 1) $col[] = null; unset($col); } }
+    $cut = fn (array $a, int $n) => ['t' => array_slice($a['t'], -$n), 'm' => array_map(fn ($c) => array_slice($c, -$n), $a['m'])];
+    $h = $cut($h, 2016) + ['h' => $cut($h['h'], 2160)];
+    file_put_contents("$f.tmp", json_encode($h, JSON_UNESCAPED_SLASHES)); rename("$f.tmp", $f); $n++; }
+  return $n;
+}
+
 function status_task(): string {
   $pins = jread('map-pins', []); $st = jread('status', ['pins' => []]); $now = time(); $min = intdiv($now, 60); $today = gmdate('Y-m-d', $now);
   $self = null; $pub = []; $said = [];
@@ -139,6 +207,7 @@ function status_task(): string {
   $ids = array_column($pins, 'id'); foreach (array_keys($st['pins']) as $id) if (!in_array($id, $ids, true)) unset($st['pins'][$id]);   // a removed pin's history goes too
   $st['devices'] = status_devices($st, $now, $said); $nw = count($st['devices']); $nd = count(array_filter($st['devices'], fn ($x) => !$x['ok'])); $nu = count(array_filter($st['devices'], fn ($x) => ($x['state'] ?? '') === 'unreachable'));
   if ($nw) $said[] = ($nw - $nd) . " of $nw watched devices up" . ($nu ? " ($nu unreachable behind a down device)" : '');
+  if ($now - (int) ($st['histAt'] ?? 0) >= 290) { $st['histAt'] = $now; $nh = status_history($st, $now); if ($nh) $said[] = "history of $nh"; }
   jwrite('status', $st); jwrite('status-public', ['at' => $now, 'places' => $pub]);
   return $said ? implode(', ', $said) : 'nothing watched';
 }

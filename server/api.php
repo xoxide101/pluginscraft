@@ -108,7 +108,7 @@ switch ($do) {
       'snmpDevices' => count(array_filter((array) ($ni['devices'] ?? []), fn ($x) => !empty($x['snmp']['sys'])))]); }
   // 🤖 the whole network in one compact answer, for an AI agent or Home Assistant: counts, then one flat object per device
   // (only the fields that have something; states: up, down, unreachable, failing; watched devices carry uptime, ping and monitors)
-  case 'network.summary': {
+  case 'network.summary': { require_once __DIR__ . '/../tasks/status.php';
     $dev = jread('devices', ['at' => 0, 'devices' => []]); $w = jread('status', [])['devices'] ?? []; $ni = jread('netinfo', ['devices' => []])['devices'] ?? [];
     $list = []; $count = ['devices' => 0, 'up' => 0, 'down' => 0, 'unreachable' => 0, 'failing' => 0, 'watched' => 0, 'shared' => 0];
     foreach ($dev['devices'] as $key => $d) { $x = $w[$key] ?? null; $n = $ni[(string) ($d['ip'] ?? $key)] ?? [];
@@ -128,10 +128,31 @@ switch ($do) {
           'location' => $n['snmp']['sys']['location'] ?? '', 'ports' => array_map(fn ($f) => array_filter(['name' => $f['name'], 'up' => $f['up'], 'mbps' => $f['mbps'] ?: null, 'inBps' => $f['inBps'] ?? null, 'outBps' => $f['outBps'] ?? null], fn ($v) => $v !== null), array_slice((array) ($n['snmp']['ifs'] ?? []), 0, 48))], fn ($v) => $v !== '' && $v !== null && $v !== []) : null,
         'nas' => $q ? array_filter(['model' => $q['model'] ?? null, 'firmware' => $q['firmware'] ?? null, 'cpuTempC' => $q['cpuTemp'] ?? null, 'systemTempC' => $q['sysTemp'] ?? null, 'cpu' => $q['cpu'] ?? null,
           'memTotal' => $q['memTotal'] ?? null, 'memFree' => $q['memFree'] ?? null, 'fans' => $q['fans'] ?? null, 'disks' => $q['disks'] ?? null, 'volumes' => array_map(fn ($v) => $v + (isset($v['size']) ? ['sizeGB' => round($v['size'] * 1024 / 1e9), 'freeGB' => round(($v['free'] ?? 0) * 1024 / 1e9)] : []), (array) ($q['vols'] ?? [])) ?: null], fn ($v) => $v !== null && $v !== '' && $v !== []) : null,
-        'internet' => $n['igd'] ?? null,
+        'internet' => $n['igd'] ?? null, 'metrics' => status_metrics($x, $n) ?: null,
       ], fn ($v) => $v !== null && $v !== '' && $v !== [] && $v !== false); }
     out(200, ['at' => time(), 'scanAt' => (int) ($dev['at'] ?? 0), 'count' => $count, 'devices' => $list,
       'alerts' => array_slice(array_reverse((array) jread('status-events', [])), 0, 20), 'traps' => array_slice(array_reverse((array) jread('traps', [])), 0, 20)]); }
+  // 📈 one device's history: range 1d / 7d (5-minute points) or 30d / 90d (hourly averages). {t: [unix…], m: {metric: [...]}, units}
+  case 'device.history': { require_once __DIR__ . '/../tasks/status.php'; $f = status_hist_file((string) ($j['ip'] ?? ''));
+    $h = is_file($f) ? (json_decode((string) file_get_contents($f), true) ?: []) : []; $r = (string) ($j['range'] ?? '1d'); $days = ['1d' => 1, '7d' => 7, '30d' => 30, '90d' => 90][$r] ?? 1;
+    $a = $days > 7 ? ($h['h'] ?? ['t' => [], 'm' => []]) : ['t' => $h['t'] ?? [], 'm' => $h['m'] ?? []]; $from = time() - $days * 86400;
+    $i0 = 0; foreach ($a['t'] as $i => $t) if ($t < $from) $i0 = $i + 1;
+    out(200, ['range' => $r, 'step' => $days > 7 ? 3600 : 300, 't' => array_slice($a['t'], $i0), 'm' => array_map(fn ($c) => array_slice($c, $i0), $a['m']),
+      'units' => array_map(fn ($x) => ['name' => $x[0], 'unit' => $x[1]], STATUS_METRICS) + ['up' => ['name' => 'Up', 'unit' => '%']]]); }
+  // 📋 availability report (WhatsUp-style): every watched device, uptime 24 h / 7 d / 30 d, times down in 30 days, the longest outage, average ping
+  case 'report.availability': { require_once __DIR__ . '/../tasks/status.php';
+    $dev = jread('devices', ['devices' => []])['devices'] ?? []; $w = jread('status', [])['devices'] ?? []; $ev = (array) jread('status-events', []); $from = time() - 30 * 86400; $rows = [];
+    foreach ($w as $key => $x) { $d = $dev[$key] ?? []; $downs = 0; $longest = 0; $since = null;
+      foreach ($ev as $e) { if (($e['key'] ?? '') !== $key || ($e['at'] ?? 0) < $from) continue;
+        if (($e['to'] ?? '') === 'down') { $downs++; $since = $e['at']; } elseif ($since && in_array($e['to'] ?? '', ['up', 'failing'], true)) { $longest = max($longest, $e['at'] - $since); $since = null; } }
+      if ($since) $longest = max($longest, time() - $since);
+      $f = status_hist_file((string) $key); $h = is_file($f) ? (json_decode((string) file_get_contents($f), true) ?: []) : [];
+      $p = array_filter(array_slice((array) ($h['m']['ping'] ?? []), -288), fn ($v) => $v !== null);
+      $rows[] = ['key' => (string) $key, 'name' => ($d['name'] ?? '') ?: (($d['ptr'] ?? '') ?: ($x['name'] ?? $key)), 'ip' => $d['ip'] ?? $key, 'state' => $x['state'] ?? ($x['ok'] ? 'up' : 'down'),
+        'since' => (int) ($x['since'] ?? 0), 'up24' => $x['up24'] ?? null, 'up7' => $x['up7'] ?? null, 'up30' => $x['up30'] ?? null, 'downs30' => $downs, 'longestDown' => $longest,
+        'pingAvg24' => $p ? round(array_sum($p) / count($p), 1) : null, 'now' => status_metrics($x, (jread('netinfo', ['devices' => []])['devices'] ?? [])[(string) ($d['ip'] ?? $key)] ?? [])]; }
+    usort($rows, fn ($a, $b) => ($a['up30'] ?? 101) <=> ($b['up30'] ?? 101));
+    out(200, ['at' => time(), 'rows' => $rows, 'units' => array_map(fn ($x) => ['name' => $x[0], 'unit' => $x[1]], STATUS_METRICS)]); }
   // 🔎 one device by hand: what it speaks (SNMP v1/v2c/v3, UPnP, IGD, web); a community that works is kept for it (never sent back)
   case 'device.speaks': { require_once __DIR__ . '/../tasks/netinfo.php'; $ip = (string) ($j['ip'] ?? '');
     if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) out(400, ['error' => 'An IPv4 address, please.']);
@@ -147,10 +168,12 @@ switch ($do) {
     $dev = jread('devices', ['at' => 0, 'devices' => []]); $ip = (string) ($j['ip'] ?? ''); if (!isset($dev['devices'][$ip])) out(404, ['error' => 'No such device: ' . $ip]);
     $k = substr($do, 7); if ($k === 'sharedok') $k = 'sharedOk';   // (a shared address that is meant: no warning)
     if ($k === 'monitors') {   // the checks beyond "does it answer": [{id, kind http|cert|dns, target, want}], 8 at most; any monitor makes it watched
-      $ms = []; foreach (array_slice((array) ($j['value'] ?? []), 0, 8) as $m) { if (!is_array($m) || !in_array($m['kind'] ?? '', ['http', 'cert', 'dns'], true)) continue;
+      $ms = []; foreach (array_slice((array) ($j['value'] ?? []), 0, 8) as $m) { if (!is_array($m) || !in_array($m['kind'] ?? '', ['http', 'cert', 'dns', 'port', 'value'], true)) continue;
         $t = trim(mb_substr((string) ($m['target'] ?? ''), 0, 300)); if ($t === '') continue;
         if ($m['kind'] === 'http' && !preg_match('~^https?://~i', $t)) out(400, ['error' => 'A web page check needs an address that starts with http:// or https://']);
-        if ($m['kind'] !== 'http' && !preg_match('/^[\w.:\[\]-]+$/u', $t)) out(400, ['error' => 'A name or address only (no spaces or slashes): ' . $t]);
+        if ($m['kind'] === 'value') { require_once __DIR__ . '/../tasks/status.php'; if (!isset(STATUS_METRICS[$t])) out(400, ['error' => 'Not a measured value: ' . $t . ' (one of ' . implode(', ', array_keys(STATUS_METRICS)) . ')']);
+          if (!status_rule((string) ($m['want'] ?? ''))) out(400, ['error' => 'Give the line, e.g. “< 10” or “> 70”']); }
+        elseif ($m['kind'] !== 'http' && !preg_match('/^[\w.:\[\]-]+$/u', $t)) out(400, ['error' => 'A name or address only (no spaces or slashes): ' . $t]);
         $ms[] = ['id' => preg_replace('/[^a-z0-9]/', '', (string) ($m['id'] ?? '')) ?: substr(md5($t . count($ms)), 0, 8), 'kind' => $m['kind'], 'target' => $t, 'want' => trim(mb_substr((string) ($m['want'] ?? ''), 0, 120))]; }
       $dev['devices'][$ip]['monitors'] = $ms; if ($ms) { $dev['devices'][$ip]['watch'] = true; $dev['devices'][$ip]['keep'] = true; }
       jwrite('devices', $dev); out(200, ['ok' => true, 'device' => $dev['devices'][$ip]]);
