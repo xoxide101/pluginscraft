@@ -134,7 +134,8 @@ function ni_upnp_fetch(array $found): array {   // [ip => [location => server]] 
 function netinfo_task(): string {
   $s = ni_settings(); $now = time(); $ni = jread('netinfo', ['devices' => []]); $D = &$ni['devices']; $said = [];
   $dev = jread('devices', ['devices' => []])['devices'];
-  $alive = []; foreach ($dev as $k => $d) if (!empty($d['alive']) && filter_var((string) ($d['ip'] ?? $k), FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) $alive[] = (string) ($d['ip'] ?? $k);
+  // every known IPv4 device, not only the ones answering pings now: a sleeping printer can miss a ping round and still answer SNMP (one UDP packet each)
+  $alive = []; foreach ($dev as $k => $d) if (filter_var((string) ($d['ip'] ?? $k), FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) $alive[] = (string) ($d['ip'] ?? $k); $alive = array_values(array_unique($alive));
   if ($s['ssdp'] && $now - (int) ($ni['ssdpAt'] ?? 0) >= 1800) {
     $up = ni_upnp_fetch(ni_ssdp()); foreach ($up as $ip => $u) $D[$ip]['upnp'] = $u + ['at' => $now]; $ni['ssdpAt'] = $now; $said[] = count($up) . ' UPnP devices';
   }
