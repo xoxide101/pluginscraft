@@ -81,9 +81,9 @@ switch ($do) {
   case 'scan.stop': { $st = jread('scan-state', []); if (($st['job']['state'] ?? '') === 'run') { $st['job']['state'] = 'stopped'; $st['job']['ended'] = time(); jwrite('scan-state', $st); } out(200, ['ok' => true]); }
   // the alert log of the watched devices: every change of state, newest first (tasks/status.php writes it)
   case 'status.events': { $log = jread('status-events', []); $n = max(1, min(500, (int) ($j['last'] ?? 100))); out(200, ['events' => array_reverse(array_slice(is_array($log) ? $log : [], -$n)), 'now' => time()]); }
-  case 'device.keep': case 'device.publish': case 'device.watch': case 'device.name': case 'device.myports': case 'device.parent': {
+  case 'device.keep': case 'device.publish': case 'device.watch': case 'device.name': case 'device.myports': case 'device.parent': case 'device.sharedok': {
     $dev = jread('devices', ['at' => 0, 'devices' => []]); $ip = (string) ($j['ip'] ?? ''); if (!isset($dev['devices'][$ip])) out(404, ['error' => 'No such device: ' . $ip]);
-    $k = substr($do, 7);
+    $k = substr($do, 7); if ($k === 'sharedok') $k = 'sharedOk';   // (a shared address that is meant: no warning)
     if ($k === 'parent') {   // what this device depends on (another device's key, or '' for none); no loops
       $p = (string) ($j['value'] ?? ''); if ($p !== '' && !isset($dev['devices'][$p])) out(404, ['error' => 'No such device: ' . $p]);
       for ($x = $p, $n = 0; $x !== '' && $n < 32; $x = (string) ($dev['devices'][$x]['parent'] ?? ''), $n++) if ($x === $ip) out(400, ['error' => 'That would make a loop: it already depends on this device.']);

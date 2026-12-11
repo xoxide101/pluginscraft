@@ -269,7 +269,11 @@ function scan_task(): string {
     // (a private random MAC is not followed: a phone makes a new one per network, and it can change)
     $mac = $arp[$ip] ?? ''; if ($mac !== '' && !scan_is6($ip) && !(hexdec(substr($mac, 0, 2)) & 0x02) && ($d['mac'] ?? '') !== $mac)
       foreach ($D as $j => $o) if ($j !== $ip && ($o['mac'] ?? '') === $mac && (int) ($o['last'] ?? 0) < $since && ($arp[$j] ?? '') !== $mac) { $d = ['ip' => $ip, 'ptr' => '', 'ports' => [], 'was' => array_slice(array_merge([$j], (array) ($o['was'] ?? [])), 0, 8)] + $o; unset($D[$j]); break; }
-    if (isset($arp[$ip])) { $up = true; if ($d['mac'] !== $arp[$ip]) { $d['mac'] = $arp[$ip]; $d['vendor'] = scan_vendor($d['mac'], $oui); } }
+    if (isset($arp[$ip])) { $up = true; if ($d['mac'] !== $arp[$ip]) { $d['mac'] = $arp[$ip]; $d['vendor'] = scan_vendor($d['mac'], $oui); }
+      // every network card this address answered from (MAC → last time), a week kept: two within the hour = a shared address
+      // (an address conflict, or one shared on purpose such as a keepalived address; DHCP giving it to a new device leaves the old one hours behind)
+      $ms = array_filter((array) ($d['macs'] ?? []), fn ($t) => $now - (int) $t < 7 * 86400); $ms[$arp[$ip]] = $now; arsort($ms); $d['macs'] = array_slice($ms, 0, 6, true);
+      $d['shared'] = array_keys(array_filter($d['macs'], fn ($t) => $now - (int) $t < 3600)); if (count($d['shared']) < 2) $d['shared'] = []; }
     elseif (scan_is6($ip) && isset($rev6[$ip]) && $d['mac'] !== $rev6[$ip]) { $d['mac'] = $rev6[$ip]; $d['vendor'] = scan_vendor($d['mac'], $oui); }
     if ($d['mac'] !== '' && $d['vendor'] === '') $d['vendor'] = scan_vendor($d['mac'], $oui);   // (also when the MAC came before the maker list did)
     if ($up) { $d['ports'] = $ports ?: $d['ports']; $d['last'] = $now; $d['seen']++; }
@@ -308,7 +312,7 @@ function scan_task(): string {
   // IPv6 for every device each pass (the neighbour list changes between scans), and devices seen only on IPv6: their own card, key v6:<mac>
   $macs = []; foreach ($D as $k => &$d) { if (!str_starts_with((string) $k, 'v6:')) { $merge6($d); if ($d['mac'] !== '') $macs[$d['mac']] = $k; } } unset($d);
   foreach ($n6 as $mac => $xs) {
-    $k = "v6:$mac"; if (isset($macs[$mac])) { if (isset($D[$k])) { foreach (['name', 'keep', 'watch', 'publish', 'myports', 'parent'] as $f) if (empty($D[$macs[$mac]][$f]) && !empty($D[$k][$f])) $D[$macs[$mac]][$f] = $D[$k][$f]; unset($D[$k]); } continue; }   // (now known on IPv4 too: one card)
+    $k = "v6:$mac"; if (isset($macs[$mac])) { if (isset($D[$k])) { foreach (['name', 'keep', 'watch', 'publish', 'myports', 'parent', 'sharedOk'] as $f) if (empty($D[$macs[$mac]][$f]) && !empty($D[$k][$f])) $D[$macs[$mac]][$f] = $D[$k][$f]; unset($D[$k]); } continue; }   // (now known on IPv4 too: one card)
     $fresh = (bool) array_filter($xs, fn ($x) => in_array($x['state'], ['REACHABLE', 'DELAY', 'PROBE'], true));
     $d = $D[$k] ?? ['ip' => '', 'v6only' => true, 'v6' => [], 'mac' => $mac, 'vendor' => scan_vendor($mac, $oui), 'ptr' => '', 'name' => '', 'ports' => [], 'alive' => false, 'first' => $now, 'last' => 0, 'seen' => 0, 'keep' => false, 'publish' => false, 'watch' => false, 'ms' => null, 'was' => [], 'myports' => []];
     $merge6($d); $d['ip'] = $d['stable6']; $up = $fresh || (bool) array_filter($d['v6'], fn ($x) => ($x['last'] ?? 0) === $now);
@@ -331,7 +335,13 @@ function scan_task(): string {
   $sk = fn ($k) => filter_var($k, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? [0, ip2long($k), ''] : (scan_is6((string) $k) && !str_starts_with((string) $k, 'v6:') ? [1, 0, inet_pton($k)] : [2, 0, (string) $k]);
   uksort($D, fn ($a, $b) => $sk((string) $a) <=> $sk((string) $b));
   // ticks and names set in the card while this pass ran win (read again just before writing)
-  foreach (jread('devices', ['devices' => []])['devices'] as $ip => $o) if (isset($D[$ip])) foreach (['keep', 'publish', 'watch', 'name', 'myports', 'parent'] as $k) if (array_key_exists($k, $o)) $D[$ip][$k] = $o[$k];
+  foreach ($old as $ip => $o) if (isset($D[$ip])) foreach (['keep', 'publish', 'watch', 'name', 'myports', 'parent', 'sharedOk'] as $k) if (array_key_exists($k, $o)) $D[$ip][$k] = $o[$k];
+  // the alert log: an address that starts (or stops) answering from two network cards, once per change
+  $old = jread('devices', ['devices' => []])['devices']; $ev = [];
+  foreach ($D as $ip => $d) { $now2 = count((array) ($d['shared'] ?? [])) > 1; $was = count((array) ($old[$ip]['shared'] ?? [])) > 1;
+    if ($now2 !== $was && empty($d['sharedOk'])) $ev[] = ['at' => $now, 'key' => $ip, 'name' => ($d['name'] ?? '') ?: ($d['ptr'] ?? '') ?: $ip,
+      'from' => $was ? 'shared' : null, 'to' => $now2 ? 'shared' : 'single', 'macs' => array_values((array) ($d['shared'] ?? []))]; }
+  if ($ev) { $log = jread('status-events', []); jwrite('status-events', array_slice(array_merge(is_array($log) ? $log : [], $ev), -500)); }
   unset($D); $dev['at'] = $now; $dev['range'] = implode(', ', $job['ranges'] ?? $s['ranges']);
   jwrite('devices', $dev); jwrite('device-names', $names);
   $st['job'] = $job; $st['at'] = $now; $st['said'] = $said; jwrite('scan-state', $st);
