@@ -52,16 +52,18 @@ function ni_parse(string $pkt): ?array {
   return ['id' => (int) ni_value(0x02, $p[0][1]), 'err' => (int) ni_value(0x02, $p[1][1]), 'vars' => $vars];
 }
 // many requests at once over one socket: [key => [ip, packet, id]] → [key => parsed answer]; waits $wait seconds at most
+// (PHP's own UDP streams: no sockets extension needed, so it runs in the plain php:cli container too)
+function ni_udp() { $s = @stream_socket_server('udp://0.0.0.0:0', $en, $es, STREAM_SERVER_BIND); if ($s) stream_set_blocking($s, false); return $s ?: null; }
+function ni_recv($s, float $end, callable $each, callable $done): void {
+  while (!$done() && ($left = $end - microtime(true)) > 0) { $r = [$s]; $w = $e = null;
+    if (!@stream_select($r, $w, $e, 0, (int) min(500000, $left * 1e6))) continue;
+    while (($buf = @stream_socket_recvfrom($s, 65535, 0, $from)) !== false && $buf !== '') $each($buf, (string) preg_replace('/:\d+$/', '', (string) $from)); }
+}
 function ni_ask(array $reqs, float $wait = 2.0): array {
-  if (!$reqs || !function_exists('socket_create')) return [];
-  $sock = @socket_create(AF_INET, SOCK_DGRAM, SOL_UDP); if (!$sock) return []; socket_set_nonblock($sock);
-  $byId = []; foreach ($reqs as $k => [$ip, $pkt, $id]) { @socket_sendto($sock, $pkt, strlen($pkt), 0, $ip, 161); $byId[$id] = $k; }
-  $out = []; $end = microtime(true) + $wait;
-  while (count($out) < count($reqs) && ($left = $end - microtime(true)) > 0) {
-    $r = [$sock]; $w = null; $e = null; if (!@socket_select($r, $w, $e, 0, (int) min(500000, $left * 1e6))) continue;
-    while (($n = @socket_recvfrom($sock, $buf, 65535, 0, $from, $port)) > 0) { $a = ni_parse($buf); if ($a && isset($byId[$a['id']])) $out[$byId[$a['id']]] = $a; }
-  }
-  socket_close($sock); return $out;
+  if (!$reqs || !($sock = ni_udp())) return [];
+  $byId = []; foreach ($reqs as $k => [$ip, $pkt, $id]) { @stream_socket_sendto($sock, $pkt, 0, "$ip:161"); $byId[$id] = $k; }
+  $out = []; ni_recv($sock, microtime(true) + $wait, function ($buf) use (&$out, $byId) { $a = ni_parse($buf); if ($a && isset($byId[$a['id']])) $out[$byId[$a['id']]] = $a; }, fn () => count($out) >= count($reqs));
+  fclose($sock); return $out;
 }
 function ni_id(): int { static $n = 0; $n = ($n + 1) % 0x3fffffff; return (random_int(1, 0x3fff) << 16) ^ $n ^ (int) (microtime(true) * 1000) & 0x3fffffff; }
 
@@ -103,15 +105,13 @@ function ni_ifs(string $ip, string $c, array &$cnt, int $now): array {
 
 // ---- UPnP / SSDP
 function ni_ssdp(float $wait = 3.0): array {   // → [ip => [location…]]
-  if (!function_exists('socket_create')) return []; $s = @socket_create(AF_INET, SOCK_DGRAM, SOL_UDP); if (!$s) return [];
-  @socket_set_option($s, IPPROTO_IP, IP_MULTICAST_TTL, 2); socket_set_nonblock($s);
+  if (!($s = ni_udp())) return [];
   $msg = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: ssdp:all\r\nUSER-AGENT: PluginsCraft/1.0 UPnP/1.1 NetCraft\r\n\r\n";
-  for ($k = 0; $k < 2; $k++) @socket_sendto($s, $msg, strlen($msg), 0, '239.255.255.250', 1900);
-  $out = []; $end = microtime(true) + $wait;
-  while (($left = $end - microtime(true)) > 0) { $r = [$s]; $w = null; $e = null; if (!@socket_select($r, $w, $e, 0, (int) min(500000, $left * 1e6))) continue;
-    while (@socket_recvfrom($s, $buf, 8192, 0, $from, $port) > 0) {
-      if (preg_match('/^LOCATION:\s*(\S+)/mi', $buf, $m) && preg_match('~^https?://~i', $m[1])) $out[$from][$m[1]] = preg_match('/^SERVER:\s*(.+)$/mi', $buf, $sv) ? trim($sv[1]) : ''; } }
-  socket_close($s); return $out;
+  for ($k = 0; $k < 2; $k++) @stream_socket_sendto($s, $msg, 0, '239.255.255.250:1900');
+  $out = [];
+  ni_recv($s, microtime(true) + $wait, function ($buf, $from) use (&$out) {
+    if (preg_match('/^LOCATION:\s*(\S+)/mi', $buf, $m) && preg_match('~^https?://~i', $m[1])) $out[$from][$m[1]] = preg_match('/^SERVER:\s*(.+)$/mi', $buf, $sv) ? trim($sv[1]) : ''; }, fn () => false);
+  fclose($s); return $out;
 }
 function ni_upnp_fetch(array $found): array {   // [ip => [location => server]] → [ip => {name, maker, model, number, type, page, server}]
   $jobs = []; foreach ($found as $ip => $locs) { $n = 0; foreach ($locs as $u => $srv) { $h = parse_url($u, PHP_URL_HOST); if ($h !== $ip) continue; $jobs[] = [$ip, $u, $srv]; if (++$n >= 3) break; } }
