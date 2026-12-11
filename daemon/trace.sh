@@ -13,6 +13,8 @@
 # NetCraft's probe (the agent): daemon/netcraft-probe.mjs, a copy of netcraft/probe/probe.mjs, on 127.0.0.1:7077 only (ping, trace, DNS,
 # SNMP, Wake-on-LAN, TCP, nmap sweeps for NetCraft); server/probe.php passes calls through for the owner and admins. The first start
 # installs Node, nmap, SNMP tools and iputils' ping (same output the scan already reads); started again if it stops or its file changes.
+# Every ping and trace has a hard time limit (timeout -s KILL): busybox's ping once printed its result and never exited,
+# and 16 of those stalled the whole loop for 2.5 days (2026-12-08).
 # New code copied in: it starts itself again (no container restart needed).
 D=/app/data
 ME="$0"; SUM=$(md5sum "$ME" | cut -c1-32)
@@ -20,14 +22,14 @@ mkdir -p "$D/trace" "$D/ping" "$D/scan-ping" "$D/scan-ping6"
 scan_ping() {
   if [ -f "$D/scan-targets.txt" ]; then
     date +%s > "$D/scan-ping/.start"
-    grep -Eo '^[0-9.]+' "$D/scan-targets.txt" | xargs -P 32 -n 1 sh -c 'ping -c 2 -W 1 "$1" > "/app/data/scan-ping/$1.tmp" 2>&1; mv "/app/data/scan-ping/$1.tmp" "/app/data/scan-ping/$1.txt"; chmod 644 "/app/data/scan-ping/$1.txt"' _
+    grep -Eo '^[0-9.]+' "$D/scan-targets.txt" | xargs -P 32 -n 1 sh -c 'timeout -s KILL 8 ping -c 2 -W 1 "$1" > "/app/data/scan-ping/$1.tmp" 2>&1; mv "/app/data/scan-ping/$1.tmp" "/app/data/scan-ping/$1.txt"; chmod 644 "/app/data/scan-ping/$1.txt"' _
     touch "$D/scan-ping/.beat"
   fi
 }
 scan_v6() {
   if [ -f "$D/scan-v6-targets.txt" ]; then
-    grep -E '^ff02::' "$D/scan-v6-targets.txt" | while read -r a ifc; do ping -6 -c 2 -W 1 -I "$ifc" "$a" > /dev/null 2>&1; done
-    grep -Eiv '^ff02::' "$D/scan-v6-targets.txt" | grep -Ei '^[0-9a-f]*:[0-9a-f:]+( [A-Za-z0-9_.@-]+)?$' | xargs -P 32 -L 1 sh -c 'f="/app/data/scan-ping6/$(echo "$1" | tr : _)"; if [ -n "$2" ]; then ping -6 -c 2 -W 1 -I "$2" "$1" > "$f.tmp" 2>&1; else ping -6 -c 2 -W 1 "$1" > "$f.tmp" 2>&1; fi; mv "$f.tmp" "$f.txt"; chmod 644 "$f.txt"' _
+    grep -E '^ff02::' "$D/scan-v6-targets.txt" | while read -r a ifc; do timeout -s KILL 8 ping -6 -c 2 -W 1 -I "$ifc" "$a" > /dev/null 2>&1; done
+    grep -Eiv '^ff02::' "$D/scan-v6-targets.txt" | grep -Ei '^[0-9a-f]*:[0-9a-f:]+( [A-Za-z0-9_.@-]+)?$' | xargs -P 32 -L 1 sh -c 'f="/app/data/scan-ping6/$(echo "$1" | tr : _)"; if [ -n "$2" ]; then timeout -s KILL 8 ping -6 -c 2 -W 1 -I "$2" "$1" > "$f.tmp" 2>&1; else timeout -s KILL 8 ping -6 -c 2 -W 1 "$1" > "$f.tmp" 2>&1; fi; mv "$f.tmp" "$f.txt"; chmod 644 "$f.txt"' _
     touch "$D/scan-ping6/.beat"
   fi
 }
@@ -44,12 +46,12 @@ probe_up() {
 probe_up
 while true; do
   if [ -f "$D/ping-targets.txt" ]; then
-    grep -Eo '^[0-9.]+' "$D/ping-targets.txt" | xargs -P 16 -n 1 sh -c 'ping -c 3 -W 2 -q "$1" > "/app/data/ping/$1.tmp" 2>&1; mv "/app/data/ping/$1.tmp" "/app/data/ping/$1.txt"; chmod 644 "/app/data/ping/$1.txt"' _
+    grep -Eo '^[0-9.]+' "$D/ping-targets.txt" | xargs -P 16 -n 1 sh -c 'timeout -s KILL 15 ping -c 3 -W 2 -q "$1" > "/app/data/ping/$1.tmp" 2>&1; mv "/app/data/ping/$1.tmp" "/app/data/ping/$1.txt"; chmod 644 "/app/data/ping/$1.txt"' _
     date +%s > "$D/ping/.beat"
   fi
   if [ -f "$D/trace-targets.txt" ]; then
     for ip in $(grep -Eo '^[0-9a-fA-F.:]+' "$D/trace-targets.txt"); do
-      traceroute -I -n -m 18 -w 1 -q 1 "$ip" > "$D/trace/$ip.tmp" 2>&1
+      timeout -s KILL 60 traceroute -I -n -m 18 -w 1 -q 1 "$ip" > "$D/trace/$ip.tmp" 2>&1
       mv "$D/trace/$ip.tmp" "$D/trace/$ip.txt"; chmod 644 "$D/trace/$ip.txt"
     done
     date +%s > "$D/trace/.beat"
