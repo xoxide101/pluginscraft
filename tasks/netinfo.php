@@ -14,7 +14,8 @@ const NI_IF = ['descr' => '1.3.6.1.2.1.2.2.1.2', 'oper' => '1.3.6.1.2.1.2.2.1.8'
   'speed' => '1.3.6.1.2.1.31.1.1.1.15', 'in' => '1.3.6.1.2.1.31.1.1.1.6', 'out' => '1.3.6.1.2.1.31.1.1.1.10', 'in32' => '1.3.6.1.2.1.2.2.1.10', 'out32' => '1.3.6.1.2.1.2.2.1.16'];
 
 function ni_settings(): array { $s = jread('netinfo-settings', []); $c = array_values(array_filter(array_map('strval', (array) ($s['communities'] ?? [])), fn ($x) => $x !== ''));
-  return ['communities' => $c ?: ['public'], 'snmp' => ($s['snmp'] ?? true) !== false, 'ssdp' => ($s['ssdp'] ?? true) !== false]; }
+  return ['communities' => $c ?: ['public'], 'snmp' => ($s['snmp'] ?? true) !== false, 'ssdp' => ($s['ssdp'] ?? true) !== false,
+    'own' => array_filter((array) ($s['own'] ?? []), 'is_array')]; }   // (own: [ip => {c, v}] a community a device's own test found)
 
 // ---- BER, the little SNMP needs
 function ni_len(int $n): string { if ($n < 128) return chr($n); $b = ''; while ($n > 0) { $b = chr($n & 255) . $b; $n >>= 8; } return chr(0x80 | strlen($b)) . $b; }
@@ -23,9 +24,9 @@ function ni_int(int $n): string { $b = ''; do { $b = chr($n & 255) . $b; $n >>= 
 function ni_oid(string $oid): string { $p = array_map('intval', explode('.', $oid)); $b = chr(40 * $p[0] + $p[1]);
   foreach (array_slice($p, 2) as $n) { $s = chr($n & 127); $n >>= 7; while ($n > 0) { $s = chr(0x80 | ($n & 127)) . $s; $n >>= 7; } $b .= $s; } return ni_tlv(0x06, $b); }
 // a v2c request: GET (0xA0), GETNEXT (0xA1) or GETBULK (0xA5, with $a = non-repeaters, $b = max-repetitions)
-function ni_msg(string $community, int $pdu, int $id, array $oids, int $a = 0, int $b = 0): string {
+function ni_msg(string $community, int $pdu, int $id, array $oids, int $a = 0, int $b = 0, int $ver = 1): string {   // ($ver: 1 = v2c, 0 = v1)
   $vb = ''; foreach ($oids as $o) $vb .= ni_tlv(0x30, ni_oid($o) . "\x05\x00");
-  return ni_tlv(0x30, ni_int(1) . ni_tlv(0x04, $community) . ni_tlv($pdu, ni_int($id) . ni_int($a) . ni_int($b) . ni_tlv(0x30, $vb)));
+  return ni_tlv(0x30, ni_int($ver) . ni_tlv(0x04, $community) . ni_tlv($pdu, ni_int($id) . ni_int($a) . ni_int($b) . ni_tlv(0x30, $vb)));
 }
 // one TLV at $i → [type, value bytes, next offset]
 function ni_read(string $s, int $i): ?array { if ($i + 2 > strlen($s)) return null; $t = ord($s[$i]); $l = ord($s[$i + 1]); $i += 2;
@@ -68,29 +69,29 @@ function ni_ask(array $reqs, float $wait = 2.0): array {
 function ni_id(): int { static $n = 0; $n = ($n + 1) % 0x3fffffff; return (random_int(1, 0x3fff) << 16) ^ $n ^ (int) (microtime(true) * 1000) & 0x3fffffff; }
 
 // the system group of many devices at once, each community in turn for the ones that did not answer → [ip => [sys…, 'community' => n]]
-function ni_sys(array $ips, array $communities): array {
+function ni_sys(array $ips, array $communities, int $ver = 1): array {
   $got = [];
   foreach ($communities as $ci => $c) { $left = array_values(array_diff($ips, array_keys($got))); if (!$left) break;
-    $reqs = []; foreach ($left as $ip) $reqs[$ip] = [$ip, ni_msg($c, 0xA0, $id = ni_id(), array_values(NI_SYS)), $id];
+    $reqs = []; foreach ($left as $ip) $reqs[$ip] = [$ip, ni_msg($c, 0xA0, $id = ni_id(), array_values(NI_SYS), 0, 0, $ver), $id];
     foreach (ni_ask($reqs, 2.0) as $ip => $a) { if ($a['err']) continue; $v = array_column($a['vars'], 1, 0); $sys = [];
       foreach (NI_SYS as $k => $o) if (isset($v[$o]) && $v[$o] !== null && $v[$o] !== '') $sys[$k] = is_string($v[$o]) ? mb_substr(trim($v[$o]), 0, 200) : $v[$o];
       if ($sys) $got[$ip] = $sys + ['community' => $ci]; } }
   return $got;
 }
 // one column of a table (GETBULK until the answers leave the column) → [index => value]
-function ni_column(string $ip, string $c, string $col, int $max = 128): array {
+function ni_column(string $ip, string $c, string $col, int $max = 128, int $ver = 1): array {   // (v1 has no GETBULK: one GETNEXT a row)
   $out = []; $at = $col;
-  for ($round = 0; $round < 8 && count($out) < $max; $round++) {
-    $a = ni_ask(['x' => [$ip, ni_msg($c, 0xA5, $id = ni_id(), [$at], 0, 24), $id]], 1.5)['x'] ?? null; if (!$a || $a['err'] || !$a['vars']) break;
+  for ($round = 0; $round < ($ver ? 8 : $max) && count($out) < $max; $round++) {
+    $a = ni_ask(['x' => [$ip, $ver ? ni_msg($c, 0xA5, $id = ni_id(), [$at], 0, 24) : ni_msg($c, 0xA1, $id = ni_id(), [$at], 0, 0, 0), $id]], 1.5)['x'] ?? null; if (!$a || $a['err'] || !$a['vars']) break;
     foreach ($a['vars'] as [$o, $v]) { if (strpos($o, "$col.") !== 0 || $v === null) break 2; $out[substr($o, strlen($col) + 1)] = $v; $at = $o; }
   }
   return $out;
 }
 // every interface of one device, with the rates from the counters kept last time
-function ni_ifs(string $ip, string $c, array &$cnt, int $now): array {
-  $col = []; foreach (['descr', 'oper', 'name', 'alias', 'speed', 'in', 'out'] as $k) $col[$k] = ni_column($ip, $c, NI_IF[$k]);
+function ni_ifs(string $ip, string $c, array &$cnt, int $now, int $ver = 1): array {
+  $col = []; foreach (['descr', 'oper', 'name', 'alias', 'speed', 'in', 'out'] as $k) $col[$k] = $ver || in_array($k, ['descr', 'oper'], true) ? ni_column($ip, $c, NI_IF[$k], 128, $ver) : [];
   if (!$col['in'] && !$col['descr']) return [];
-  $hc = (bool) $col['in']; if (!$hc) { $col['in'] = ni_column($ip, $c, NI_IF['in32']); $col['out'] = ni_column($ip, $c, NI_IF['out32']); }
+  $hc = (bool) $col['in']; if (!$hc) { $col['in'] = ni_column($ip, $c, NI_IF['in32'], 128, $ver); $col['out'] = ni_column($ip, $c, NI_IF['out32'], 128, $ver); }
   $ifs = []; $old = $cnt[$ip] ?? []; $new = ['at' => $now];
   foreach (array_unique(array_merge(array_keys($col['descr']), array_keys($col['name']))) as $i) {
     $in = $col['in'][$i] ?? null; $outB = $col['out'][$i] ?? null; $f = ['i' => (int) $i, 'name' => (string) (($col['name'][$i] ?? '') ?: ($col['descr'][$i] ?? "if$i")),
@@ -125,10 +126,82 @@ function ni_upnp_fetch(array $found): array {   // [ip => [location => server]] 
     $d = ['name' => $tag('friendlyName'), 'maker' => $tag('manufacturer'), 'model' => trim($tag('modelName') . ' ' . $tag('modelNumber')), 'about' => $tag('modelDescription'),
       'type' => preg_replace('~^urn:[^:]+:device:([^:]+).*$~', '$1', $tag('deviceType')), 'page' => $tag('presentationURL'), 'server' => mb_substr($srv, 0, 120)];
     if ($d['page'] !== '' && !preg_match('~^https?://~i', $d['page'])) { $b = parse_url($u); $d['page'] = $b['scheme'] . '://' . $b['host'] . (isset($b['port']) ? ':' . $b['port'] : '') . '/' . ltrim($d['page'], '/'); }
-    if ($d['name'] === '' && $d['model'] === '') continue; $d = array_filter($d, fn ($v) => $v !== '');
+    // a router (IGD): where its counters are asked (WANCommonInterfaceConfig) and its internet address and time up (WANIPConnection / WANPPPConnection)
+    $base = preg_match('~<URLBase>\s*([^<]+)</URLBase>~i', $x, $bm) ? rtrim(trim($bm[1]), '/') : (function () use ($u) { $b = parse_url($u); return $b['scheme'] . '://' . $b['host'] . (isset($b['port']) ? ':' . $b['port'] : ''); })();
+    $igd = []; if (preg_match_all('~<service>(.*?)</service>~is', $x, $sv)) foreach ($sv[1] as $blk) { if (!preg_match('~<serviceType>\s*([^<]+)~i', $blk, $t) || !preg_match('~<controlURL>\s*([^<]+)~i', $blk, $c)) continue;
+      $cu = preg_match('~^https?://~i', trim($c[1])) ? trim($c[1]) : $base . '/' . ltrim(trim($c[1]), '/');
+      if (stripos($t[1], 'WANCommonInterfaceConfig') !== false) $igd['cic'] = [$cu, trim($t[1])];
+      if (preg_match('/WAN(IP|PPP)Connection/i', $t[1]) && empty($igd['con'])) $igd['con'] = [$cu, trim($t[1])]; }
+    if ($d['name'] === '' && $d['model'] === '' && !$igd) continue; $d = array_filter($d, fn ($v) => $v !== ''); if ($igd) $d['igd'] = $igd;
     // the root device's answer is the fullest: keep the one with the most said
     if (!isset($out[$ip]) || count($d) > count($out[$ip])) $out[$ip] = $d; }
   curl_multi_close($mh); return $out;
+}
+
+// SNMP v3 is on? An empty discovery request (no user): a v3 agent answers with a report that carries its engine id.
+function ni_v3(string $ip): ?string {
+  $id = ni_id(); $usm = ni_tlv(0x30, ni_tlv(0x04, '') . ni_int(0) . ni_int(0) . ni_tlv(0x04, '') . ni_tlv(0x04, '') . ni_tlv(0x04, ''));
+  $pkt = ni_tlv(0x30, ni_int(3) . ni_tlv(0x30, ni_int($id) . ni_int(65507) . ni_tlv(0x04, "\x04") . ni_int(3)) . ni_tlv(0x04, $usm)
+    . ni_tlv(0x30, ni_tlv(0x04, '') . ni_tlv(0x04, '') . ni_tlv(0xA0, ni_int($id) . ni_int(0) . ni_int(0) . ni_tlv(0x30, ''))));
+  if (!($s = ni_udp())) return null; @stream_socket_sendto($s, $pkt, 0, "$ip:161"); $got = null;
+  ni_recv($s, microtime(true) + 1.5, function ($buf) use (&$got) { $top = ni_read($buf, 0); if (!$top) return; $m = ni_seq($top[1]);
+    if (count($m) >= 3 && (int) ni_value(0x02, $m[0][1]) === 3) { $u = ni_seq((ni_read($m[2][1], 0) ?: [0, ''])[1]); $got = isset($u[0]) ? bin2hex($u[0][1]) : ''; } }, function () use (&$got) { return $got !== null; });
+  fclose($s); return $got;
+}
+// UPnP straight from one device: a unicast M-SEARCH to it, then its usual description addresses → [location => server]
+function ni_upnp_direct(string $ip): array {
+  $out = []; if ($s = ni_udp()) { $msg = "M-SEARCH * HTTP/1.1\r\nHOST: $ip:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: upnp:rootdevice\r\nUSER-AGENT: PluginsCraft/1.0 UPnP/1.1 NetCraft\r\n\r\n";
+    @stream_socket_sendto($s, $msg, 0, "$ip:1900"); @stream_socket_sendto($s, str_replace('upnp:rootdevice', 'ssdp:all', $msg), 0, "$ip:1900");
+    ni_recv($s, microtime(true) + 2.0, function ($buf) use (&$out) { if (preg_match('/^LOCATION:\s*(\S+)/mi', $buf, $m)) $out[$m[1]] = preg_match('/^SERVER:\s*(.+)$/mi', $buf, $sv) ? trim($sv[1]) : ''; }, fn () => false); fclose($s); }
+  if (!$out && function_exists('curl_init')) foreach (['5000/rootDesc.xml', '1900/rootDesc.xml', '1900/igd.xml', '49152/description.xml', '49152/rootDesc.xml', '52869/picsdesc.xml', '2048/root.sxml', '80/rootDesc.xml'] as $p) {
+    [$port, $path] = explode('/', $p, 2); $u = "http://$ip:$port/$path"; $h = curl_init($u); curl_setopt_array($h, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 2, CURLOPT_CONNECTTIMEOUT => 1, CURLOPT_RANGE => '0-65535']);
+    $x = (string) curl_exec($h); if (curl_getinfo($h, CURLINFO_RESPONSE_CODE) === 200 && stripos($x, '<root') !== false) { $out[$u] = ''; curl_close($h); break; } curl_close($h); }
+  return $out;
+}
+// a router's own counters through UPnP IGD (no password): bytes in and out, link speeds, the internet address, time up
+function ni_soap(string $url, string $svc, string $act): array {
+  $body = '<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:' . $act . ' xmlns:u="' . $svc . '"/></s:Body></s:Envelope>';
+  $h = curl_init($url); curl_setopt_array($h, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 3, CURLOPT_CONNECTTIMEOUT => 2,
+    CURLOPT_HTTPHEADER => ['Content-Type: text/xml; charset="utf-8"', "SOAPAction: \"$svc#$act\""]]);
+  $x = (string) curl_exec($h); curl_close($h); $o = []; if (preg_match_all('~<(New\w+)>([^<]*)</\1>~', $x, $m, PREG_SET_ORDER)) foreach ($m as $g) $o[substr($g[1], 3)] = $g[2]; return $o;
+}
+function ni_igd(array $igd, string $ip, array &$cnt, int $now): array {
+  $r = []; $cic = $igd['cic'] ?? null; $con = $igd['con'] ?? null;
+  if ($cic) { $in = ni_soap($cic[0], $cic[1], 'GetTotalBytesReceived')['TotalBytesReceived'] ?? null; $out = ni_soap($cic[0], $cic[1], 'GetTotalBytesSent')['TotalBytesSent'] ?? null;
+    $l = ni_soap($cic[0], $cic[1], 'GetCommonLinkProperties');
+    if (is_numeric($in) && is_numeric($out)) { $in = (float) $in; $out = (float) $out; $p = $cnt["igd:$ip"] ?? null; $dt = $now - (int) ($p['at'] ?? 0);
+      if ($p && $dt > 0 && $dt < 3600 && $in >= $p['in'] && $out >= $p['out']) { $r['inBps'] = (int) round(($in - $p['in']) * 8 / $dt); $r['outBps'] = (int) round(($out - $p['out']) * 8 / $dt); }
+      $cnt["igd:$ip"] = ['at' => $now, 'in' => $in, 'out' => $out]; $r['inTotal'] = $in; $r['outTotal'] = $out; }
+    if (!empty($l['Layer1DownstreamMaxBitRate'])) $r['down'] = (int) $l['Layer1DownstreamMaxBitRate']; if (!empty($l['Layer1UpstreamMaxBitRate'])) $r['up'] = (int) $l['Layer1UpstreamMaxBitRate'];
+    if (!empty($l['PhysicalLinkStatus'])) $r['link'] = $l['PhysicalLinkStatus']; }
+  if ($con) { $x = ni_soap($con[0], $con[1], 'GetExternalIPAddress')['ExternalIPAddress'] ?? ''; if ($x !== '') $r['wan'] = $x;
+    $st = ni_soap($con[0], $con[1], 'GetStatusInfo'); if (isset($st['Uptime']) && is_numeric($st['Uptime'])) $r['uptime'] = (int) $st['Uptime']; if (!empty($st['ConnectionStatus'])) $r['status'] = $st['ConnectionStatus']; }
+  return $r ? $r + ['at' => $now] : [];
+}
+
+// 🔎 one device, by hand (right-click › Test what it speaks): every SNMP version and community, UPnP, its web page. What works is kept for it.
+function ni_test(string $ip, array $extra = []): array {
+  $s = ni_settings(); $rows = []; $now = time(); $comms = array_values(array_unique(array_merge($extra, $s['communities'], ['public', 'private'])));
+  $found = null; foreach ([1 => 'v2c', 0 => 'v1'] as $v => $vn) { foreach ($comms as $c) { $x = ni_sys([$ip], [$c], $v); if ($x) { $found = [$c, $v, $x[$ip]]; break 2; } } }
+  $shown = fn ($c) => in_array($c, ['public', 'private'], true) ? "“$c”" : 'your community';
+  $rows[] = $found ? ['what' => 'SNMP ' . ($found[1] ? 'v2c' : 'v1'), 'ok' => true, 'said' => 'answers with ' . $shown($found[0]) . ': ' . mb_substr(($found[2]['name'] ?? '') . ' · ' . ($found[2]['descr'] ?? ''), 0, 120)]
+    : ['what' => 'SNMP v1 / v2c', 'ok' => false, 'said' => 'no answer with ' . count($comms) . ' communities (off, or another community)'];
+  $e = ni_v3($ip); $rows[] = $e !== null ? ['what' => 'SNMP v3', 'ok' => true, 'said' => 'on (needs a user name and passwords; engine ' . substr($e, 0, 24) . ')'] : ['what' => 'SNMP v3', 'ok' => false, 'said' => 'no answer'];
+  $ni = jread('netinfo', ['devices' => []]); $cnt = jread('netinfo-counters', []);
+  if ($found) { $all = jread('netinfo-settings', []); $all['own'][$ip] = ['c' => $found[0], 'v' => $found[1]]; jwrite('netinfo-settings', $all);
+    $ifs = ni_ifs($ip, $found[0], $cnt, $now, $found[1]); $ni['devices'][$ip]['snmp'] = ['sys' => array_diff_key($found[2], ['community' => 1]), 'c' => 'own', 'v' => $found[1], 'at' => $now, 'ifs' => $ifs];
+    $rows[] = ['what' => 'Interfaces', 'ok' => (bool) $ifs, 'said' => $ifs ? count($ifs) . ' ports read (traffic shows from the next read, in 5 minutes)' : 'none given']; }
+  $up = ni_upnp_fetch([$ip => ni_upnp_direct($ip)]);
+  if (isset($up[$ip])) { $u = $up[$ip]; $ni['devices'][$ip]['upnp'] = $u + ['at' => $now];
+    $rows[] = ['what' => 'UPnP', 'ok' => true, 'said' => trim(($u['name'] ?? '') . ' · ' . ($u['maker'] ?? '') . ' ' . ($u['model'] ?? ''), ' ·')];
+    if (!empty($u['igd'])) { $g = ni_igd($u['igd'], $ip, $cnt, $now); if ($g) $ni['devices'][$ip]['igd'] = $g;
+      $rows[] = ['what' => 'Router (IGD)', 'ok' => (bool) $g, 'said' => $g ? 'internet traffic, link speed' . (isset($g['wan']) ? ', internet address' : '') . ' (rates from the next read)' : 'listed, but it did not answer'] ; } }
+  else $rows[] = ['what' => 'UPnP', 'ok' => false, 'said' => 'no answer (off on this device: a router’s admin page can turn it on)'];
+  if (function_exists('curl_init')) foreach (['https', 'http'] as $sc) { $h = curl_init("$sc://$ip/"); curl_setopt_array($h, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 3, CURLOPT_CONNECTTIMEOUT => 2, CURLOPT_HEADER => true, CURLOPT_SSL_VERIFYPEER => false, CURLOPT_SSL_VERIFYHOST => 0, CURLOPT_RANGE => '0-32767']);
+    $x = (string) curl_exec($h); $code = curl_getinfo($h, CURLINFO_RESPONSE_CODE); curl_close($h); if (!$code) continue;
+    $rows[] = ['what' => 'Web page', 'ok' => $code < 400, 'said' => "$sc · HTTP $code" . (preg_match('/^Server:\s*(.+)$/mi', $x, $m) ? ' · ' . mb_substr(trim($m[1]), 0, 50) : '') . (preg_match('~<title>\s*([^<]{1,60})~i', $x, $m) ? ' · “' . trim($m[1]) . '”' : '')]; break; }
+  $ni['devices'][$ip]['tested'] = $now; jwrite('netinfo', $ni); jwrite('netinfo-counters', $cnt);
+  return $rows;
 }
 
 function netinfo_task(): string {
@@ -141,16 +214,19 @@ function netinfo_task(): string {
   }
   if ($s['snmp']) {
     if ($now - (int) ($ni['sweepAt'] ?? 0) >= 6 * 3600) {   // the sweep: who answers SNMP at all
-      $sys = ni_sys($alive, $s['communities']); foreach ($sys as $ip => $x) { $D[$ip]['snmp'] = ['sys' => array_diff_key($x, ['community' => 1]), 'c' => $x['community'], 'at' => $now] + ($D[$ip]['snmp'] ?? []); }
+      $sys = ni_sys(array_values(array_diff($alive, array_keys($s['own']))), $s['communities']); foreach ($s['own'] as $ip => $o) if (isset($D[$ip]['snmp'])) $sys[$ip] = $D[$ip]['snmp']['sys'] + ['community' => 'own'];
+      foreach ($sys as $ip => $x) { $D[$ip]['snmp'] = ['sys' => array_diff_key($x, ['community' => 1]), 'c' => $x['community'], 'at' => $now] + ($D[$ip]['snmp'] ?? []); }
       foreach ($D as $ip => &$x) if (isset($x['snmp']) && !isset($sys[$ip])) $x['snmp']['miss'] = ($x['snmp']['miss'] ?? 0) + 1; unset($x);
       $ni['sweepAt'] = $now; $said[] = count($sys) . ' answer SNMP';
     }
     if ($now - (int) ($ni['snmpAt'] ?? 0) >= 290) {   // the ones that answer: system and interfaces every 5 minutes (24 a pass at most)
       $cnt = jread('netinfo-counters', []); $n = 0;
       foreach ($D as $ip => &$x) { if (empty($x['snmp']) || ($x['snmp']['miss'] ?? 0) >= 3 || $n >= 24) continue; $n++;
-        $c = $s['communities'][(int) ($x['snmp']['c'] ?? 0)] ?? $s['communities'][0];
-        $sys = ni_sys([$ip], [$c]); if (!$sys) { $x['snmp']['quiet'] = ($x['snmp']['quiet'] ?? 0) + 1; continue; }
-        $x['snmp']['sys'] = array_diff_key($sys[$ip], ['community' => 1]); $x['snmp']['quiet'] = 0; $x['snmp']['at'] = $now; $x['snmp']['ifs'] = ni_ifs($ip, $c, $cnt, $now); }
+        $own = $s['own'][$ip] ?? null; $c = $own ? (string) $own['c'] : ($s['communities'][(int) ($x['snmp']['c'] ?? 0)] ?? $s['communities'][0]); $v = $own ? (int) ($own['v'] ?? 1) : 1;
+        $sys = ni_sys([$ip], [$c], $v); if (!$sys) { $x['snmp']['quiet'] = ($x['snmp']['quiet'] ?? 0) + 1; continue; }
+        $x['snmp']['sys'] = array_diff_key($sys[$ip], ['community' => 1]); $x['snmp']['quiet'] = 0; $x['snmp']['at'] = $now; $x['snmp']['ifs'] = ni_ifs($ip, $c, $cnt, $now, $v); }
+      // routers that answer UPnP IGD: their internet counters, every 5 minutes too
+      foreach ($D as $ip => &$x) if (!empty($x['upnp']['igd'])) { $g = ni_igd($x['upnp']['igd'], (string) $ip, $cnt, $now); if ($g) $x['igd'] = $g; } unset($x);
       unset($x); jwrite('netinfo-counters', $cnt); $ni['snmpAt'] = $now; if ($n) $said[] = "$n read by SNMP";
     }
   }

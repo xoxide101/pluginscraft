@@ -74,7 +74,8 @@ switch ($do) {
     $ni = jread('netinfo', ['devices' => []])['devices'] ?? [];
     foreach ($dev['devices'] as $ip => &$d) { $x = $ni[(string) ($d['ip'] ?? $ip)] ?? null; if (!$x) continue;
       if (!empty($x['upnp'])) $d['upnp'] = $x['upnp'];
-      if (!empty($x['snmp']['sys'])) $d['snmp'] = ['sys' => $x['snmp']['sys'], 'ifs' => $x['snmp']['ifs'] ?? [], 'at' => $x['snmp']['at'] ?? 0]; } unset($d);
+      if (!empty($x['snmp']['sys'])) $d['snmp'] = ['sys' => $x['snmp']['sys'], 'ifs' => $x['snmp']['ifs'] ?? [], 'at' => $x['snmp']['at'] ?? 0, 'v' => $x['snmp']['v'] ?? 1];
+      if (!empty($x['igd'])) $d['igd'] = $x['igd']; if (!empty($x['tested'])) $d['tested'] = $x['tested']; } unset($d);
     out(200, ['settings' => $s, 'own' => scan_own_ranges(), 'own6' => scan_own6(), 'pinger6' => (int) @filemtime(pc_data() . '/scan-ping6/.beat'), 'state' => jread('scan-state', null), 'devices' => $dev, 'task' => (jread('tasks', [])['scan'] ?? null), 'worker' => jread('tasks-beat', null),
       'pinger' => (int) @filemtime(pc_data() . '/scan-ping/.beat'), 'oui' => jread('oui-state', null), 'now' => time()]); }
   case 'scan.save': { require_once __DIR__ . '/../tasks/scan.php'; $s = jread('scan', []);
@@ -103,6 +104,11 @@ switch ($do) {
     out(200, ['snmp' => $s['snmp'], 'ssdp' => $s['ssdp'], 'communities' => count($s['communities']), 'defaultOnly' => $s['communities'] === ['public'],
       'at' => $ni['at'] ?? 0, 'sweepAt' => $ni['sweepAt'] ?? 0, 'ssdpAt' => $ni['ssdpAt'] ?? 0, 'upnp' => count(array_filter((array) ($ni['devices'] ?? []), fn ($x) => !empty($x['upnp']))),
       'snmpDevices' => count(array_filter((array) ($ni['devices'] ?? []), fn ($x) => !empty($x['snmp']['sys'])))]); }
+  // 🔎 one device by hand: what it speaks (SNMP v1/v2c/v3, UPnP, IGD, web); a community that works is kept for it (never sent back)
+  case 'device.speaks': { require_once __DIR__ . '/../tasks/netinfo.php'; $ip = (string) ($j['ip'] ?? '');
+    if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) out(400, ['error' => 'An IPv4 address, please.']);
+    $extra = array_values(array_filter(array_map(fn ($x) => mb_substr(trim((string) $x), 0, 64), (array) ($j['communities'] ?? [])), fn ($x) => $x !== ''));
+    @set_time_limit(60); out(200, ['ip' => $ip, 'rows' => ni_test($ip, array_slice($extra, 0, 4))]); }
   case 'netinfo.set': { $all = jread('netinfo-settings', []);
     if (isset($j['communities'])) { $c = array_values(array_unique(array_filter(array_map(fn ($x) => mb_substr(trim((string) $x), 0, 64), (array) $j['communities']), fn ($x) => $x !== ''))); $all['communities'] = array_slice($c, 0, 8); }
     foreach (['snmp', 'ssdp'] as $k) if (array_key_exists($k, $j)) $all[$k] = (bool) $j[$k];
