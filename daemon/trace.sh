@@ -10,6 +10,9 @@
 # IPv6: data/scan-v6-targets.txt ("address [interface]" a line: ff02::1 = every IPv6 device on that segment, then each device's likely
 # addresses) into data/scan-ping6/<address with : as _>.txt. Pinging fills the server's IPv6 neighbour list (MAC → address), which the
 # scan reads: a device that drops the ping itself still answers the neighbour question first.
+# NetCraft's probe (the agent): daemon/netcraft-probe.mjs, a copy of netcraft/probe/probe.mjs, on 127.0.0.1:7077 only (ping, trace, DNS,
+# SNMP, Wake-on-LAN, TCP, nmap sweeps for NetCraft); server/probe.php passes calls through for the owner and admins. The first start
+# installs Node, nmap, SNMP tools and iputils' ping (same output the scan already reads); started again if it stops or its file changes.
 # New code copied in: it starts itself again (no container restart needed).
 D=/app/data
 ME="$0"; SUM=$(md5sum "$ME" | cut -c1-32)
@@ -28,6 +31,17 @@ scan_v6() {
     touch "$D/scan-ping6/.beat"
   fi
 }
+probe_up() {
+  F=/app/daemon/netcraft-probe.mjs; [ -f "$F" ] || return 0
+  if ! command -v node > /dev/null 2>&1; then apk add --no-cache nodejs nmap net-snmp-tools iputils >> "$D/netcraft-probe.log" 2>&1 || return 0; fi
+  P=$(md5sum "$F" | cut -c1-32)
+  if [ "$P" != "$(cat "$D/.probe-sum" 2>/dev/null)" ]; then pkill -f netcraft-probe.mjs 2>/dev/null; echo "$P" > "$D/.probe-sum"; sleep 1; fi
+  if ! pgrep -f netcraft-probe.mjs > /dev/null 2>&1; then
+    [ -f "$D/netcraft-probe.log" ] && [ "$(wc -c < "$D/netcraft-probe.log")" -gt 1000000 ] && : > "$D/netcraft-probe.log"
+    PORT=7077 nohup node "$F" >> "$D/netcraft-probe.log" 2>&1 &
+  fi
+}
+probe_up
 while true; do
   if [ -f "$D/ping-targets.txt" ]; then
     grep -Eo '^[0-9.]+' "$D/ping-targets.txt" | xargs -P 16 -n 1 sh -c 'ping -c 3 -W 2 -q "$1" > "/app/data/ping/$1.tmp" 2>&1; mv "/app/data/ping/$1.tmp" "/app/data/ping/$1.txt"; chmod 644 "/app/data/ping/$1.txt"' _
@@ -47,6 +61,7 @@ while true; do
     sleep 5; i=$((i + 1))
     [ "$D/scan-targets.txt" -nt "$D/scan-ping/.beat" ] && scan_ping
     [ "$D/scan-v6-targets.txt" -nt "$D/scan-ping6/.beat" ] && scan_v6
+    probe_up
     [ "$(md5sum "$ME" | cut -c1-32)" != "$SUM" ] && exec sh "$ME"
   done
 done
