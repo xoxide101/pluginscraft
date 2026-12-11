@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   if (window.CraftNeeds) return;
-  const CSS = `.cneeds{position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:99980;max-width:min(920px,96vw);font:13px system-ui,Segoe UI,sans-serif;display:flex;flex-direction:column;gap:4px;padding-top:4px;pointer-events:none}
+  const CSS = `.cneeds{position:fixed;bottom:34px;left:50%;transform:translateX(-50%);z-index:99980;max-width:min(920px,96vw);font:13px system-ui,Segoe UI,sans-serif;display:flex;flex-direction:column-reverse;gap:4px;padding-bottom:4px;pointer-events:none}
 .cneeds-item{pointer-events:auto;display:flex;gap:10px;align-items:flex-start;padding:7px 10px;border-radius:7px;box-shadow:0 4px 16px rgba(0,0,0,.25);background:#fff4c2;color:#3d3100;border:1px solid #e6b800}
 .cneeds-item.down{background:#ffe1e1;color:#5a0d0d;border-color:#d63939}
 .cneeds-item b{font-weight:600}.cneeds-item .cneeds-txt{flex:1;line-height:1.4}.cneeds-item .cneeds-fix{opacity:.85}

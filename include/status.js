@@ -1,6 +1,6 @@
 /* written by craft-deploy/sync-includes.py: the shared parts and where every app stands */
 window.CraftIncludes = {
- "at": "2026-12-11 09:24",
+ "at": "2026-12-11 09:59",
  "parts": {
   "craft-account.js": {
    "sha256": "9533a6f123e9059e3db86dd9374beaa90f28087f7557519dbc1e1f85fa98141f",
@@ -224,11 +224,13 @@ window.CraftIncludes = {
    "bytes": 723819
   },
   "craft-needs.js": {
-   "sha256": "b92fa360ba8626ea9137c0014199b1cb268a254c22b4fa1549534888c728191f",
-   "history": [],
-   "updated": "2026-12-11 09:13",
+   "sha256": "ed7723d415f569ddb3e83abbe674eebaa2829e7fe48121a90f4efeb23fb9a184",
+   "history": [
+    "b92fa360ba8626ea9137c0014199b1cb268a254c22b4fa1549534888c728191f"
+   ],
+   "updated": "2026-12-11 09:59",
    "about": "the warning bar: a part the app needs is missing (what stops, what it needs, how to fix)",
-   "bytes": 5226
+   "bytes": 5243
   }
  },
  "apps": {
@@ -309,9 +311,9 @@ window.CraftIncludes = {
     "sha256": "cca466e68cb2"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-symbols.js": {
     "state": "same",
@@ -371,9 +373,9 @@ window.CraftIncludes = {
     "sha256": "7475e49f502e"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-words.js": {
     "state": "same",
@@ -388,9 +390,9 @@ window.CraftIncludes = {
     "sha256": "5bab76bfcd1c"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "web\\js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    }
   },
   "barcodecraft": {
@@ -430,9 +432,9 @@ window.CraftIncludes = {
     "sha256": "5bab76bfcd1c"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-titlebar.js": {
     "state": "same",
@@ -472,9 +474,9 @@ window.CraftIncludes = {
     "sha256": "d3945a8556b5"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-words.js": {
     "state": "same",
@@ -529,9 +531,9 @@ window.CraftIncludes = {
     "sha256": "7475e49f502e"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-titlebar.js": {
     "state": "same",
@@ -598,9 +600,9 @@ window.CraftIncludes = {
     "sha256": "ee82599a65d9"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "app\\js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-symbols.js": {
     "state": "same",
@@ -645,9 +647,9 @@ window.CraftIncludes = {
     "sha256": "d3945a8556b5"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-words.js": {
     "state": "same",
@@ -687,9 +689,9 @@ window.CraftIncludes = {
     "sha256": "d3945a8556b5"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-words.js": {
     "state": "same",
@@ -714,9 +716,9 @@ window.CraftIncludes = {
     "sha256": "5bab76bfcd1c"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-titlebar.js": {
     "state": "same",
@@ -756,9 +758,9 @@ window.CraftIncludes = {
     "sha256": "d3945a8556b5"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-words.js": {
     "state": "same",
@@ -833,9 +835,9 @@ window.CraftIncludes = {
     "sha256": "e3dd71451e01"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-symbols.js": {
     "state": "same",
@@ -885,9 +887,9 @@ window.CraftIncludes = {
     "sha256": "d3945a8556b5"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-words.js": {
     "state": "same",
@@ -917,9 +919,9 @@ window.CraftIncludes = {
     "sha256": "3791ce92af7f"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    }
   },
   "filmcraft": {
@@ -954,14 +956,46 @@ window.CraftIncludes = {
     "sha256": "d3945a8556b5"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-words.js": {
     "state": "same",
     "where": "js/craft-words.js",
     "sha256": "447d7fa5b5d7"
+   }
+  },
+  "flowcraft": {
+   "craft-account.js": {
+    "state": "same",
+    "where": "js/craft-account.js",
+    "sha256": "9533a6f123e9"
+   },
+   "craft-crypto.js": {
+    "state": "same",
+    "where": "js/craft-crypto.js",
+    "sha256": "e94f0f5c2c2b"
+   },
+   "craft-edge.js": {
+    "state": "same",
+    "where": "js/craft-edge.js",
+    "sha256": "5bab76bfcd1c"
+   },
+   "craft-files.js": {
+    "state": "same",
+    "where": "js/craft-files.js",
+    "sha256": "3791ce92af7f"
+   },
+   "craft-needs.js": {
+    "state": "updated",
+    "where": "js/craft-needs.js",
+    "sha256": "b92fa360ba86"
+   },
+   "craft-rail.js": {
+    "state": "same",
+    "where": "js/craft-rail.js",
+    "sha256": "9d92404f1822"
    }
   },
   "foodcraft": {
@@ -991,9 +1025,9 @@ window.CraftIncludes = {
     "sha256": "5bab76bfcd1c"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-titlebar.js": {
     "state": "same",
@@ -1043,9 +1077,9 @@ window.CraftIncludes = {
     "sha256": "cca466e68cb2"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-titlebar.js": {
     "state": "same",
@@ -1085,9 +1119,9 @@ window.CraftIncludes = {
     "sha256": "d3945a8556b5"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-words.js": {
     "state": "same",
@@ -1117,9 +1151,9 @@ window.CraftIncludes = {
     "sha256": "5bab76bfcd1c"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    }
   },
   "imagecraft": {
@@ -1174,9 +1208,9 @@ window.CraftIncludes = {
     "sha256": "7475e49f502e"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-titlebar.js": {
     "state": "same",
@@ -1216,9 +1250,9 @@ window.CraftIncludes = {
     "sha256": "3791ce92af7f"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    }
   },
   "librarycraft": {
@@ -1253,9 +1287,9 @@ window.CraftIncludes = {
     "sha256": "d3945a8556b5"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-words.js": {
     "state": "same",
@@ -1295,9 +1329,9 @@ window.CraftIncludes = {
     "sha256": "d3945a8556b5"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-words.js": {
     "state": "same",
@@ -1352,9 +1386,9 @@ window.CraftIncludes = {
     "sha256": "7475e49f502e"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-symbols.js": {
     "state": "same",
@@ -1399,9 +1433,9 @@ window.CraftIncludes = {
     "sha256": "d3945a8556b5"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-words.js": {
     "state": "same",
@@ -1441,9 +1475,9 @@ window.CraftIncludes = {
     "sha256": "d3945a8556b5"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-words.js": {
     "state": "same",
@@ -1510,9 +1544,9 @@ window.CraftIncludes = {
     "sha256": "d3945a8556b5"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-words.js": {
     "state": "same",
@@ -1542,7 +1576,7 @@ window.CraftIncludes = {
     "sha256": "3791ce92af7f"
    },
    "craft-needs.js": {
-    "state": "same",
+    "state": "updated",
     "where": "js/craft-needs.js",
     "sha256": "b92fa360ba86"
    },
@@ -1584,9 +1618,9 @@ window.CraftIncludes = {
     "sha256": "d3945a8556b5"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-words.js": {
     "state": "same",
@@ -1626,9 +1660,9 @@ window.CraftIncludes = {
     "sha256": "d3945a8556b5"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-words.js": {
     "state": "same",
@@ -1683,9 +1717,9 @@ window.CraftIncludes = {
     "sha256": "e3dd71451e01"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-symbols.js": {
     "state": "same",
@@ -1745,9 +1779,9 @@ window.CraftIncludes = {
     "sha256": "7475e49f502e"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-symbols.js": {
     "state": "same",
@@ -1797,9 +1831,9 @@ window.CraftIncludes = {
     "sha256": "7475e49f502e"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "src\\lib/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    }
   },
   "sitecraft": {
@@ -1844,9 +1878,9 @@ window.CraftIncludes = {
     "sha256": "7475e49f502e"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-symbols.js": {
     "state": "same",
@@ -1891,9 +1925,9 @@ window.CraftIncludes = {
     "sha256": "d3945a8556b5"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-words.js": {
     "state": "same",
@@ -1933,9 +1967,9 @@ window.CraftIncludes = {
     "sha256": "d3945a8556b5"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-words.js": {
     "state": "same",
@@ -1975,9 +2009,9 @@ window.CraftIncludes = {
     "sha256": "d3945a8556b5"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-words.js": {
     "state": "same",
@@ -2017,9 +2051,9 @@ window.CraftIncludes = {
     "sha256": "d3945a8556b5"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-words.js": {
     "state": "same",
@@ -2054,9 +2088,9 @@ window.CraftIncludes = {
     "sha256": "cca466e68cb2"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "realmcraft\\js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    }
   },
   "wordcraft": {
@@ -2091,9 +2125,9 @@ window.CraftIncludes = {
     "sha256": "d3945a8556b5"
    },
    "craft-rail.js": {
-    "state": "updated",
+    "state": "same",
     "where": "js/craft-rail.js",
-    "sha256": "e9c0db0f254c"
+    "sha256": "9d92404f1822"
    },
    "craft-words.js": {
     "state": "same",

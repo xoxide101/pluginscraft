@@ -222,11 +222,13 @@
       "bytes": 723819
     },
     "craft-needs.js": {
-      "sha256": "b92fa360ba8626ea9137c0014199b1cb268a254c22b4fa1549534888c728191f",
-      "history": [],
-      "updated": "2026-12-11 09:13",
+      "sha256": "ed7723d415f569ddb3e83abbe674eebaa2829e7fe48121a90f4efeb23fb9a184",
+      "history": [
+        "b92fa360ba8626ea9137c0014199b1cb268a254c22b4fa1549534888c728191f"
+      ],
+      "updated": "2026-12-11 09:59",
       "about": "the warning bar: a part the app needs is missing (what stops, what it needs, how to fix)",
-      "bytes": 5226
+      "bytes": 5243
     }
   }
 }
