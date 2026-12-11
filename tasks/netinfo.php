@@ -93,7 +93,7 @@ function ni_sys(array $ips, array $communities, int $ver = 1): array {
 function ni_column(string $ip, string $c, string $col, int $max = 128, int $ver = 1): array {   // (v1 has no GETBULK: one GETNEXT a row)
   $out = []; $at = $col;
   for ($round = 0; $round < ($ver ? 8 : $max) && count($out) < $max; $round++) {
-    $a = ni_ask(['x' => [$ip, $ver ? ni_msg($c, 0xA5, $id = ni_id(), [$at], 0, 24) : ni_msg($c, 0xA1, $id = ni_id(), [$at], 0, 0, 0), $id]], 1.5)['x'] ?? null; if (!$a || $a['err'] || !$a['vars']) break;
+    $a = ni_ask(['x' => [$ip, $ver ? ni_msg($c, 0xA5, $id = ni_id(), [$at], 0, 24, $ver) : ni_msg($c, 0xA1, $id = ni_id(), [$at], 0, 0, 0), $id]], 1.5)['x'] ?? null; if (!$a || $a['err'] || !$a['vars']) break;
     foreach ($a['vars'] as [$o, $v]) { if (strpos($o, "$col.") !== 0 || $v === null) break 2; $out[substr($o, strlen($col) + 1)] = $v; $at = $o; }
   }
   return $out;
@@ -234,7 +234,7 @@ function ni_test(string $ip, array $extra = [], array $users = []): array {
   else $rows[] = ['what' => 'UPnP', 'ok' => false, 'said' => 'no answer (off on this device: a router’s admin page can turn it on)'];
   if (function_exists('curl_init')) foreach (['https', 'http'] as $sc) { $h = curl_init("$sc://$ip/"); curl_setopt_array($h, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 3, CURLOPT_CONNECTTIMEOUT => 2, CURLOPT_HEADER => true, CURLOPT_SSL_VERIFYPEER => false, CURLOPT_SSL_VERIFYHOST => 0, CURLOPT_RANGE => '0-32767']);
     $x = (string) curl_exec($h); $code = curl_getinfo($h, CURLINFO_RESPONSE_CODE); curl_close($h); if (!$code) continue;
-    $rows[] = ['what' => 'Web page', 'ok' => $code < 400, 'said' => "$sc · HTTP $code" . (preg_match('/^Server:\s*(.+)$/mi', $x, $m) ? ' · ' . mb_substr(trim($m[1]), 0, 50) : '') . (preg_match('~<title>\s*([^<]{1,60})~i', $x, $m) ? ' · “' . trim($m[1]) . '”' : '')]; break; }
+    $rows[] = ['what' => 'Web page', 'ok' => $code < 400, 'said' => "$sc · HTTP $code" . (preg_match('/^Server:[ \t]*(\S.*)$/mi', $x, $m) ? ' · ' . mb_substr(trim($m[1]), 0, 50) : '') . (preg_match('~<title>\s*([^<]{1,60})~i', $x, $m) ? ' · “' . trim($m[1]) . '”' : '')]; break; }
   $ni['devices'][$ip]['tested'] = $now; jwrite('netinfo', $ni); jwrite('netinfo-counters', $cnt);
   return $rows;
 }
