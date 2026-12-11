@@ -57,18 +57,53 @@ function scan_expand(array $ranges, ?string &$why = null, ?array &$lp = null): ?
 // which ports answer, for many addresses at once (one select loop, like home_check)
 // (stream_select watches 1,024 sockets at most (FD_SETSIZE): many addresses × many ports go in batches under that)
 const SCAN_SOCKETS = 480;
-function scan_ports(array $ips, array $ports, float $wait = 1.5): array {
+function scan_ports(array $ips, array $ports, float $wait = 1.5, ?array &$rtt = null): array {
+  // $rtt: each address's first answer in ms, open OR refused: a closed port answers at once (a TCP reset), so it proves the device is there
+  // (the TCP ping: the worker is not root, so no ICMP of its own; Angry IP's "TCP port probe" works the same way)
+  $rtt = $rtt ?? [];
   if (!$ports) return array_fill_keys($ips, []);
-  $per = max(1, intdiv(SCAN_SOCKETS, count($ports))); if (count($ips) > $per) { $open = []; foreach (array_chunk($ips, $per) as $c) $open += scan_ports($c, $ports, $wait); return $open; }
-  if (count($ports) > SCAN_SOCKETS) { $open = array_fill_keys($ips, []); foreach (array_chunk($ports, SCAN_SOCKETS) as $pc) foreach (scan_ports($ips, $pc, $wait) as $ip => $l) $open[$ip] = array_merge($open[$ip], $l);
+  $per = max(1, intdiv(SCAN_SOCKETS, count($ports))); if (count($ips) > $per) { $open = []; foreach (array_chunk($ips, $per) as $c) { $r = []; $open += scan_ports($c, $ports, $wait, $r); $rtt += $r; } return $open; }
+  if (count($ports) > SCAN_SOCKETS) { $open = array_fill_keys($ips, []); foreach (array_chunk($ports, SCAN_SOCKETS) as $pc) { $r = []; foreach (scan_ports($ips, $pc, $wait, $r) as $ip => $l) $open[$ip] = array_merge($open[$ip], $l);
+      foreach ($r as $ip => $ms) $rtt[$ip] = min($rtt[$ip] ?? $ms, $ms); }
     foreach ($open as &$l) sort($l); unset($l); return $open; }
   $socks = []; $open = array_fill_keys($ips, []); $t0 = microtime(true);
   foreach ($ips as $ip) foreach ($ports as $p) { $s = @stream_socket_client("tcp://$ip:$p", $en, $es, $wait, STREAM_CLIENT_CONNECT | STREAM_CLIENT_ASYNC_CONNECT); if ($s) { stream_set_blocking($s, false); $socks["$ip|$p"] = $s; } }
-  while ($socks && microtime(true) - $t0 < $wait) { $w = $socks; $r = $e = null; if (@stream_select($r, $w, $e, 0, 150000) === false) break;
-    foreach ($w as $s) { $k = array_search($s, $socks, true); if (@stream_socket_get_name($s, true) !== false) { [$ip, $p] = explode('|', $k); $open[$ip][] = (int) $p; } fclose($s); unset($socks[$k]); } }
+  while ($socks && microtime(true) - $t0 < $wait) { $w = $socks; $r = $e = null; if (@stream_select($r, $w, $e, 0, 50000) === false) break;
+    $ms = (int) round((microtime(true) - $t0) * 1000);
+    foreach ($w as $s) { $k = array_search($s, $socks, true); [$ip, $p] = explode('|', $k);
+      $ok = @stream_socket_get_name($s, true) !== false; if ($ok) $open[$ip][] = (int) $p;
+      // refused within the wait = a reset came back = there; (no route / unreachable answers too, but only after seconds: past the wait)
+      $rtt[$ip] = min($rtt[$ip] ?? $ms, $ms); fclose($s); unset($socks[$k]); } }
   foreach ($socks as $s) fclose($s);
   foreach ($open as &$l) sort($l); unset($l);
   return $open;
+}
+
+// 🏓 the quick ping: one knock on a few common ports, half a second, all addresses at once → address => ms (only those that answered)
+const SCAN_PING_PORTS = [80, 443, 22, 445, 3389, 7, 139, 8080];
+function scan_tcpping(array $ips, float $wait = 0.5, array $ports = SCAN_PING_PORTS): array { $rtt = []; if ($ips) scan_ports($ips, $ports, $wait, $rtt); return $rtt; }
+
+// 🌐 web detect: on each web port, the Server header, the page title and the answer code (what a QNAP, Proxmox, printer or camera calls itself)
+const SCAN_WEB_PORTS = [80, 443, 8080, 8443, 8000, 8006, 8888, 5000, 5001, 81, 9443, 7443];
+const SCAN_WEB_TLS = [443, 8443, 8006, 5001, 9443, 7443];
+function scan_web(array $targets): array {   // [ip => [ports]] → [ip => [ {port, code, server, title, where}… ]]
+  $out = []; if (!$targets || !function_exists('curl_multi_init')) return $out;
+  $mh = curl_multi_init(); $hs = []; $hdr = [];
+  foreach ($targets as $ip => $ports) foreach ($ports as $p) {
+    $url = (in_array($p, SCAN_WEB_TLS, true) ? 'https' : 'http') . "://$ip:$p/"; $h = curl_init($url); $k = "$ip|$p"; $hdr[$k] = ['server' => '', 'where' => ''];
+    curl_setopt_array($h, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 2, CURLOPT_TIMEOUT => 2, CURLOPT_CERTINFO => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_SSL_VERIFYPEER => false, CURLOPT_SSL_VERIFYHOST => 0,
+      CURLOPT_RANGE => '0-8191', CURLOPT_USERAGENT => 'PluginsCraft-NetScan/1.0', CURLOPT_ENCODING => '',
+      CURLOPT_HEADERFUNCTION => function ($c, $line) use (&$hdr, $k) { if (preg_match('/^Server:\s*(.+)$/i', trim($line), $m)) $hdr[$k]['server'] = mb_substr(trim($m[1]), 0, 80);
+        if (preg_match('/^Location:\s*(.+)$/i', trim($line), $m)) $hdr[$k]['where'] = mb_substr(trim($m[1]), 0, 120); return strlen($line); }]);
+    curl_multi_add_handle($mh, $h); $hs[$k] = $h; }
+  do { curl_multi_exec($mh, $run); if ($run) curl_multi_select($mh, 0.3); } while ($run);
+  foreach ($hs as $k => $h) { [$ip, $p] = explode('|', $k); $code = (int) curl_getinfo($h, CURLINFO_HTTP_CODE); $body = (string) curl_multi_getcontent($h);
+    $title = preg_match('~<title[^>]*>(.*?)</title>~is', $body, $m) ? mb_substr(trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($m[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8'))), 0, 100) : '';
+    if (!mb_check_encoding($title, 'UTF-8')) $title = mb_convert_encoding($title, 'UTF-8', 'ISO-8859-1');
+    $exp = null; foreach ((array) curl_getinfo($h, CURLINFO_CERTINFO) as $c) { if (!empty($c['Expire date']) && ($t = strtotime($c['Expire date']))) { $exp = $t; break; } }   // (the site's own certificate comes first)
+    if ($code > 0) $out[$ip][] = ['port' => (int) $p, 'code' => $code, 'server' => $hdr[$k]['server'], 'title' => $title, 'where' => $hdr[$k]['where'], 'tls' => in_array((int) $p, SCAN_WEB_TLS, true), 'certEnds' => $exp];
+    curl_multi_remove_handle($mh, $h); curl_close($h); }
+  curl_multi_close($mh); return $out;
 }
 
 // the ARP table: IPv4 → MAC (complete entries only: flag 0x2)
@@ -128,7 +163,9 @@ function scan_build_oui(): string {
 function scan_ping(string $ip, int $since): ?array {
   $f = pc_data() . "/scan-ping/$ip.txt"; if (!is_file($f) || filemtime($f) < $since) return null;
   $t = (string) file_get_contents($f); $loss = preg_match('/(\d+)% packet loss/', $t, $m) ? (int) $m[1] : 100;
-  return ['up' => $loss < 100, 'ms' => preg_match('~= [\d.]+/([\d.]+)/~', $t, $m) ? round((float) $m[1], 1) : null, 'at' => filemtime($f)];
+  // ttl= of the first reply: a hint at the system (64 Linux / macOS / Android, 128 Windows, 255 network gear; a host can change its own)
+  $ttl = preg_match('/ttl=(\d+)/', $t, $m) ? (int) $m[1] : null;
+  return ['up' => $loss < 100, 'ms' => preg_match('~= [\d.]+/([\d.]+)/~', $t, $m) ? round((float) $m[1], 1) : null, 'at' => filemtime($f), 'ttl' => $ttl];
 }
 
 // the addresses craft-trace pings: the running job's, else the kept and watched devices
@@ -161,7 +198,7 @@ function scan_task(): string {
     if (isset($arp[$ip])) { $up = true; if ($d['mac'] !== $arp[$ip]) { $d['mac'] = $arp[$ip]; $d['vendor'] = scan_vendor($d['mac'], $oui); } }
     elseif ($d['mac'] !== '' && $d['vendor'] === '') $d['vendor'] = scan_vendor($d['mac'], $oui);
     if ($up) { $d['ports'] = $ports ?: $d['ports']; $d['last'] = $now; $d['seen']++; }
-    if ($ping) $d['ms'] = $ping['ms'];
+    if ($ping) { $d['ms'] = $ping['ms']; if ($ping['ttl']) { $d['ttl'] = $ping['ttl']; $d['os'] = $ping['ttl'] <= 64 ? 'Linux, macOS or Android' : ($ping['ttl'] <= 128 ? 'Windows' : 'network gear'); } }
     // IPv6: every address seen for this MAC, with when it was first and last seen (the oldest one, or the EUI-64 one, is the stable one)
     if ($d['mac'] !== '' && isset($n6[$d['mac']])) { $v6 = []; foreach ((array) $d['v6'] as $x) if (is_array($x)) $v6[$x['a']] = $x;
       foreach ($n6[$d['mac']] as $a) $v6[$a] = ['a' => $a, 'first' => $v6[$a]['first'] ?? $now, 'last' => $now, 'eui' => scan_eui64($a, $d['mac'])];
@@ -175,10 +212,18 @@ function scan_task(): string {
     // each address its own ports: the line's own (or this scan's, or the settings'), plus the ones its device card asks for
     $base = array_map('intval', ($job['ports'] ?? []) ?: $s['ports']); $open = [];
     $byPorts = []; foreach ($slice as $ip) { $pp = array_values(array_unique(array_merge($lp[$ip] ?? $base, array_map('intval', (array) ($D[$ip]['myports'] ?? []))))); sort($pp); $byPorts[implode(',', $pp)][] = $ip; }
-    foreach ($byPorts as $pp => $ips2) $open += scan_ports($ips2, $pp === '' ? [] : array_map('intval', explode(',', $pp)));
+    $rtt = []; foreach ($byPorts as $pp => $ips2) { $r = []; $open += scan_ports($ips2, $pp === '' ? [] : array_map('intval', explode(',', $pp)), 1.5, $r); $rtt += $r; }
+    // the quick ping for the ones the port list did not reach (half a second, a few common ports)
+    $rtt += scan_tcpping(array_values(array_filter($slice, fn ($ip) => !isset($rtt[$ip]))));
     $arp = scan_arp();   // (the connects just made fill the ARP table for every address that is there, even with no port open)
-    foreach ($slice as $ip) { $p = scan_ping($ip, (int) $job['started']); $up = (bool) $open[$ip] || ($p['up'] ?? false) || isset($arp[$ip]);
-      if ($up || isset($D[$ip])) $touch($ip, $up, $open[$ip], $p); if ($up) $job['found']++; }
+    foreach ($slice as $ip) { $p = scan_ping($ip, (int) $job['started']); $up = (bool) $open[$ip] || isset($rtt[$ip]) || ($p['up'] ?? false) || isset($arp[$ip]);
+      if ($up || isset($D[$ip])) { $touch($ip, $up, $open[$ip], $p); $D[$ip]['tcpms'] = $rtt[$ip] ?? null; } if ($up) $job['found']++; }
+    // web detect: what each web port says it is (a new device, its web ports changed, or hourly for a kept one: not every pass)
+    $wt = []; foreach ($slice as $ip) { if (empty($D[$ip]['alive'])) continue; $wp = array_values(array_intersect($D[$ip]['ports'], SCAN_WEB_PORTS));
+      $seen = array_column((array) ($D[$ip]['web'] ?? []), 'port'); sort($seen);
+      if ($wp && (!isset($D[$ip]['webAt']) || $seen !== $wp || ((!empty($D[$ip]['keep']) || !empty($D[$ip]['watch'])) && $now - (int) $D[$ip]['webAt'] >= 3600))) $wt[$ip] = $wp; }
+    foreach (scan_web($wt) as $ip => $w) { $D[$ip]['web'] = $w; $D[$ip]['webAt'] = $now; }
+    foreach (array_keys($wt) as $ip) if (!isset($D[$ip]['webAt']) || $D[$ip]['webAt'] !== $now) { $D[$ip]['web'] = []; $D[$ip]['webAt'] = $now; }
     $job['i'] += count($slice);
     // craft-trace pings ahead: the next two slices (not the whole job at once: a burst of hundreds of pings is noise on the network)
     if ($job['i'] < $job['total']) scan_targets(array_slice($ips, (int) $job['i'], 2 * SCAN_SLICE));

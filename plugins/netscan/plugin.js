@@ -10,7 +10,7 @@ CraftPlugins.define({
     const E = api.el, when = (t) => (t ? new Date(t * 1000).toLocaleString() : '—');
     const ago = (t, now) => { if (!t) return '—'; const s = now - t; return s < 90 ? 'just now' : s < 5400 ? Math.round(s / 60) + ' min ago' : s < 172800 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' days ago'; };
     const tip = { MAC: 'MAC address: the network card’s own number (the first half names its maker)', PTR: 'PTR: the reverse name your network’s DNS gives this address',
-      IPv6: 'IPv6 addresses seen for this device on the network (★ = the stable one: made from its MAC, or the one it has had longest)', ms: 'ms: milliseconds a ping took', CIDR: 'CIDR: a range written as address/size, e.g. /24 = 254 addresses' };
+      IPv6: 'IPv6 addresses seen for this device on the network (★ = the stable one: made from its MAC, or the one it has had longest)', ms: 'ms: milliseconds to answer (a real ping from craft-trace; “tcp” = the quick knock on a port, half a second at most)', TTL: 'TTL: time to live in the ping’s answer, a hint at the system: 64 Linux, macOS or Android · 128 Windows · 255 network gear (a host can change its own)', CIDR: 'CIDR: a range written as address/size, e.g. /24 = 254 addresses' };
     const ab = (t) => E('abbr', { title: tip[t] }, t);
     const top = E('div'), form = E('div'), list = E('div'); el.append(top, form, list);
     let d = null, filter = 'alive', timer = 0;
@@ -29,7 +29,7 @@ CraftPlugins.define({
       ranges, E('div', { class: 'cpl-row' }, E('button', { class: 'main', onclick: start }, '▶ Scan'), runPorts, E('button', { onclick: stop }, '■ Stop'), msg), bar);
     const cell = (v, cls) => E('td', { class: cls || '' }, v == null || v === '' ? '—' : v);
     const rowsFor = (devs) => devs.map((x) => ({ address: x.ip, name: x.name, ptr: x.ptr, mac: x.mac, maker: x.vendor, ipv6: (x.v6 || []).map((v) => v.a).join(' '), stable_ipv6: x.stable6 || '', ports: (x.ports || []).join(' '),
-      ping_ms: x.ms ?? '', alive: x.alive ? 'yes' : 'no', last_seen: x.last ? new Date(x.last * 1000).toISOString() : '', keep: x.keep ? 'yes' : '', watch: x.watch ? 'yes' : '', publish: x.publish ? 'yes' : '', was: (x.was || []).join(' ') }));
+      ping_ms: x.ms ?? '', tcp_ms: x.tcpms ?? '', ttl: x.ttl ?? '', system_hint: x.os || '', web: (x.web || []).map((w) => `${w.port} ${w.code} ${w.server || ''} ${w.title || ''}`.trim()).join(' | '), alive: x.alive ? 'yes' : 'no', last_seen: x.last ? new Date(x.last * 1000).toISOString() : '', keep: x.keep ? 'yes' : '', watch: x.watch ? 'yes' : '', publish: x.publish ? 'yes' : '', was: (x.was || []).join(' ') }));
     const save = (text, type, ext) => { const a = E('a', { href: URL.createObjectURL(new Blob([text], { type })), download: 'network-scan-' + new Date().toISOString().slice(0, 10) + '.' + ext }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
     const exp = (kind, devs) => { const rows = rowsFor(devs), keys = Object.keys(rows[0] || { address: '' });
       if (kind === 'csv') save([keys.join(','), ...rows.map((r) => keys.map((k) => /[",\n]/.test(String(r[k])) ? '"' + String(r[k]).replace(/"/g, '""') + '"' : r[k]).join(','))].join('\r\n'), 'text/csv', 'csv');
@@ -57,7 +57,7 @@ CraftPlugins.define({
           all.length ? E('span', { class: 'cpl-dim' }, ' Save as ') : null, ...(all.length ? ['csv', 'txt', 'xml'].map((k) => E('button', { title: `Every device in the list shown, as ${k.toUpperCase()}`, onclick: () => exp(k, shown) }, k.toUpperCase())) : [])),
         shown.length ? E('div', { style: { overflowX: 'auto' } }, E('table', { class: 'cpl-table' },
           E('tr', null, E('th', { title: 'Answering now (green), watched and down (red), not answering (grey)' }, ''), E('th', null, 'Address'), E('th', null, 'Name'), E('th', null, ab('PTR')), E('th', null, ab('MAC'), ' · maker'), E('th', null, ab('IPv6')),
-            E('th', { title: 'Ports that answered (22 SSH, 80 web, 443 secure web, 445 file sharing, 3389 Remote Desktop, 8080 web)' }, 'Ports'), E('th', null, 'Ping ', ab('ms')), E('th', null, 'Last seen'),
+            E('th', { title: 'Ports that answered (22 SSH, 80 web, 443 secure web, 445 file sharing, 3389 Remote Desktop, 8080 web)' }, 'Ports'), E('th', null, 'Ping ', ab('ms')), E('th', null, 'System (', ab('TTL'), ')'), E('th', { title: 'Web detect: what each web port says it is (Server header and page title); 🔒 = its certificate, with the date it ends' }, 'Web'), E('th', null, 'Last seen'),
             E('th', { title: 'Keep: stays in the list even when not seen for a month' }, 'Keep'), E('th', { title: 'Watch: checked every minute, with uptime (24 h / 7 days)' }, 'Watch'),
             E('th', { title: 'Publish: a Dynu name for this device (the per-device Dynu step comes next)' }, 'Publish'), E('th', null, 'Open')),
           shown.map((x) => { const web = (x.ports || []).find((p) => [443, 80, 8080].includes(p)); const stt = x.status;
@@ -68,7 +68,12 @@ CraftPlugins.define({
               E('td', { class: 'cpl-mono' }, x.mac || '—', x.vendor ? E('div', { class: 'cpl-dim' }, x.vendor) : null),
               E('td', { class: 'cpl-mono', style: { fontSize: '11px' } }, (x.v6 || []).length ? (x.v6 || []).map((v, i) => E('div', { title: v.eui ? 'Made from its MAC: stable' : 'Seen since ' + when(v.first) }, (i === 0 ? '★ ' : '') + v.a)) : '—'),
               E('td', { class: 'cpl-mono' }, (x.ports || []).join(' ') || '—', E('div', null, E('input', { value: (x.myports || []).join(' '), placeholder: '+ its own', style: { width: '7em', fontSize: '11px' },
-                title: 'This device’s own ports: added to every scan of it, and the first one is what Watch checks (e.g. 554 for a camera, 8006 for Proxmox)', onchange: (ev) => tick(x.ip, 'myports', ev.target.value.split(/[\s,;]+/).filter(Boolean)) }))), cell(x.ms), E('td', { class: 'cpl-dim' }, ago(x.last, now)),
+                title: 'This device’s own ports: added to every scan of it, and the first one is what Watch checks (e.g. 554 for a camera, 8006 for Proxmox)', onchange: (ev) => tick(x.ip, 'myports', ev.target.value.split(/[\s,;]+/).filter(Boolean)) }))), E('td', { title: x.ms != null ? 'A real ping (craft-trace)' : x.tcpms != null ? 'The quick knock on a port (TCP), half a second at most' : '' }, x.ms != null ? x.ms : x.tcpms != null ? 'tcp ' + x.tcpms : '—'),
+              E('td', { title: x.ttl ? 'TTL ' + x.ttl : '' }, x.os || '—'),
+              E('td', { style: { fontSize: '11px', maxWidth: '22em' } }, (x.web || []).length ? x.web.map((w) => E('div', { title: [w.server && 'Server: ' + w.server, w.where && 'Sends you to: ' + w.where, w.certEnds && 'Certificate ends ' + new Date(w.certEnds * 1000).toISOString().slice(0, 10)].filter(Boolean).join('\n') },
+                E('a', { href: (w.tls ? 'https://' : 'http://') + x.ip + ':' + w.port + '/', target: '_blank', rel: 'noopener' }, ':' + w.port), ' ', w.title || w.server || ('HTTP ' + w.code),
+                w.certEnds ? E('span', { class: w.certEnds - now < 30 * 86400 ? 'cpl-warn' : 'cpl-dim' }, ' 🔒' + new Date(w.certEnds * 1000).toISOString().slice(0, 10)) : null)) : '—'),
+              E('td', { class: 'cpl-dim' }, ago(x.last, now)),
               E('td', null, tickBox(x, 'keep', 'Keep it in the list')), E('td', null, tickBox(x, 'watch', 'Check it every minute (keeps it too)')),
               E('td', null, tickBox(x, 'publish', 'Mark it for Dynu. Publishing makes this device findable from the internet: in the router’s IPv6 firewall allow only the ports you mean to open.')),
               E('td', null, web ? E('a', { href: (web === 443 ? 'https://' : 'http://') + x.ip + (web === 8080 ? ':8080' : '') + '/', target: '_blank', rel: 'noopener', title: 'Open its web page' }, '↗') : ''));

@@ -27,11 +27,13 @@ function status_devices(array $st, int $now, array &$said): array {
   foreach ($dev as $ip => $d) { if (empty($d['watch'])) continue; $port = (int) (($d['myports'] ?? [])[0] ?? $d['ports'][0] ?? 0); /* (its own first port, else the first that answered) */ $want[$ip] = $port; if ($port) $targets[$port][] = $ip; }
   $tcp = [];   // (all at once, the scan's way: one slow device never holds up the minute)
   if ($targets) { require_once __DIR__ . '/scan.php'; foreach ($targets as $port => $ips) foreach (scan_ports($ips, [$port], 2.5) as $ip => $open) $tcp[$ip] = (bool) $open; }
+  // the quick ping (half a second, a few common ports) for the ones whose own port did not answer: a closed port answering is enough
+  require_once __DIR__ . '/scan.php'; $quick = scan_tcpping(array_keys(array_filter($want, fn ($port, $ip) => !($tcp[$ip] ?? false), ARRAY_FILTER_USE_BOTH)));
   foreach ($want as $ip => $port) {
     $f = pc_data() . "/scan-ping/$ip.txt"; $ping = is_file($f) && $now - filemtime($f) < 600 && !preg_match('/100% packet loss/', (string) file_get_contents($f));
-    $ok = ($tcp[$ip] ?? false) || $ping;
+    $ok = ($tcp[$ip] ?? false) || isset($quick[$ip]) || $ping;
     $out[$ip] = status_track($st['devices'][$ip] ?? null, $ok, $now) + ['name' => ($dev[$ip]['name'] ?: ($dev[$ip]['ptr'] ?: $ip))];
-    $out[$ip]['detail'] = ['port' => $port, 'tcp' => $tcp[$ip] ?? null, 'ping' => $ping];
+    $out[$ip]['detail'] = ['port' => $port, 'tcp' => $tcp[$ip] ?? null, 'quick' => $quick[$ip] ?? null, 'ping' => $ping];
     if (!$ok) $said[] = $out[$ip]['name'] . ' DOWN';
   }
   return $out;
