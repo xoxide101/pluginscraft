@@ -68,7 +68,13 @@ switch ($do) {
   // 📡 Network scan: the home network's devices (private: only here, never in a public file)
   case 'scan.state': { require_once __DIR__ . '/../tasks/scan.php'; $s = scan_settings(); $w = jread('status', [])['devices'] ?? [];
     $dev = jread('devices', ['at' => 0, 'devices' => []]); foreach ($dev['devices'] as $ip => &$d) { $d['key'] = $ip; $x = $w[$ip] ?? null; $d['status'] = $x ? ['ok' => $x['ok'], 'state' => $x['state'] ?? ($x['ok'] ? 'up' : 'down'), 'behind' => $x['behind'] ?? null, 'up24' => $x['up24'] ?? null, 'up7' => $x['up7'] ?? null, 'up30' => $x['up30'] ?? null, 'changed' => $x['changed'] ?? null, 'recent' => substr((string) ($x['recent'] ?? ''), -120),
-      'mon' => array_map(fn ($r) => ['ok' => !empty($r['ok']), 'said' => (string) ($r['said'] ?? ''), 'at' => (int) ($r['at'] ?? 0)], (array) ($x['mon'] ?? []))] : null; } unset($d);
+      'mon' => array_map(fn ($r) => ['ok' => !empty($r['ok']), 'said' => (string) ($r['said'] ?? ''), 'at' => (int) ($r['at'] ?? 0)], (array) ($x['mon'] ?? [])),
+      'lat' => array_values(array_slice((array) ($x['lat'] ?? []), -120))] : null; } unset($d);
+    // what the devices say about themselves (UPnP, SNMP: tasks/netinfo.php), by address
+    $ni = jread('netinfo', ['devices' => []])['devices'] ?? [];
+    foreach ($dev['devices'] as $ip => &$d) { $x = $ni[(string) ($d['ip'] ?? $ip)] ?? null; if (!$x) continue;
+      if (!empty($x['upnp'])) $d['upnp'] = $x['upnp'];
+      if (!empty($x['snmp']['sys'])) $d['snmp'] = ['sys' => $x['snmp']['sys'], 'ifs' => $x['snmp']['ifs'] ?? [], 'at' => $x['snmp']['at'] ?? 0]; } unset($d);
     out(200, ['settings' => $s, 'own' => scan_own_ranges(), 'own6' => scan_own6(), 'pinger6' => (int) @filemtime(pc_data() . '/scan-ping6/.beat'), 'state' => jread('scan-state', null), 'devices' => $dev, 'task' => (jread('tasks', [])['scan'] ?? null), 'worker' => jread('tasks-beat', null),
       'pinger' => (int) @filemtime(pc_data() . '/scan-ping/.beat'), 'oui' => jread('oui-state', null), 'now' => time()]); }
   case 'scan.save': { require_once __DIR__ . '/../tasks/scan.php'; $s = jread('scan', []);
@@ -82,6 +88,26 @@ switch ($do) {
   case 'scan.stop': { $st = jread('scan-state', []); if (($st['job']['state'] ?? '') === 'run') { $st['job']['state'] = 'stopped'; $st['job']['ended'] = time(); jwrite('scan-state', $st); } out(200, ['ok' => true]); }
   // the alert log of the watched devices: every change of state, newest first (tasks/status.php writes it)
   case 'status.events': { $log = jread('status-events', []); $n = max(1, min(500, (int) ($j['last'] ?? 100))); out(200, ['events' => array_reverse(array_slice(is_array($log) ? $log : [], -$n)), 'now' => time()]); }
+  // 🔔 alert actions: one webhook for every change of state (the address is never sent back whole: it can hold a key)
+  case 'alerts.get': { require_once __DIR__ . '/alerts-lib.php'; $s = alerts_settings(); $u = $s['url'];
+    out(200, ['has' => $u !== '', 'host' => $u !== '' ? (string) parse_url($u, PHP_URL_HOST) : '', 'kinds' => $s['kinds'], 'all' => ALERT_KINDS, 'last' => $s['last']]); }
+  case 'alerts.set': { require_once __DIR__ . '/alerts-lib.php'; $all = jread('alerts-settings', []);
+    if (array_key_exists('url', $j)) { $u = trim((string) $j['url']); if ($u !== '' && !preg_match('~^https?://[^\s]+$~i', $u)) out(400, ['error' => 'A webhook address starts with https:// (or http://).']); $all['url'] = mb_substr($u, 0, 500); }
+    if (isset($j['kinds'])) $all['kinds'] = array_values(array_intersect(array_map('strval', (array) $j['kinds']), ALERT_KINDS));
+    jwrite('alerts-settings', $all); out(200, ['ok' => true]); }
+  case 'alerts.test': { require_once __DIR__ . '/alerts-lib.php';
+    [$c, $said] = alerts_send([['at' => time(), 'key' => 'test', 'name' => 'NetCraft test', 'from' => 'up', 'to' => 'up', 'why' => 'a test from NetCraft: alerts reach you']], true);
+    out(200, ['ok' => $c >= 200 && $c < 300, 'code' => $c, 'said' => $said]); }
+  // 🛰 network info settings: communities to try for SNMP (never sent back, only how many), UPnP and SNMP on or off; "now" runs it at once
+  case 'netinfo.get': { require_once __DIR__ . '/../tasks/netinfo.php'; $s = ni_settings(); $ni = jread('netinfo', []);
+    out(200, ['snmp' => $s['snmp'], 'ssdp' => $s['ssdp'], 'communities' => count($s['communities']), 'defaultOnly' => $s['communities'] === ['public'],
+      'at' => $ni['at'] ?? 0, 'sweepAt' => $ni['sweepAt'] ?? 0, 'ssdpAt' => $ni['ssdpAt'] ?? 0, 'upnp' => count(array_filter((array) ($ni['devices'] ?? []), fn ($x) => !empty($x['upnp']))),
+      'snmpDevices' => count(array_filter((array) ($ni['devices'] ?? []), fn ($x) => !empty($x['snmp']['sys'])))]); }
+  case 'netinfo.set': { $all = jread('netinfo-settings', []);
+    if (isset($j['communities'])) { $c = array_values(array_unique(array_filter(array_map(fn ($x) => mb_substr(trim((string) $x), 0, 64), (array) $j['communities']), fn ($x) => $x !== ''))); $all['communities'] = array_slice($c, 0, 8); }
+    foreach (['snmp', 'ssdp'] as $k) if (array_key_exists($k, $j)) $all[$k] = (bool) $j[$k];
+    jwrite('netinfo-settings', $all); $ni = jread('netinfo', []); $ni['sweepAt'] = 0; $ni['ssdpAt'] = 0; jwrite('netinfo', $ni);   // (asked again at the next pass)
+    out(200, ['ok' => true]); }
   case 'device.keep': case 'device.publish': case 'device.watch': case 'device.name': case 'device.myports': case 'device.parent': case 'device.sharedok': case 'device.monitors': {
     $dev = jread('devices', ['at' => 0, 'devices' => []]); $ip = (string) ($j['ip'] ?? ''); if (!isset($dev['devices'][$ip])) out(404, ['error' => 'No such device: ' . $ip]);
     $k = substr($do, 7); if ($k === 'sharedok') $k = 'sharedOk';   // (a shared address that is meant: no warning)

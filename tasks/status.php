@@ -70,8 +70,9 @@ function status_monitors(array $dev, array $prev, int $now): array {
 function status_devices(array $st, int $now, array &$said): array {
   $dev = jread('devices', ['devices' => []])['devices']; $out = []; $targets = []; $want = []; $at = [];   // ($at: the address to check: an IPv6-only card's key is v6:<mac>)
   foreach ($dev as $ip => $d) { if (empty($d['watch'])) continue; $port = (int) (($d['myports'] ?? [])[0] ?? $d['ports'][0] ?? 0); /* (its own first port, else the first that answered) */ $want[$ip] = $port; $at[$ip] = (string) ($d['ip'] ?? $ip) ?: $ip; if ($port) $targets[$port][] = $at[$ip]; }
-  $tcp = [];   // (all at once, the scan's way: one slow device never holds up the minute)
-  if ($targets) { require_once __DIR__ . '/scan.php'; foreach ($targets as $port => $ips) foreach (scan_ports($ips, [$port], 2.5) as $a => $open) foreach (array_keys($at, $a, true) as $ip) $tcp[$ip] = (bool) $open; }
+  $tcp = []; $rt = [];   // ($rt: the answer time in ms, for the ping trend)
+  // (all at once, the scan's way: one slow device never holds up the minute)
+  if ($targets) { require_once __DIR__ . '/scan.php'; foreach ($targets as $port => $ips) { $r = []; foreach (scan_ports($ips, [$port], 2.5, $r) as $a => $open) foreach (array_keys($at, $a, true) as $ip) $tcp[$ip] = (bool) $open; foreach ($r as $a => $ms) foreach (array_keys($at, $a, true) as $ip) $rt[$ip] = $ms; } }
   // the quick ping (half a second, a few common ports) for the ones whose own port did not answer: a closed port answering is enough
   require_once __DIR__ . '/scan.php'; $q = scan_tcpping(array_values(array_unique(array_map(fn ($ip) => $at[$ip], array_keys(array_filter($want, fn ($port, $ip) => !($tcp[$ip] ?? false), ARRAY_FILTER_USE_BOTH))))));
   $quick = []; foreach ($at as $ip => $a) if (isset($q[$a])) $quick[$ip] = $q[$a];
@@ -79,6 +80,8 @@ function status_devices(array $st, int $now, array &$said): array {
     $f = pc_data() . (scan_is6($at[$ip]) ? '/scan-ping6/' . str_replace(':', '_', $at[$ip]) : '/scan-ping/' . $at[$ip]) . '.txt'; $ping = is_file($f) && $now - filemtime($f) < 600 && !preg_match('/100% packet loss/', (string) file_get_contents($f));
     $ok = ($tcp[$ip] ?? false) || isset($quick[$ip]) || $ping;
     $out[$ip] = status_track($st['devices'][$ip] ?? null, $ok, $now) + ['name' => ($dev[$ip]['name'] ?: ($dev[$ip]['ptr'] ?: $ip))];
+    // the ping trend: one answer time a pass (ms, or -1 for no answer), the last 2 hours
+    $ms = $rt[$ip] ?? ($quick[$ip] ?? null); $lat = (array) ($st['devices'][$ip]['lat'] ?? []); $lat[] = $ok ? (is_numeric($ms) ? round((float) $ms, 1) : null) : -1; $out[$ip]['lat'] = array_slice($lat, -120);
     $out[$ip]['detail'] = ['port' => $port, 'tcp' => $tcp[$ip] ?? null, 'quick' => $quick[$ip] ?? null, 'ping' => $ping];
   }
   foreach (status_monitors($dev, $st['devices'] ?? [], $now) as $ip => $ms) if (isset($out[$ip])) $out[$ip]['mon'] = $ms;
@@ -101,6 +104,7 @@ function status_devices(array $st, int $now, array &$said): array {
   $ev = []; foreach ($out as $ip => $o) { $was = $st['devices'][$ip]['state'] ?? null; if ($was !== $o['state'] && !($was === null && $o['state'] === 'up'))
     $ev[] = ['at' => $now, 'key' => $ip, 'name' => $o['name'], 'from' => $was, 'to' => $o['state'], 'behind' => $o['behind']]
       + ($o['state'] === 'failing' ? ['why' => implode('; ', array_column(array_filter((array) ($o['mon'] ?? []), fn ($r) => empty($r['ok'])), 'said'))] : []); }
+  if ($ev) { require_once __DIR__ . '/../server/alerts-lib.php'; alerts_send($ev); }   // (the webhook, when one is set)
   if ($ev) { $log = jread('status-events', []); $log = array_slice(array_merge(is_array($log) ? $log : [], $ev), -500); jwrite('status-events', $log); }
   return $out;
 }

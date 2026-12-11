@@ -341,6 +341,7 @@ function scan_task(): string {
   foreach ($D as $ip => $d) { $now2 = count((array) ($d['shared'] ?? [])) > 1; $was = count((array) ($old[$ip]['shared'] ?? [])) > 1;
     if ($now2 !== $was && empty($d['sharedOk'])) $ev[] = ['at' => $now, 'key' => $ip, 'name' => ($d['name'] ?? '') ?: ($d['ptr'] ?? '') ?: $ip,
       'from' => $was ? 'shared' : null, 'to' => $now2 ? 'shared' : 'single', 'macs' => array_values((array) ($d['shared'] ?? []))]; }
+  if ($ev) { require_once __DIR__ . '/../server/alerts-lib.php'; alerts_send($ev); }
   if ($ev) { $log = jread('status-events', []); jwrite('status-events', array_slice(array_merge(is_array($log) ? $log : [], $ev), -500)); }
   unset($D); $dev['at'] = $now; $dev['range'] = implode(', ', $job['ranges'] ?? $s['ranges']);
   jwrite('devices', $dev); jwrite('device-names', $names);
