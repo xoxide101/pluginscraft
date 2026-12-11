@@ -29,7 +29,7 @@ scan_ping() {
 scan_v6() {
   if [ -f "$D/scan-v6-targets.txt" ]; then
     grep -E '^ff02::' "$D/scan-v6-targets.txt" | while read -r a ifc; do timeout -s KILL 8 ping -6 -c 2 -W 1 -I "$ifc" "$a" > /dev/null 2>&1; done
-    grep -Eiv '^ff02::' "$D/scan-v6-targets.txt" | grep -Ei '^[0-9a-f]*:[0-9a-f:]+( [A-Za-z0-9_.@-]+)?$' | xargs -P 32 -L 1 sh -c 'f="/app/data/scan-ping6/$(echo "$1" | tr : _)"; if [ -n "$2" ]; then timeout -s KILL 8 ping -6 -c 2 -W 1 -I "$2" "$1" > "$f.tmp" 2>&1; else timeout -s KILL 8 ping -6 -c 2 -W 1 "$1" > "$f.tmp" 2>&1; fi; mv "$f.tmp" "$f.txt"; chmod 644 "$f.txt"' _
+    grep -Eiv '^ff02::' "$D/scan-v6-targets.txt" | grep -Ei '^[0-9a-f]*:[0-9a-f:]+( [A-Za-z0-9_.@-]+)?$' | tr ' ' '|' | xargs -P 32 -n 1 sh -c 'a="${1%%|*}"; i=""; case "$1" in *"|"*) i="${1#*|}";; esac; set -- "$a" "$i"; f="/app/data/scan-ping6/$(echo "$1" | tr : _)"; if [ -n "$2" ]; then timeout -s KILL 8 ping -6 -c 2 -W 1 -I "$2" "$1" > "$f.tmp" 2>&1; else timeout -s KILL 8 ping -6 -c 2 -W 1 "$1" > "$f.tmp" 2>&1; fi; mv "$f.tmp" "$f.txt"; chmod 644 "$f.txt"' _
     touch "$D/scan-ping6/.beat"
   fi
 }
