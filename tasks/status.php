@@ -35,8 +35,23 @@ function status_devices(array $st, int $now, array &$said): array {
     $ok = ($tcp[$ip] ?? false) || isset($quick[$ip]) || $ping;
     $out[$ip] = status_track($st['devices'][$ip] ?? null, $ok, $now) + ['name' => ($dev[$ip]['name'] ?: ($dev[$ip]['ptr'] ?: $ip))];
     $out[$ip]['detail'] = ['port' => $port, 'tcp' => $tcp[$ip] ?? null, 'quick' => $quick[$ip] ?? null, 'ping' => $ping];
-    if (!$ok) $said[] = $out[$ip]['name'] . ' DOWN';
   }
+  // dependencies (WhatsUp-style): a device that does not answer while something it depends on (its parent, or the parent's parent…)
+  // is down is "unreachable", not down: the fault is upstream, and only the upstream device raises the alarm
+  $downUp = function (string $ip) use ($dev, $out): ?string {
+    $seen = []; $p = (string) ($dev[$ip]['parent'] ?? '');
+    while ($p !== '' && !isset($seen[$p]) && count($seen) < 16) { $seen[$p] = 1; if (isset($out[$p]) && !$out[$p]['ok']) return $p; $p = (string) ($dev[$p]['parent'] ?? ''); }
+    return null;
+  };
+  foreach ($out as $ip => &$o) {
+    $up = $o['ok'] ? null : $downUp($ip);
+    $o['state'] = $o['ok'] ? 'up' : ($up !== null ? 'unreachable' : 'down'); $o['behind'] = $up;
+    if ($o['state'] === 'down') $said[] = $o['name'] . ' DOWN';
+  } unset($o);
+  // the alert log: every change of state (up, down, unreachable), newest last, 500 kept (data/status-events.json, private)
+  $ev = []; foreach ($out as $ip => $o) { $was = $st['devices'][$ip]['state'] ?? null; if ($was !== $o['state'] && !($was === null && $o['state'] === 'up'))
+    $ev[] = ['at' => $now, 'key' => $ip, 'name' => $o['name'], 'from' => $was, 'to' => $o['state'], 'behind' => $o['behind']]; }
+  if ($ev) { $log = jread('status-events', []); $log = array_slice(array_merge(is_array($log) ? $log : [], $ev), -500); jwrite('status-events', $log); }
   return $out;
 }
 
@@ -68,8 +83,8 @@ function status_task(): string {
         'changed' => $s['changed'] ?? $now, 'up24' => $s['up24'], 'up7' => $s['up7'], 'up30' => $s['up30'], 'since' => gmdate('Y-m-d', (int) $s['since'])];
   }
   $ids = array_column($pins, 'id'); foreach (array_keys($st['pins']) as $id) if (!in_array($id, $ids, true)) unset($st['pins'][$id]);   // a removed pin's history goes too
-  $st['devices'] = status_devices($st, $now, $said); $nw = count($st['devices']); $nd = count(array_filter($st['devices'], fn ($x) => !$x['ok']));
-  if ($nw) $said[] = ($nw - $nd) . " of $nw watched devices up";
+  $st['devices'] = status_devices($st, $now, $said); $nw = count($st['devices']); $nd = count(array_filter($st['devices'], fn ($x) => !$x['ok'])); $nu = count(array_filter($st['devices'], fn ($x) => ($x['state'] ?? '') === 'unreachable'));
+  if ($nw) $said[] = ($nw - $nd) . " of $nw watched devices up" . ($nu ? " ($nu unreachable behind a down device)" : '');
   jwrite('status', $st); jwrite('status-public', ['at' => $now, 'places' => $pub]);
   return $said ? implode(', ', $said) : 'nothing watched';
 }
