@@ -271,7 +271,7 @@ function scan_task(): string {
       foreach ($D as $j => $o) if ($j !== $ip && ($o['mac'] ?? '') === $mac && (int) ($o['last'] ?? 0) < $since && ($arp[$j] ?? '') !== $mac) { $d = ['ip' => $ip, 'ptr' => '', 'ports' => [], 'was' => array_slice(array_merge([$j], (array) ($o['was'] ?? [])), 0, 8)] + $o; unset($D[$j]); break; }
     if (isset($arp[$ip])) { $up = true; if ($d['mac'] !== $arp[$ip]) { $d['mac'] = $arp[$ip]; $d['vendor'] = scan_vendor($d['mac'], $oui); } }
     elseif (scan_is6($ip) && isset($rev6[$ip]) && $d['mac'] !== $rev6[$ip]) { $d['mac'] = $rev6[$ip]; $d['vendor'] = scan_vendor($d['mac'], $oui); }
-    elseif ($d['mac'] !== '' && $d['vendor'] === '') $d['vendor'] = scan_vendor($d['mac'], $oui);
+    if ($d['mac'] !== '' && $d['vendor'] === '') $d['vendor'] = scan_vendor($d['mac'], $oui);   // (also when the MAC came before the maker list did)
     if ($up) { $d['ports'] = $ports ?: $d['ports']; $d['last'] = $now; $d['seen']++; }
     if ($ping) { $d['ms'] = $ping['ms']; if ($ping['ttl']) { $d['ttl'] = $ping['ttl']; $d['os'] = $ping['ttl'] <= 64 ? 'Linux, macOS or Android' : ($ping['ttl'] <= 128 ? 'Windows' : 'network gear'); } }
     $merge6($d);
