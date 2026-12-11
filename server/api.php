@@ -76,6 +76,9 @@ switch ($do) {
       if (!empty($x['upnp'])) $d['upnp'] = $x['upnp'];
       if (!empty($x['snmp']['sys'])) $d['snmp'] = ['sys' => $x['snmp']['sys'], 'ifs' => $x['snmp']['ifs'] ?? [], 'at' => $x['snmp']['at'] ?? 0, 'v' => $x['snmp']['v'] ?? 1] + (!empty($x['snmp']['qnap']) ? ['qnap' => $x['snmp']['qnap']] : []);
       if (!empty($x['igd'])) $d['igd'] = $x['igd']; if (!empty($x['tested'])) $d['tested'] = $x['tested']; } unset($d);
+    // its numbers now (ping, loss, temperatures, volume free, traffic…: the same as the value monitors and the history read)
+    require_once __DIR__ . '/../tasks/status.php';
+    foreach ($dev['devices'] as $ip => &$d) { $m = status_metrics($w[$ip] ?? null, $ni[(string) ($d['ip'] ?? $ip)] ?? []); if ($m) $d['metrics'] = $m; } unset($d);
     out(200, ['settings' => $s, 'own' => scan_own_ranges(), 'own6' => scan_own6(), 'pinger6' => (int) @filemtime(pc_data() . '/scan-ping6/.beat'), 'state' => jread('scan-state', null), 'devices' => $dev, 'task' => (jread('tasks', [])['scan'] ?? null), 'worker' => jread('tasks-beat', null),
       'pinger' => (int) @filemtime(pc_data() . '/scan-ping/.beat'), 'oui' => jread('oui-state', null), 'now' => time()]); }
   case 'scan.save': { require_once __DIR__ . '/../tasks/scan.php'; $s = jread('scan', []);
