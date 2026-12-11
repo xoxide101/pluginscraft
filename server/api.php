@@ -135,6 +135,24 @@ switch ($do) {
       ], fn ($v) => $v !== null && $v !== '' && $v !== [] && $v !== false); }
     out(200, ['at' => time(), 'scanAt' => (int) ($dev['at'] ?? 0), 'count' => $count, 'devices' => $list,
       'alerts' => array_slice(array_reverse((array) jread('status-events', [])), 0, 20), 'traps' => array_slice(array_reverse((array) jread('traps', [])), 0, 20)]); }
+  // 🧰 debug bundle: everything the server keeps for NetCraft, so a helper sees what the owner sees. Secrets stay out:
+  // SNMP communities and v3 users (only that one is set, and its version), the webhook address (only its host).
+  case 'debug.bundle': { require_once __DIR__ . '/../tasks/status.php';
+    $ni = jread('netinfo', ['devices' => []]); $nis = jread('netinfo-settings', []);
+    foreach (($ni['devices'] ?? []) as &$x) if (isset($x['snmp']['c'])) $x['snmp']['c'] = $x['snmp']['c'] === 'own' ? 'own' : 'set'; unset($x);
+    $own = []; foreach ((array) ($nis['own'] ?? []) as $ip => $o) $own[$ip] = ['v' => $o['v'] ?? null, 'user' => !empty($o['u']) ? 'set' : null, 'community' => !empty($o['c']) ? 'set' : null];
+    $hist = []; foreach (glob(pc_data() . '/history/*.json') ?: [] as $f) { $h = json_decode((string) file_get_contents($f), true) ?: [];
+      $hist[basename($f, '.json')] = ['points' => count($h['t'] ?? []), 'hours' => count($h['h']['t'] ?? []), 'from' => ($h['t'] ?? [null])[0], 'to' => $h['t'] ? end($h['t']) : null,
+        'last' => array_map(fn ($c) => end($c), $h['m'] ?? [])]; }
+    $code = []; foreach (array_merge(glob(__DIR__ . '/*.php') ?: [], glob(__DIR__ . '/../tasks/*.php') ?: [], glob(__DIR__ . '/../daemon/*') ?: []) as $f) $code[basename(dirname($f)) . '/' . basename($f)] = substr(md5_file($f), 0, 10) . ' ' . gmdate('Y-m-d H:i', filemtime($f));
+    $logf = pc_data() . '/tasks.log'; $log = is_file($logf) ? array_slice(file($logf, FILE_IGNORE_NEW_LINES) ?: [], -300) : [];
+    $al = jread('alerts-settings', []);
+    out(200, ['at' => time(), 'php' => PHP_VERSION, 'code' => $code, 'status' => jread('status', []), 'netinfo' => $ni,
+      'netinfoSettings' => ['ssdp' => $nis['ssdp'] ?? null, 'snmp' => $nis['snmp'] ?? null, 'communities' => count((array) ($nis['communities'] ?? [])), 'own' => $own,
+        'sweepAt' => $nis['sweepAt'] ?? null, 'ssdpAt' => $nis['ssdpAt'] ?? null],
+      'alerts' => ['webhook' => !empty($al['url']) ? (string) parse_url((string) $al['url'], PHP_URL_HOST) : null, 'kinds' => $al['kinds'] ?? null, 'last' => $al['last'] ?? null],
+      'events' => jread('status-events', []), 'traps' => jread('traps', []), 'scanSettings' => jread('scan', []), 'scanState' => jread('scan-state', null),
+      'tasks' => jread('tasks', []), 'beat' => jread('tasks-beat', null), 'history' => $hist, 'log' => $log]); }
   // 📈 one device's history: range 1d / 7d (5-minute points) or 30d / 90d (hourly averages). {t: [unix…], m: {metric: [...]}, units}
   case 'device.history': { require_once __DIR__ . '/../tasks/status.php'; $f = status_hist_file((string) ($j['ip'] ?? ''));
     $h = is_file($f) ? (json_decode((string) file_get_contents($f), true) ?: []) : []; $r = (string) ($j['range'] ?? '1d'); $days = ['1d' => 1, '7d' => 7, '30d' => 30, '90d' => 90][$r] ?? 1;
