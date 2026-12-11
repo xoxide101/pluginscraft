@@ -26,6 +26,12 @@ function ni_oid(string $oid): string { $p = array_map('intval', explode('.', $oi
 // a v2c request: GET (0xA0), GETNEXT (0xA1) or GETBULK (0xA5, with $a = non-repeaters, $b = max-repetitions)
 function ni_msg(string $community, int $pdu, int $id, array $oids, int $a = 0, int $b = 0, int $ver = 1): string {   // ($ver: 1 = v2c, 0 = v1)
   $vb = ''; foreach ($oids as $o) $vb .= ni_tlv(0x30, ni_oid($o) . "\x05\x00");
+  if ($ver === 3) {   // v3, no authentication, no privacy (user only): the user and the engine id travel as "user|engine-hex"
+    [$user, $eh] = array_pad(explode('|', $community, 2), 2, ''); $eng = (string) @hex2bin($eh);
+    $usm = ni_tlv(0x30, ni_tlv(0x04, $eng) . ni_int(0) . ni_int(0) . ni_tlv(0x04, $user) . ni_tlv(0x04, '') . ni_tlv(0x04, ''));
+    return ni_tlv(0x30, ni_int(3) . ni_tlv(0x30, ni_int($id) . ni_int(65507) . ni_tlv(0x04, "\x04") . ni_int(3)) . ni_tlv(0x04, $usm)
+      . ni_tlv(0x30, ni_tlv(0x04, $eng) . ni_tlv(0x04, '') . ni_tlv($pdu, ni_int($id) . ni_int($a) . ni_int($b) . ni_tlv(0x30, $vb))));
+  }
   return ni_tlv(0x30, ni_int($ver) . ni_tlv(0x04, $community) . ni_tlv($pdu, ni_int($id) . ni_int($a) . ni_int($b) . ni_tlv(0x30, $vb)));
 }
 // one TLV at $i → [type, value bytes, next offset]
@@ -47,7 +53,12 @@ function ni_value(int $t, string $v) {
 }
 // a response → ['id' => request id, 'err' => error status, 'vars' => [[oid, value], …]]
 function ni_parse(string $pkt): ?array {
-  $top = ni_read($pkt, 0); if (!$top || $top[0] !== 0x30) return null; $m = ni_seq($top[1]); if (count($m) < 3 || $m[2][0] !== 0xA2) return null;
+  $top = ni_read($pkt, 0); if (!$top || $top[0] !== 0x30) return null; $m = ni_seq($top[1]); if (count($m) < 3) return null;
+  if ((int) ni_value(0x02, $m[0][1]) === 3) { if (count($m) < 4 || $m[3][0] !== 0x30) return null; $sc = ni_seq($m[3][1]); if (count($sc) < 3) return null;
+    $pdu = $sc[2]; if (!in_array($pdu[0], [0xA2, 0xA8], true)) return null; $p = ni_seq($pdu[1]); if (count($p) < 4) return null;
+    return ['id' => (int) ni_value(0x02, $p[0][1]), 'err' => $pdu[0] === 0xA8 ? 99 : (int) ni_value(0x02, $p[1][1]),
+      'vars' => $pdu[0] === 0xA8 ? [] : array_map(fn ($vb) => (function ($x) { return count($x) === 2 ? [ni_oidstr($x[0][1]), ni_value($x[1][0], $x[1][1])] : ['', null]; })(ni_seq($vb[1])), ni_seq($p[3][1]))]; }
+  if ($m[2][0] !== 0xA2) return null;
   $p = ni_seq($m[2][1]); if (count($p) < 4) return null; $vars = [];
   foreach (ni_seq($p[3][1]) as $vb) { $x = ni_seq($vb[1]); if (count($x) === 2) $vars[] = [ni_oidstr($x[0][1]), ni_value($x[1][0], $x[1][1])]; }
   return ['id' => (int) ni_value(0x02, $p[0][1]), 'err' => (int) ni_value(0x02, $p[1][1]), 'vars' => $vars];
@@ -138,6 +149,23 @@ function ni_upnp_fetch(array $found): array {   // [ip => [location => server]] 
   curl_multi_close($mh); return $out;
 }
 
+// A QNAP's own values (its MIB: 1.3.6.1.4.1.55062.1 · .10 storage, .12 system). The serial number is left out.
+const NI_QNAP = '1.3.6.1.4.1.55062.1';
+function ni_qnap(string $ip, string $c, int $ver): array {
+  $q = NI_QNAP; $sc = ['model' => "$q.12.3.0", 'firmware' => "$q.12.6.0", 'update' => "$q.12.7.0", 'cpuTemp' => "$q.12.10.0", 'sysTemp' => "$q.12.11.0",
+    'cpu' => "$q.12.12.0", 'memTotal' => "$q.12.13.0", 'memFree' => "$q.12.14.0", 'memAvail' => "$q.12.15.0", 'power' => "$q.12.19.0"];
+  $a = ni_ask(['x' => [$ip, ni_msg($c, 0xA0, $id = ni_id(), array_values($sc), 0, 0, $ver), $id]], 2.0)['x'] ?? null; if (!$a || $a['err']) return [];
+  $v = array_column($a['vars'], 1, 0); $out = []; foreach ($sc as $k => $o) if (isset($v[$o]) && $v[$o] !== null && $v[$o] !== '') $out[$k] = is_string($v[$o]) ? mb_substr(trim($v[$o]), 0, 80) : $v[$o];
+  if (!$out) return [];
+  $tbl = function (string $base, array $cols) use ($ip, $c, $ver): array { $col = []; foreach ($cols as $k => $n) $col[$k] = ni_column($ip, $c, "$base.$n", 64, $ver);
+    $rows = []; foreach (array_keys(reset($col) ?: []) as $i) { $r = []; foreach ($cols as $k => $n) if (isset($col[$k][$i])) $r[$k] = is_string($col[$k][$i]) ? mb_substr(trim($col[$k][$i]), 0, 60) : $col[$k][$i]; $rows[] = $r; } return $rows; };
+  $out['fans'] = $tbl("$q.12.9.1", ['name' => 2, 'rpm' => 3]);
+  $out['disks'] = $tbl("$q.10.2.1", ['model' => 4, 'status' => 7, 'temp' => 8, 'size' => 9]);
+  $out['vols'] = $tbl("$q.10.9.1", ['name' => 8, 'size' => 3, 'free' => 4, 'status' => 5]);
+  return $out;
+}
+function ni_is_qnap(array $sys): bool { return strpos((string) ($sys['oid'] ?? ''), '1.3.6.1.4.1.55062') === 0 || strpos((string) ($sys['oid'] ?? ''), '1.3.6.1.4.1.24681') === 0 || stripos((string) ($sys['descr'] ?? ''), 'qnap') !== false; }
+
 // SNMP v3 is on? An empty discovery request (no user): a v3 agent answers with a report that carries its engine id.
 function ni_v3(string $ip): ?string {
   $id = ni_id(); $usm = ni_tlv(0x30, ni_tlv(0x04, '') . ni_int(0) . ni_int(0) . ni_tlv(0x04, '') . ni_tlv(0x04, '') . ni_tlv(0x04, ''));
@@ -180,17 +208,24 @@ function ni_igd(array $igd, string $ip, array &$cnt, int $now): array {
 }
 
 // 🔎 one device, by hand (right-click › Test what it speaks): every SNMP version and community, UPnP, its web page. What works is kept for it.
-function ni_test(string $ip, array $extra = []): array {
+function ni_test(string $ip, array $extra = [], array $users = []): array {
   $s = ni_settings(); $rows = []; $now = time(); $comms = array_values(array_unique(array_merge($extra, $s['communities'], ['public', 'private'])));
   $found = null; foreach ([1 => 'v2c', 0 => 'v1'] as $v => $vn) { foreach ($comms as $c) { $x = ni_sys([$ip], [$c], $v); if ($x) { $found = [$c, $v, $x[$ip]]; break 2; } } }
+  $e = ni_v3($ip);
+  // v3 with a user and no passwords (noAuthNoPriv): each user name given, then the old saved one
+  if (!$found && $e !== null) foreach (array_values(array_unique(array_merge($users, isset($s['own'][$ip]['u']) ? [$s['own'][$ip]['u']] : []))) as $u) {
+    $x = ni_sys([$ip], ["$u|$e"], 3); if ($x) { $found = ["$u|$e", 3, $x[$ip], $u]; break; } }
   $shown = fn ($c) => in_array($c, ['public', 'private'], true) ? "“$c”" : 'your community';
-  $rows[] = $found ? ['what' => 'SNMP ' . ($found[1] ? 'v2c' : 'v1'), 'ok' => true, 'said' => 'answers with ' . $shown($found[0]) . ': ' . mb_substr(($found[2]['name'] ?? '') . ' · ' . ($found[2]['descr'] ?? ''), 0, 120)]
+  $rows[] = $found ? ['what' => 'SNMP ' . [0 => 'v1', 1 => 'v2c', 3 => 'v3'][$found[1]], 'ok' => true, 'said' => 'answers with ' . ($found[1] === 3 ? "user “{$found[3]}” (no passwords)" : $shown($found[0])) . ': ' . mb_substr(($found[2]['name'] ?? '') . ' · ' . ($found[2]['descr'] ?? ''), 0, 120)]
     : ['what' => 'SNMP v1 / v2c', 'ok' => false, 'said' => 'no answer with ' . count($comms) . ' communities (off, or another community)'];
-  $e = ni_v3($ip); $rows[] = $e !== null ? ['what' => 'SNMP v3', 'ok' => true, 'said' => 'on (needs a user name and passwords; engine ' . substr($e, 0, 24) . ')'] : ['what' => 'SNMP v3', 'ok' => false, 'said' => 'no answer'];
+  if (!$found || $found[1] !== 3) $rows[] = $e !== null ? ['what' => 'SNMP v3', 'ok' => true, 'said' => 'on: give its user name to read it' . ($users ? ' (that user did not answer: it may need passwords)' : '')] : ['what' => 'SNMP v3', 'ok' => false, 'said' => 'no answer'];
   $ni = jread('netinfo', ['devices' => []]); $cnt = jread('netinfo-counters', []);
-  if ($found) { $all = jread('netinfo-settings', []); $all['own'][$ip] = ['c' => $found[0], 'v' => $found[1]]; jwrite('netinfo-settings', $all);
-    $ifs = ni_ifs($ip, $found[0], $cnt, $now, $found[1]); $ni['devices'][$ip]['snmp'] = ['sys' => array_diff_key($found[2], ['community' => 1]), 'c' => 'own', 'v' => $found[1], 'at' => $now, 'ifs' => $ifs];
-    $rows[] = ['what' => 'Interfaces', 'ok' => (bool) $ifs, 'said' => $ifs ? count($ifs) . ' ports read (traffic shows from the next read, in 5 minutes)' : 'none given']; }
+  if ($found) { $all = jread('netinfo-settings', []); $all['own'][$ip] = ['c' => $found[0], 'v' => $found[1]] + ($found[1] === 3 ? ['u' => $found[3]] : []); jwrite('netinfo-settings', $all);
+    $ifs = ni_ifs($ip, $found[0], $cnt, $now, $found[1]); $sys = array_diff_key($found[2], ['community' => 1]);
+    $ni['devices'][$ip]['snmp'] = ['sys' => $sys, 'c' => 'own', 'v' => $found[1], 'at' => $now, 'ifs' => $ifs];
+    $rows[] = ['what' => 'Interfaces', 'ok' => (bool) $ifs, 'said' => $ifs ? count($ifs) . ' ports read (traffic shows from the next read, in 5 minutes)' : 'none given'];
+    if (ni_is_qnap($sys)) { $qn = ni_qnap($ip, $found[0], $found[1]); if ($qn) $ni['devices'][$ip]['snmp']['qnap'] = $qn;
+      $rows[] = ['what' => 'QNAP', 'ok' => (bool) $qn, 'said' => $qn ? trim(($qn['model'] ?? '') . ' · ' . count($qn['disks'] ?? []) . ' disks, ' . count($qn['vols'] ?? []) . ' volumes, ' . count($qn['fans'] ?? []) . ' fans' . (isset($qn['cpuTemp']) ? " · CPU {$qn['cpuTemp']} °C" : '')) : 'its own values did not answer']; } }
   $up = ni_upnp_fetch([$ip => ni_upnp_direct($ip)]);
   if (isset($up[$ip])) { $u = $up[$ip]; $ni['devices'][$ip]['upnp'] = $u + ['at' => $now];
     $rows[] = ['what' => 'UPnP', 'ok' => true, 'said' => trim(($u['name'] ?? '') . ' · ' . ($u['maker'] ?? '') . ' ' . ($u['model'] ?? ''), ' ·')];
@@ -223,8 +258,12 @@ function netinfo_task(): string {
       $cnt = jread('netinfo-counters', []); $n = 0;
       foreach ($D as $ip => &$x) { if (empty($x['snmp']) || ($x['snmp']['miss'] ?? 0) >= 3 || $n >= 24) continue; $n++;
         $own = $s['own'][$ip] ?? null; $c = $own ? (string) $own['c'] : ($s['communities'][(int) ($x['snmp']['c'] ?? 0)] ?? $s['communities'][0]); $v = $own ? (int) ($own['v'] ?? 1) : 1;
-        $sys = ni_sys([$ip], [$c], $v); if (!$sys) { $x['snmp']['quiet'] = ($x['snmp']['quiet'] ?? 0) + 1; continue; }
-        $x['snmp']['sys'] = array_diff_key($sys[$ip], ['community' => 1]); $x['snmp']['quiet'] = 0; $x['snmp']['at'] = $now; $x['snmp']['ifs'] = ni_ifs($ip, $c, $cnt, $now, $v); }
+        $sys = ni_sys([$ip], [$c], $v);
+        if (!$sys && $v === 3 && !empty($own['u']) && ($e = ni_v3((string) $ip)) !== null) { $c = "{$own['u']}|$e"; $sys = ni_sys([$ip], [$c], 3);   // (a new engine id after a restart)
+          if ($sys) { $all = jread('netinfo-settings', []); $all['own'][$ip]['c'] = $c; jwrite('netinfo-settings', $all); } }
+        if (!$sys) { $x['snmp']['quiet'] = ($x['snmp']['quiet'] ?? 0) + 1; continue; }
+        $x['snmp']['sys'] = array_diff_key($sys[$ip], ['community' => 1]); $x['snmp']['quiet'] = 0; $x['snmp']['at'] = $now; $x['snmp']['ifs'] = ni_ifs($ip, $c, $cnt, $now, $v);
+        if (ni_is_qnap($x['snmp']['sys'])) { $qn = ni_qnap((string) $ip, $c, $v); if ($qn) $x['snmp']['qnap'] = $qn; } }
       // routers that answer UPnP IGD: their internet counters, every 5 minutes too
       foreach ($D as $ip => &$x) if (!empty($x['upnp']['igd'])) { $g = ni_igd($x['upnp']['igd'], (string) $ip, $cnt, $now); if ($g) $x['igd'] = $g; } unset($x);
       unset($x); jwrite('netinfo-counters', $cnt); $ni['snmpAt'] = $now; if ($n) $said[] = "$n read by SNMP";
