@@ -1,6 +1,6 @@
 #!/bin/sh
 # craft-trace: traces the routes PluginsCraft asks for (data/trace-targets.txt, one address per line, written by the routes task)
-# every 5 minutes into data/trace/<address>.txt, and pings the probes (data/ping-targets.txt, written by the probes task: RIPE Atlas
+# (all hourly, failed or new ones every 5 minutes) into data/trace/<address>.txt, and pings the probes (the same: hourly, failed ones every 5 minutes) (data/ping-targets.txt, written by the probes task: RIPE Atlas
 # anchors, servers meant to be measured) into data/ping/<address>.txt. It runs as root in its own small container: tracing and ping need raw sockets.
 # ICMP probes (-I, like Windows tracert): many networks drop the UDP ones at their edge.
 # Traces one at a time: busybox traceroute copies running together use the same ports and mix up each other's answers.
@@ -45,12 +45,21 @@ probe_up() {
 }
 probe_up
 while true; do
+  NOW=$(date +%s)
+  # the world probes: all of them hourly; between, only the ones that failed (or are new) every pass (5 minutes)
   if [ -f "$D/ping-targets.txt" ]; then
-    grep -Eo '^[0-9.]+' "$D/ping-targets.txt" | xargs -P 16 -n 1 sh -c 'timeout -s KILL 15 ping -c 3 -W 2 -q "$1" > "/app/data/ping/$1.tmp" 2>&1; mv "/app/data/ping/$1.tmp" "/app/data/ping/$1.txt"; chmod 644 "/app/data/ping/$1.txt"' _
-    date +%s > "$D/ping/.beat"
+    if [ $((NOW - $(cat "$D/ping/.full" 2>/dev/null || echo 0))) -ge 3600 ]; then LIST=$(grep -Eo '^[0-9.]+' "$D/ping-targets.txt"); echo "$NOW" > "$D/ping/.full"
+    else LIST=$(for ip in $(grep -Eo '^[0-9.]+' "$D/ping-targets.txt"); do f="$D/ping/$ip.txt"; if [ ! -f "$f" ] || grep -q ' 100% packet loss' "$f"; then echo "$ip"; fi; done); fi
+    if [ -n "$LIST" ]; then
+      echo "$LIST" | xargs -P 16 -n 1 sh -c 'timeout -s KILL 15 ping -c 3 -W 2 -q "$1" > "/app/data/ping/$1.tmp" 2>&1; mv "/app/data/ping/$1.tmp" "/app/data/ping/$1.txt"; chmod 644 "/app/data/ping/$1.txt"' _
+      date +%s > "$D/ping/.beat"
+    fi
   fi
+  # the route traces: all hourly; between, only new ones (no trace yet) or ones that reached nothing
   if [ -f "$D/trace-targets.txt" ]; then
+    FULL=0; [ $((NOW - $(cat "$D/trace/.full" 2>/dev/null || echo 0))) -ge 3600 ] && { FULL=1; echo "$NOW" > "$D/trace/.full"; }
     for ip in $(grep -Eo '^[0-9a-fA-F.:]+' "$D/trace-targets.txt"); do
+      if [ "$FULL" = 0 ] && [ -s "$D/trace/$ip.txt" ] && grep -q "$ip" "$D/trace/$ip.txt" && tail -1 "$D/trace/$ip.txt" | grep -q ' ms'; then continue; fi
       timeout -s KILL 60 traceroute -I -n -m 18 -w 1 -q 1 "$ip" > "$D/trace/$ip.tmp" 2>&1
       mv "$D/trace/$ip.tmp" "$D/trace/$ip.txt"; chmod 644 "$D/trace/$ip.txt"
     done
