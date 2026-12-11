@@ -5,6 +5,10 @@
    Per address: TCP connects to the ports (all at once), ICMP ping (craft-trace pings data/scan-targets.txt into data/scan-ping/),
    the MAC from the ARP table (/proc/net/arp: only this server's own network segment), IPv6 neighbours (ip -6 neigh, same segment),
    the reverse name (PTR, a few new ones a pass, kept in data/device-names.json) and the maker (data/oui.json, built once from IEEE's list).
+   IPv6 (a /64 is far too big to sweep, so it is found, not swept): craft-trace pings ff02::1 (all IPv6 devices on the segment answer,
+   and the neighbour list fills) and each device's likely stable address (its prefix + the EUI-64 ending made from its MAC, and fe80::
+   the same) from data/scan-v6-targets.txt; the neighbour list then gives MAC → addresses. Devices seen only on IPv6 get their own
+   card (key "v6:<mac>"). Each device's stable IPv6 is port-checked too: a port open on a global IPv6 address is not behind NAT.
    Result: data/devices.json (private: served only to the owner and admins through server/api.php). Only private ranges are scanned. */
 declare(strict_types=1);
 require_once __DIR__ . '/../server/common.php';
@@ -30,10 +34,41 @@ function scan_settings(): array { $s = jread('scan', []) + ['ranges' => [], 'por
 // only home-network addresses: 10/8, 172.16/12, 192.168/16, 100.64/10 (the provider's shared space is left out on purpose: not yours)
 function scan_private(string $ip): bool { return (bool) preg_match('/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/', $ip) && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false; }
 
+// IPv6 helpers
+function scan_is6(string $a): bool { return strpos($a, ':') !== false; }
+function scan_host(string $a): string { return scan_is6($a) ? "[$a]" : $a; }   // (for tcp:// and URLs)
+// link = fe80::/10 (this segment only), ula = fc00::/7 (home-only, like 192.168.x), global = 2000::/3 (on the internet: no NAT in front)
+function scan_kind6(string $a): string { $b = @inet_pton($a); if ($b === false || strlen($b) !== 16) return '';
+  $f = ord($b[0]); if ($f === 0xfe && (ord($b[1]) & 0xc0) === 0x80) return 'link'; if (($f & 0xfe) === 0xfc) return 'ula'; return ($f & 0xe0) === 0x20 ? 'global' : 'other'; }
+// the EUI-64 ending made from a MAC (u/l bit flipped, ff:fe in the middle), e.g. 0211:22ff:fe33:4455
+function scan_tail(string $mac): string { $b = array_map('hexdec', explode(':', $mac)); if (count($b) !== 6) return ''; $b[0] ^= 0x02;
+  return sprintf('%02x%02x:%02xff:fe%02x:%02x%02x', $b[0], $b[1], $b[2], $b[3], $b[4], $b[5]); }
+// this server's own IPv6 addresses: interface, kind, and the /64 prefix (container bridges left out)
+function scan_own6(): array {
+  $out = []; if (!function_exists('shell_exec')) return $out;
+  foreach (explode("\n", (string) @shell_exec('ip -6 -o addr show 2>/dev/null')) as $l) {
+    if (!preg_match('~^\d+:\s+(\S+)\s+inet6\s+([0-9a-f:]+)/(\d+)~i', trim($l), $m) || preg_match('/^(lo|docker|lxc|veth|virbr|br-[0-9a-f]|tun|tap|wg)/', $m[1])) continue;
+    $b = @inet_pton($m[2]); if ($b === false) continue; $k = scan_kind6($m[2]);
+    $out[] = ['if' => $m[1], 'a' => strtolower($m[2]), 'len' => (int) $m[3], 'kind' => $k, 'prefix' => inet_ntop(substr($b, 0, 8) . str_repeat("\0", 8))];
+  }
+  return $out;
+}
+// an IPv6 line in the box: one address, or a short range in the last part (fd00::10-ff); home-only (fe80::, fd/fc) or inside this server's own prefixes
+function scan_expand6(string $r, ?string &$why): ?array {
+  $a = $r; $to = null; if (preg_match('~^([0-9a-f:]+:)([0-9a-f]{1,4})-([0-9a-f]{1,4})$~i', $r, $m)) { $a = $m[1] . $m[2]; $to = hexdec($m[3]); }
+  $b = @inet_pton($a); if ($b === false || strlen($b) !== 16) { $why = "$r: not an IPv6 address"; return null; }
+  $k = scan_kind6($a); $p64 = substr($b, 0, 8);
+  if ($k === 'global' && !in_array(inet_ntop($p64 . str_repeat("\0", 8)), array_column(scan_own6(), 'prefix'), true)) { $why = "$r: global IPv6 only inside this server’s own prefixes"; return null; }
+  if (!in_array($k, ['link', 'ula', 'global'], true)) { $why = "$r: not a home IPv6 address"; return null; }
+  $from = unpack('n', substr($b, 14, 2))[1]; $to = $to ?? $from; if ($to < $from) { $why = "$r: not a range"; return null; }
+  $out = []; for ($i = $from; $i <= $to; $i++) $out[] = inet_ntop(substr($b, 0, 14) . pack('n', $i)); return $out;
+}
+
 // "192.168.43.0/24", "192.168.43.10-60", "192.168.43.10-192.168.43.60" or one address → the addresses (null: not allowed / too many).
 // A line may name its own ports after the range ("192.168.43.50 8006 9443"): those go in $lp (address → ports) for that line's addresses.
 function scan_line_ports(string $line, ?string &$range = null): array {
-  $t = preg_split('/[\s,;:]+/', trim($line)); $range = (string) array_shift($t);
+  // (192.168.1.50:8006 works too; an IPv6 line's colons are its own, so there only spaces, commas and ; split)
+  $t = preg_split(preg_match('/^[0-9.\/-]+(:|\s|$)/', trim($line)) ? '/[\s,;:]+/' : '/[\s,;]+/', trim($line)); $range = (string) array_shift($t);
   return array_values(array_unique(array_filter(array_map('intval', $t), fn ($p) => $p > 0 && $p < 65536)));
 }
 function scan_expand(array $ranges, ?string &$why = null, ?array &$lp = null): ?array {
@@ -46,7 +81,10 @@ function scan_expand(array $ranges, ?string &$why = null, ?array &$lp = null): ?
     elseif (preg_match('~^(\d+\.\d+\.\d+\.)(\d+)-(\d+)$~', $r, $m)) { $a = ip2long($m[1] . $m[2]); $b = ip2long($m[1] . $m[3]); }
     elseif (preg_match('~^(\d+\.\d+\.\d+\.\d+)-(\d+\.\d+\.\d+\.\d+)$~', $r, $m)) { $a = ip2long($m[1]); $b = ip2long($m[2]); }
     elseif (filter_var($r, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) { $a = $b = ip2long($r); }
-    else { $why = "$r: not a range (192.168.43.0/24, 192.168.43.10-60 or one address)"; return null; }
+    elseif (strpos($r, ':') !== false) { $l6 = scan_expand6($r, $why); if ($l6 === null) return null;
+      foreach ($l6 as $x) { $out[$x] = true; if ($own) $lp[$x] = array_values(array_unique(array_merge($lp[$x] ?? [], $own))); }
+      if (count($out) > SCAN_MAX) { $why = 'more than ' . SCAN_MAX . ' addresses: scan a smaller range'; return null; } continue; }
+    else { $why = "$r: not a range (192.168.43.0/24, 192.168.43.10-60, one address, or IPv6: fd00::10 or fd00::10-ff)"; return null; }
     if ($a === false || $b === false || $b < $a) { $why = "$r: not a range"; return null; }
     if (!scan_private(long2ip($a)) || !scan_private(long2ip($b))) { $why = "$r: home-network addresses only (10.x, 172.16–31.x, 192.168.x)"; return null; }
     for ($i = $a; $i <= $b; $i++) { $out[long2ip($i)] = true; if ($own) $lp[long2ip($i)] = array_values(array_unique(array_merge($lp[long2ip($i)] ?? [], $own))); if (count($out) > SCAN_MAX) { $why = 'more than ' . SCAN_MAX . ' addresses: scan a smaller range'; return null; } }
@@ -67,7 +105,7 @@ function scan_ports(array $ips, array $ports, float $wait = 1.5, ?array &$rtt = 
       foreach ($r as $ip => $ms) $rtt[$ip] = min($rtt[$ip] ?? $ms, $ms); }
     foreach ($open as &$l) sort($l); unset($l); return $open; }
   $socks = []; $open = array_fill_keys($ips, []); $t0 = microtime(true);
-  foreach ($ips as $ip) foreach ($ports as $p) { $s = @stream_socket_client("tcp://$ip:$p", $en, $es, $wait, STREAM_CLIENT_CONNECT | STREAM_CLIENT_ASYNC_CONNECT); if ($s) { stream_set_blocking($s, false); $socks["$ip|$p"] = $s; } }
+  foreach ($ips as $ip) foreach ($ports as $p) { $s = @stream_socket_client('tcp://' . scan_host($ip) . ":$p", $en, $es, $wait, STREAM_CLIENT_CONNECT | STREAM_CLIENT_ASYNC_CONNECT); if ($s) { stream_set_blocking($s, false); $socks["$ip|$p"] = $s; } }
   while ($socks && microtime(true) - $t0 < $wait) { $w = $socks; $r = $e = null; if (@stream_select($r, $w, $e, 0, 50000) === false) break;
     $ms = (int) round((microtime(true) - $t0) * 1000);
     foreach ($w as $s) { $k = array_search($s, $socks, true); [$ip, $p] = explode('|', $k);
@@ -90,7 +128,7 @@ function scan_web(array $targets): array {   // [ip => [ports]] → [ip => [ {po
   $out = []; if (!$targets || !function_exists('curl_multi_init')) return $out;
   $mh = curl_multi_init(); $hs = []; $hdr = [];
   foreach ($targets as $ip => $ports) foreach ($ports as $p) {
-    $url = (in_array($p, SCAN_WEB_TLS, true) ? 'https' : 'http') . "://$ip:$p/"; $h = curl_init($url); $k = "$ip|$p"; $hdr[$k] = ['server' => '', 'where' => ''];
+    $url = (in_array($p, SCAN_WEB_TLS, true) ? 'https' : 'http') . '://' . scan_host($ip) . ":$p/"; $h = curl_init($url); $k = "$ip|$p"; $hdr[$k] = ['server' => '', 'where' => ''];
     curl_setopt_array($h, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 2, CURLOPT_TIMEOUT => 2, CURLOPT_CERTINFO => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_SSL_VERIFYPEER => false, CURLOPT_SSL_VERIFYHOST => 0,
       CURLOPT_RANGE => '0-8191', CURLOPT_USERAGENT => 'PluginsCraft-NetScan/1.0', CURLOPT_ENCODING => '',
       CURLOPT_HEADERFUNCTION => function ($c, $line) use (&$hdr, $k) { if (preg_match('/^Server:\s*(.+)$/i', trim($line), $m)) $hdr[$k]['server'] = mb_substr(trim($m[1]), 0, 80);
@@ -114,21 +152,43 @@ function scan_arp(): array {
   return $out;
 }
 
-// IPv6 neighbours: MAC → their global addresses (link-local fe80:: left out: it never leaves the segment)
+// IPv6 neighbours: MAC → [{a, if, state}] (link-local fe80:: kept too: it is how a device with no global address is seen at all)
+// (REACHABLE / DELAY / PROBE = answered just now; STALE = known, not checked lately)
 function scan_neigh6(): array {
   $out = []; if (!function_exists('shell_exec')) return $out;
   foreach (explode("\n", (string) @shell_exec('ip -6 neigh show 2>/dev/null')) as $l) {
-    if (!preg_match('~^([0-9a-f:]+)\s.*lladdr\s+([0-9a-f:]{17})\s+(\S+)~i', trim($l), $m) || in_array(strtoupper($m[3]), ['FAILED', 'INCOMPLETE'], true)) continue;
-    if (preg_match('/^fe80:/i', $m[1])) continue; $out[strtolower($m[2])][] = strtolower($m[1]);
+    if (!preg_match('~^([0-9a-f:]+)\s+dev\s+(\S+).*lladdr\s+([0-9a-f:]{17})\s+(\S+)~i', trim($l), $m) || in_array(strtoupper($m[4]), ['FAILED', 'INCOMPLETE'], true)) continue;
+    if (preg_match('/^(lo|docker|lxc|veth|virbr|br-[0-9a-f]|tun|tap|wg)/', $m[2])) continue;
+    $out[strtolower($m[3])][] = ['a' => strtolower($m[1]), 'if' => $m[2], 'state' => strtoupper($m[4])];
   }
   return $out;
+}
+// a ping result for an IPv6 address (craft-trace: data/scan-ping6/<address with : as _>.txt); hop limit like TTL
+function scan_ping6(string $a, int $since): ?array {
+  $f = pc_data() . '/scan-ping6/' . str_replace(':', '_', $a) . '.txt'; if (!is_file($f) || filemtime($f) < $since) return null;
+  $t = (string) file_get_contents($f); $loss = preg_match('/(\d+)% packet loss/', $t, $m) ? (int) $m[1] : 100;
+  return ['up' => $loss < 100, 'ms' => preg_match('~= [\d.]+/([\d.]+)/~', $t, $m) ? round((float) $m[1], 1) : null];
+}
+// what craft-trace pings on IPv6 (every 5 minutes at most): ff02::1 on each interface (all devices answer), and per device
+// its likely stable addresses (each own /64 + its EUI-64 ending; fe80:: + the same) and the addresses already seen
+function scan_targets6(array $D, array $own6): void {
+  $l = []; $ifs = array_values(array_unique(array_column($own6, 'if')));
+  foreach ($ifs as $if) { $l[] = "ff02::1 $if"; }
+  $pre = array_values(array_unique(array_column(array_filter($own6, fn ($o) => $o['kind'] !== 'link' && $o['len'] <= 64), 'prefix')));
+  foreach ($D as $d) {
+    foreach ((array) ($d['v6'] ?? []) as $x) if (is_array($x)) $l[] = $x['a'] . (($x['kind'] ?? '') === 'link' && !empty($x['if']) ? ' ' . $x['if'] : '');
+    $mac = (string) ($d['mac'] ?? ''); if ($mac === '' || (hexdec(substr($mac, 0, 2)) & 0x02)) continue; $t = scan_tail($mac); if ($t === '') continue;
+    foreach ($pre as $p) { $x = @inet_pton(rtrim($p, ':') . '::' . $t); if ($x !== false) $l[] = inet_ntop($x); }
+    foreach ($ifs as $if) $l[] = "fe80::$t $if";
+  }
+  $l = array_slice(array_values(array_unique($l)), 0, 800);
+  $f = pc_data() . '/scan-v6-targets.txt'; $new = implode("\n", $l) . "\n"; if (@file_get_contents($f) !== $new || time() - (int) @filemtime($f) >= 240) file_put_contents($f, $new);
 }
 
 // an IPv6 address made from this MAC (EUI-64: the stable kind, it keeps its ending)
 function scan_eui64(string $v6, string $mac): bool {
-  $b = array_map('hexdec', explode(':', $mac)); if (count($b) !== 6) return false; $b[0] ^= 0x02;
-  $tail = sprintf('%02x%02x:%02xff:fe%02x:%02x%02x', $b[0], $b[1], $b[2], $b[3], $b[4], $b[5]);
-  $full = inet_pton($v6); if ($full === false) return false; $h = bin2hex(substr($full, 8));
+  $tail = scan_tail($mac); if ($tail === '') return false;
+  $full = @inet_pton($v6); if ($full === false) return false; $h = bin2hex(substr($full, 8));
   return $h === str_replace(':', '', $tail);
 }
 
@@ -173,7 +233,7 @@ function scan_ping(string $ip, int $since): ?array {
 function scan_targets(array $ips = []): void {
   $kept = array_keys(array_filter(jread('devices', ['devices' => []])['devices'], fn ($d) => !empty($d['keep']) || !empty($d['watch'])));
   if (!$ips) { $st = jread('scan-state', []); if (($st['job']['state'] ?? '') === 'run') $ips = array_slice(scan_expand($st['job']['ranges']) ?: [], (int) $st['job']['i'], 2 * SCAN_SLICE); }
-  $all = array_values(array_unique(array_merge($ips, $kept))); file_put_contents(pc_data() . '/scan-targets.txt', $all ? implode("\n", $all) . "\n" : '');
+  $all = array_values(array_filter(array_unique(array_merge($ips, $kept)), fn ($x) => !scan_is6((string) $x) && !str_starts_with((string) $x, 'v6:'))); file_put_contents(pc_data() . '/scan-targets.txt', $all ? implode("\n", $all) . "\n" : '');
 }
 
 function scan_start(array $ranges, string $by = 'schedule', ?string &$why = null, array $ports = []): bool {
@@ -187,24 +247,34 @@ function scan_task(): string {
   $said = scan_build_oui();
   if ((!$job || $job['state'] !== 'run') && $s['on'] && $now - (int) ($st['done'] ?? 0) >= $s['every'] && scan_start($s['ranges'])) { $st = jread('scan-state', []); $job = $st['job']; }
   $dev = jread('devices', ['at' => 0, 'devices' => []]); $D = &$dev['devices']; $oui = null; $names = jread('device-names', []); $newNames = 0;
-  $arp = scan_arp(); $n6 = scan_neigh6();
+  $arp = scan_arp(); $n6 = scan_neigh6(); $own6 = scan_own6(); $since6 = (int) ($st['at6'] ?? 0);
+  $rev6 = []; foreach ($n6 as $m => $xs) foreach ($xs as $x) $rev6[$x['a']] = $m;   // (address → MAC: an IPv6 line in the box finds its device)
+  // IPv6: every address seen for this MAC: kind, interface, first and last seen, ping; the stable one first (made from its MAC, else the oldest global or home one)
+  $merge6 = function (array &$d) use ($n6, $now, $since6) {
+    $v6 = []; foreach ((array) ($d['v6'] ?? []) as $x) if (is_array($x)) $v6[$x['a']] = $x + ['kind' => scan_kind6($x['a'])];
+    foreach ($n6[$d['mac']] ?? [] as $x) { $a = $x['a']; $v6[$a] = ['a' => $a, 'kind' => scan_kind6($a), 'if' => $x['if'], 'first' => $v6[$a]['first'] ?? $now,
+      'last' => in_array($x['state'], ['REACHABLE', 'DELAY', 'PROBE'], true) ? $now : ($v6[$a]['last'] ?? $now), 'eui' => $d['mac'] !== '' && scan_eui64($a, $d['mac']), 'ms' => $v6[$a]['ms'] ?? null]; }
+    foreach ($v6 as $a => &$x) { $p = scan_ping6($a, $since6 ?: $now - 600); if ($p) { $x['ms'] = $p['ms']; if ($p['up']) $x['last'] = $now; } } unset($x);
+    $v6 = array_filter($v6, fn ($x) => $now - $x['last'] < 7 * 86400);
+    $rank = ['global' => 0, 'ula' => 1, 'link' => 2, 'other' => 3, '' => 3];
+    uasort($v6, fn ($x, $y) => [$rank[$x['kind']] ?? 3, empty($x['eui']), $x['first'] ?? 0] <=> [$rank[$y['kind']] ?? 3, empty($y['eui']), $y['first'] ?? 0]); $d['v6'] = array_values($v6);
+    $d['stable6'] = $d['v6'][0]['a'] ?? '';
+    // a temporary (privacy) address: global, not from the MAC; it changes about daily, so it is not the one to watch
+    foreach ($d['v6'] as &$x) $x['temp'] = $x['kind'] === 'global' && empty($x['eui']) && $x['a'] !== $d['stable6']; unset($x);
+  };
   $since = ($job['state'] ?? '') === 'run' ? (int) $job['started'] : $now - 600;   // (seen since then at its old address = one device with two addresses, not a move)
-  $touch = function (string $ip, bool $up, array $ports = [], ?array $ping = null) use (&$D, $now, &$arp, $n6, &$oui, $since) {
+  $touch = function (string $ip, bool $up, array $ports = [], ?array $ping = null) use (&$D, $now, &$arp, $n6, &$oui, $since, $rev6, $merge6) {
     $d = $D[$ip] ?? ['ip' => $ip, 'v6' => [], 'mac' => '', 'vendor' => '', 'ptr' => '', 'name' => '', 'ports' => [], 'alive' => false, 'first' => $now, 'last' => 0, 'seen' => 0, 'keep' => false, 'publish' => false, 'watch' => false, 'ms' => null, 'was' => [], 'myports' => []];
     // the same device on a new address (DHCP gave it another one): known by its MAC, so its card moves here with its name and ticks
     // (a private random MAC is not followed: a phone makes a new one per network, and it can change)
-    $mac = $arp[$ip] ?? ''; if ($mac !== '' && !(hexdec(substr($mac, 0, 2)) & 0x02) && ($d['mac'] ?? '') !== $mac)
+    $mac = $arp[$ip] ?? ''; if ($mac !== '' && !scan_is6($ip) && !(hexdec(substr($mac, 0, 2)) & 0x02) && ($d['mac'] ?? '') !== $mac)
       foreach ($D as $j => $o) if ($j !== $ip && ($o['mac'] ?? '') === $mac && (int) ($o['last'] ?? 0) < $since && ($arp[$j] ?? '') !== $mac) { $d = ['ip' => $ip, 'ptr' => '', 'ports' => [], 'was' => array_slice(array_merge([$j], (array) ($o['was'] ?? [])), 0, 8)] + $o; unset($D[$j]); break; }
     if (isset($arp[$ip])) { $up = true; if ($d['mac'] !== $arp[$ip]) { $d['mac'] = $arp[$ip]; $d['vendor'] = scan_vendor($d['mac'], $oui); } }
+    elseif (scan_is6($ip) && isset($rev6[$ip]) && $d['mac'] !== $rev6[$ip]) { $d['mac'] = $rev6[$ip]; $d['vendor'] = scan_vendor($d['mac'], $oui); }
     elseif ($d['mac'] !== '' && $d['vendor'] === '') $d['vendor'] = scan_vendor($d['mac'], $oui);
     if ($up) { $d['ports'] = $ports ?: $d['ports']; $d['last'] = $now; $d['seen']++; }
     if ($ping) { $d['ms'] = $ping['ms']; if ($ping['ttl']) { $d['ttl'] = $ping['ttl']; $d['os'] = $ping['ttl'] <= 64 ? 'Linux, macOS or Android' : ($ping['ttl'] <= 128 ? 'Windows' : 'network gear'); } }
-    // IPv6: every address seen for this MAC, with when it was first and last seen (the oldest one, or the EUI-64 one, is the stable one)
-    if ($d['mac'] !== '' && isset($n6[$d['mac']])) { $v6 = []; foreach ((array) $d['v6'] as $x) if (is_array($x)) $v6[$x['a']] = $x;
-      foreach ($n6[$d['mac']] as $a) $v6[$a] = ['a' => $a, 'first' => $v6[$a]['first'] ?? $now, 'last' => $now, 'eui' => scan_eui64($a, $d['mac'])];
-      $v6 = array_filter($v6, fn ($x) => $now - $x['last'] < 7 * 86400);
-      uasort($v6, fn ($x, $y) => [$y['eui'], $x['first']] <=> [$x['eui'], $y['first']]); $d['v6'] = array_values($v6); }
-    $d['stable6'] = $d['v6'][0]['a'] ?? '';
+    $merge6($d);
     $d['alive'] = $up; return $D[$ip] = $d;
   };
   if ($job && $job['state'] === 'run') {
@@ -235,13 +305,31 @@ function scan_task(): string {
     $since = (int) ($st['at'] ?? 0); foreach (array_keys($D) as $ip) { $p = scan_ping($ip, $since); if ($p || isset($arp[$ip])) $touch($ip, ($p['up'] ?? false) || isset($arp[$ip]), [], $p); }
     $said = $said ?: count(array_filter($D, fn ($d) => $d['alive'])) . ' of ' . count($D) . ' devices seen';
   }
+  // IPv6 for every device each pass (the neighbour list changes between scans), and devices seen only on IPv6: their own card, key v6:<mac>
+  $macs = []; foreach ($D as $k => &$d) { if (!str_starts_with((string) $k, 'v6:')) { $merge6($d); if ($d['mac'] !== '') $macs[$d['mac']] = $k; } } unset($d);
+  foreach ($n6 as $mac => $xs) {
+    $k = "v6:$mac"; if (isset($macs[$mac])) { if (isset($D[$k])) { foreach (['name', 'keep', 'watch', 'publish', 'myports'] as $f) if (empty($D[$macs[$mac]][$f]) && !empty($D[$k][$f])) $D[$macs[$mac]][$f] = $D[$k][$f]; unset($D[$k]); } continue; }   // (now known on IPv4 too: one card)
+    $fresh = (bool) array_filter($xs, fn ($x) => in_array($x['state'], ['REACHABLE', 'DELAY', 'PROBE'], true));
+    $d = $D[$k] ?? ['ip' => '', 'v6only' => true, 'v6' => [], 'mac' => $mac, 'vendor' => scan_vendor($mac, $oui), 'ptr' => '', 'name' => '', 'ports' => [], 'alive' => false, 'first' => $now, 'last' => 0, 'seen' => 0, 'keep' => false, 'publish' => false, 'watch' => false, 'ms' => null, 'was' => [], 'myports' => []];
+    $merge6($d); $d['ip'] = $d['stable6']; $up = $fresh || (bool) array_filter($d['v6'], fn ($x) => ($x['last'] ?? 0) === $now);
+    if ($up) { $d['last'] = $now; $d['seen']++; } $d['alive'] = $up; $D[$k] = $d;
+  }
+  foreach ($D as $k => &$d) if (str_starts_with((string) $k, 'v6:') && !isset($n6[$d['mac']])) { $merge6($d); $d['ip'] = $d['stable6'] ?: $d['ip']; $d['alive'] = (bool) array_filter($d['v6'], fn ($x) => ($x['last'] ?? 0) === $now); } unset($d);
+  // ports on each device's stable IPv6 (global or home, not fe80::), 32 a pass, each every 6 hours: a port open on a GLOBAL address has no NAT in front of it
+  $p6 = []; foreach ($D as $k => $d) { $a = $d['stable6'] ?? ''; if ($a === '' || !in_array(scan_kind6($a), ['global', 'ula'], true) || $now - (int) ($d['ports6At'] ?? 0) < 21600) continue;
+    $p6[$k] = $a; if (count($p6) >= 32) break; }
+  if ($p6) { $pp = array_values(array_unique(array_map('intval', array_merge(($job['ports'] ?? []) ?: $s['ports'], SCAN_PING_PORTS)))); $r6 = [];
+    $o6 = scan_ports(array_values($p6), $pp, 1.5, $r6);
+    foreach ($p6 as $k => $a) { $D[$k]['ports6'] = $o6[$a] ?? []; $D[$k]['ports6At'] = $now; $D[$k]['tcpms6'] = $r6[$a] ?? null; $D[$k]['ports6On'] = $a; if (isset($r6[$a]) && !empty($D[$k]['v6only'])) { $D[$k]['alive'] = true; $D[$k]['last'] = $now; } } }
+  if ($now - $since6 >= 240) { scan_targets6($D, $own6); $st['at6'] = $now; }
   // names: a few new reverse names a pass (a missing one is asked again after a day)
   foreach ($D as $ip => &$d) {
     $c = $names[$ip] ?? null; if ($c && ($c['n'] !== '' || $now - $c['at'] < 86400)) { $d['ptr'] = $c['n']; continue; }
-    if ($newNames >= 6 || !$d['alive']) continue; $newNames++; $h = @gethostbyaddr($ip); $names[$ip] = ['n' => $h && $h !== $ip ? $h : '', 'at' => $now]; $d['ptr'] = $names[$ip]['n'];
+    if ($newNames >= 6 || !$d['alive'] || ($d['ip'] ?? '') === '') continue; $newNames++; $h = @gethostbyaddr($d['ip']); $names[$ip] = ['n' => $h && $h !== $ip ? $h : '', 'at' => $now]; $d['ptr'] = $names[$ip]['n'];
   } unset($d);
   foreach ($D as $ip => $d) if (!$d['keep'] && !$d['watch'] && $now - max($d['last'], $d['first']) > SCAN_FORGET) unset($D[$ip]);
-  uksort($D, fn ($a, $b) => ip2long($a) <=> ip2long($b));
+  $sk = fn ($k) => filter_var($k, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? [0, ip2long($k), ''] : (scan_is6((string) $k) && !str_starts_with((string) $k, 'v6:') ? [1, 0, inet_pton($k)] : [2, 0, (string) $k]);
+  uksort($D, fn ($a, $b) => $sk((string) $a) <=> $sk((string) $b));
   // ticks and names set in the card while this pass ran win (read again just before writing)
   foreach (jread('devices', ['devices' => []])['devices'] as $ip => $o) if (isset($D[$ip])) foreach (['keep', 'publish', 'watch', 'name', 'myports'] as $k) if (array_key_exists($k, $o)) $D[$ip][$k] = $o[$k];
   unset($D); $dev['at'] = $now; $dev['range'] = implode(', ', $job['ranges'] ?? $s['ranges']);

@@ -67,8 +67,8 @@ switch ($do) {
     out(200, domains_task()); }
   // 📡 Network scan: the home network's devices (private: only here, never in a public file)
   case 'scan.state': { require_once __DIR__ . '/../tasks/scan.php'; $s = scan_settings(); $w = jread('status', [])['devices'] ?? [];
-    $dev = jread('devices', ['at' => 0, 'devices' => []]); foreach ($dev['devices'] as $ip => &$d) { $x = $w[$ip] ?? null; $d['status'] = $x ? ['ok' => $x['ok'], 'up24' => $x['up24'] ?? null, 'up7' => $x['up7'] ?? null, 'changed' => $x['changed'] ?? null] : null; } unset($d);
-    out(200, ['settings' => $s, 'own' => scan_own_ranges(), 'state' => jread('scan-state', null), 'devices' => $dev, 'task' => (jread('tasks', [])['scan'] ?? null), 'worker' => jread('tasks-beat', null),
+    $dev = jread('devices', ['at' => 0, 'devices' => []]); foreach ($dev['devices'] as $ip => &$d) { $d['key'] = $ip; $x = $w[$ip] ?? null; $d['status'] = $x ? ['ok' => $x['ok'], 'up24' => $x['up24'] ?? null, 'up7' => $x['up7'] ?? null, 'changed' => $x['changed'] ?? null] : null; } unset($d);
+    out(200, ['settings' => $s, 'own' => scan_own_ranges(), 'own6' => scan_own6(), 'pinger6' => (int) @filemtime(pc_data() . '/scan-ping6/.beat'), 'state' => jread('scan-state', null), 'devices' => $dev, 'task' => (jread('tasks', [])['scan'] ?? null), 'worker' => jread('tasks-beat', null),
       'pinger' => (int) @filemtime(pc_data() . '/scan-ping/.beat'), 'oui' => jread('oui-state', null), 'now' => time()]); }
   case 'scan.save': { require_once __DIR__ . '/../tasks/scan.php'; $s = jread('scan', []);
     $ranges = array_values(array_filter(array_map('trim', (array) ($j['ranges'] ?? [])))); $why = null; if ($ranges && !scan_expand($ranges, $why)) out(400, ['error' => $why]);

@@ -7,15 +7,25 @@
 # Pings 16 at a time (each ping has its own id, so they do not mix).
 # 📡 Network scan: data/scan-targets.txt (written by the scan task: a running scan's addresses, else the kept and watched devices)
 # into data/scan-ping/<address>.txt, 32 at a time (2 pings, 1 s wait: home network; not -q, so each reply's ttl= is kept: the system hint). A new list is pinged within 5 s.
+# IPv6: data/scan-v6-targets.txt ("address [interface]" a line: ff02::1 = every IPv6 device on that segment, then each device's likely
+# addresses) into data/scan-ping6/<address with : as _>.txt. Pinging fills the server's IPv6 neighbour list (MAC → address), which the
+# scan reads: a device that drops the ping itself still answers the neighbour question first.
 # New code copied in: it starts itself again (no container restart needed).
 D=/app/data
 ME="$0"; SUM=$(md5sum "$ME" | cut -c1-32)
-mkdir -p "$D/trace" "$D/ping" "$D/scan-ping"
+mkdir -p "$D/trace" "$D/ping" "$D/scan-ping" "$D/scan-ping6"
 scan_ping() {
   if [ -f "$D/scan-targets.txt" ]; then
     date +%s > "$D/scan-ping/.start"
     grep -Eo '^[0-9.]+' "$D/scan-targets.txt" | xargs -P 32 -n 1 sh -c 'ping -c 2 -W 1 "$1" > "/app/data/scan-ping/$1.tmp" 2>&1; mv "/app/data/scan-ping/$1.tmp" "/app/data/scan-ping/$1.txt"; chmod 644 "/app/data/scan-ping/$1.txt"' _
     touch "$D/scan-ping/.beat"
+  fi
+}
+scan_v6() {
+  if [ -f "$D/scan-v6-targets.txt" ]; then
+    grep -E '^ff02::' "$D/scan-v6-targets.txt" | while read -r a ifc; do ping -6 -c 2 -W 1 -I "$ifc" "$a" > /dev/null 2>&1; done
+    grep -Eiv '^ff02::' "$D/scan-v6-targets.txt" | grep -Ei '^[0-9a-f]*:[0-9a-f:]+( [A-Za-z0-9_.@-]+)?$' | xargs -P 32 -L 1 sh -c 'f="/app/data/scan-ping6/$(echo "$1" | tr : _)"; if [ -n "$2" ]; then ping -6 -c 2 -W 1 -I "$2" "$1" > "$f.tmp" 2>&1; else ping -6 -c 2 -W 1 "$1" > "$f.tmp" 2>&1; fi; mv "$f.tmp" "$f.txt"; chmod 644 "$f.txt"' _
+    touch "$D/scan-ping6/.beat"
   fi
 }
 while true; do
@@ -31,10 +41,12 @@ while true; do
     date +%s > "$D/trace/.beat"
   fi
   scan_ping
+  scan_v6
   i=0
   while [ $i -lt 60 ]; do
     sleep 5; i=$((i + 1))
     [ "$D/scan-targets.txt" -nt "$D/scan-ping/.beat" ] && scan_ping
+    [ "$D/scan-v6-targets.txt" -nt "$D/scan-ping6/.beat" ] && scan_v6
     [ "$(md5sum "$ME" | cut -c1-32)" != "$SUM" ] && exec sh "$ME"
   done
 done
