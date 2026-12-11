@@ -154,8 +154,10 @@ const NI_QNAP = '1.3.6.1.4.1.55062.1';
 function ni_qnap(string $ip, string $c, int $ver): array {
   $q = NI_QNAP; $sc = ['model' => "$q.12.3.0", 'firmware' => "$q.12.6.0", 'update' => "$q.12.7.0", 'cpuTemp' => "$q.12.10.0", 'sysTemp' => "$q.12.11.0",
     'cpu' => "$q.12.12.0", 'memTotal' => "$q.12.13.0", 'memFree' => "$q.12.14.0", 'memAvail' => "$q.12.15.0", 'power' => "$q.12.19.0"];
-  $a = ni_ask(['x' => [$ip, ni_msg($c, 0xA0, $id = ni_id(), array_values($sc), 0, 0, $ver), $id]], 2.0)['x'] ?? null; if (!$a || $a['err']) return [];
-  $v = array_column($a['vars'], 1, 0); $out = []; foreach ($sc as $k => $o) if (isset($v[$o]) && $v[$o] !== null && $v[$o] !== '') $out[$k] = is_string($v[$o]) ? mb_substr(trim($v[$o]), 0, 80) : $v[$o];
+  // one small request a value, all sent at once: a model without fans or power (a cloud VM) makes the whole of one big request fail
+  $reqs = []; foreach ($sc as $k => $o) $reqs[$k] = [$ip, ni_msg($c, 0xA0, $id = ni_id(), [$o], 0, 0, $ver), $id];
+  $out = []; foreach (ni_ask($reqs, 2.0) as $k => $a) { if ($a['err'] || !$a['vars']) continue; $v = $a['vars'][0][1] ?? null;
+    if ($v !== null && $v !== '') $out[$k] = is_string($v) ? mb_substr(trim($v), 0, 80) : $v; }
   if (!$out) return [];
   $tbl = function (string $base, array $cols) use ($ip, $c, $ver): array { $col = []; foreach ($cols as $k => $n) $col[$k] = ni_column($ip, $c, "$base.$n", 64, $ver);
     $rows = []; foreach (array_keys(reset($col) ?: []) as $i) { $r = []; foreach ($cols as $k => $n) if (isset($col[$k][$i])) $r[$k] = is_string($col[$k][$i]) ? mb_substr(trim($col[$k][$i]), 0, 60) : $col[$k][$i]; $rows[] = $r; } return $rows; };

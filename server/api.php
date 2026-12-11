@@ -104,6 +104,32 @@ switch ($do) {
     out(200, ['snmp' => $s['snmp'], 'ssdp' => $s['ssdp'], 'communities' => count($s['communities']), 'defaultOnly' => $s['communities'] === ['public'],
       'at' => $ni['at'] ?? 0, 'sweepAt' => $ni['sweepAt'] ?? 0, 'ssdpAt' => $ni['ssdpAt'] ?? 0, 'upnp' => count(array_filter((array) ($ni['devices'] ?? []), fn ($x) => !empty($x['upnp']))),
       'snmpDevices' => count(array_filter((array) ($ni['devices'] ?? []), fn ($x) => !empty($x['snmp']['sys'])))]); }
+  // 🤖 the whole network in one compact answer, for an AI agent or Home Assistant: counts, then one flat object per device
+  // (only the fields that have something; states: up, down, unreachable, failing; watched devices carry uptime, ping and monitors)
+  case 'network.summary': {
+    $dev = jread('devices', ['at' => 0, 'devices' => []]); $w = jread('status', [])['devices'] ?? []; $ni = jread('netinfo', ['devices' => []])['devices'] ?? [];
+    $list = []; $count = ['devices' => 0, 'up' => 0, 'down' => 0, 'unreachable' => 0, 'failing' => 0, 'watched' => 0, 'shared' => 0];
+    foreach ($dev['devices'] as $key => $d) { $x = $w[$key] ?? null; $n = $ni[(string) ($d['ip'] ?? $key)] ?? [];
+      $state = $x['state'] ?? (!empty($d['alive']) ? 'up' : 'down'); $count['devices']++; $count[$state] = ($count[$state] ?? 0) + 1; if (!empty($d['watch'])) $count['watched']++;
+      $lat = array_values(array_filter((array) ($x['lat'] ?? []), fn ($v) => is_numeric($v) && $v >= 0));
+      $q = $n['snmp']['qnap'] ?? null; $shared = count((array) ($d['shared'] ?? [])) > 1 && empty($d['sharedOk']); if ($shared) $count['shared']++;
+      $list[] = array_filter([
+        'key' => (string) $key, 'name' => ($d['name'] ?? '') ?: (($d['ptr'] ?? '') ?: (($n['upnp']['name'] ?? '') ?: ($n['snmp']['sys']['name'] ?? ''))), 'ip' => $d['ip'] ?? $key,
+        'mac' => $d['mac'] ?? '', 'maker' => $d['vendor'] ?? '', 'state' => $state, 'alive' => !empty($d['alive']), 'lastSeen' => (int) ($d['last'] ?? 0),
+        'ports' => array_values((array) ($d['ports'] ?? [])), 'ipv6' => array_values(array_map(fn ($v) => $v['a'], array_filter((array) ($d['v6'] ?? []), 'is_array'))),
+        'watched' => !empty($d['watch']), 'dependsOn' => $d['parent'] ?? '', 'behind' => $x['behind'] ?? null, 'sharedIp' => $shared ? array_values($d['shared']) : null,
+        'uptime24h' => $x['up24'] ?? null, 'uptime30d' => $x['up30'] ?? null, 'pingMs' => $lat ? end($lat) : (is_numeric($d['ms'] ?? null) ? $d['ms'] : null),
+        'pingAvgMs' => $lat ? round(array_sum($lat) / count($lat), 1) : null, 'os' => $d['os'] ?? '',
+        'monitors' => array_values(array_map(fn ($m) => ['kind' => $m['kind'], 'target' => $m['target'], 'ok' => $x['mon'][$m['id']]['ok'] ?? null, 'said' => $x['mon'][$m['id']]['said'] ?? null], (array) ($d['monitors'] ?? []))),
+        'model' => $n['upnp']['model'] ?? ($q['model'] ?? ''), 'upnpName' => $n['upnp']['name'] ?? '', 'adminPage' => $n['upnp']['page'] ?? '',
+        'snmp' => isset($n['snmp']['sys']) ? array_filter(['name' => $n['snmp']['sys']['name'] ?? '', 'descr' => $n['snmp']['sys']['descr'] ?? '', 'uptimeDays' => isset($n['snmp']['sys']['uptime']) ? round($n['snmp']['sys']['uptime'] / 8640000, 1) : null,
+          'location' => $n['snmp']['sys']['location'] ?? '', 'ports' => array_map(fn ($f) => array_filter(['name' => $f['name'], 'up' => $f['up'], 'mbps' => $f['mbps'] ?: null, 'inBps' => $f['inBps'] ?? null, 'outBps' => $f['outBps'] ?? null], fn ($v) => $v !== null), array_slice((array) ($n['snmp']['ifs'] ?? []), 0, 48))], fn ($v) => $v !== '' && $v !== null && $v !== []) : null,
+        'nas' => $q ? array_filter(['model' => $q['model'] ?? null, 'firmware' => $q['firmware'] ?? null, 'cpuTempC' => $q['cpuTemp'] ?? null, 'systemTempC' => $q['sysTemp'] ?? null, 'cpu' => $q['cpu'] ?? null,
+          'memTotal' => $q['memTotal'] ?? null, 'memFree' => $q['memFree'] ?? null, 'fans' => $q['fans'] ?? null, 'disks' => $q['disks'] ?? null, 'volumes' => $q['vols'] ?? null], fn ($v) => $v !== null && $v !== '' && $v !== []) : null,
+        'internet' => $n['igd'] ?? null,
+      ], fn ($v) => $v !== null && $v !== '' && $v !== [] && $v !== false); }
+    out(200, ['at' => time(), 'scanAt' => (int) ($dev['at'] ?? 0), 'count' => $count, 'devices' => $list,
+      'alerts' => array_slice(array_reverse((array) jread('status-events', [])), 0, 20)]); }
   // 🔎 one device by hand: what it speaks (SNMP v1/v2c/v3, UPnP, IGD, web); a community that works is kept for it (never sent back)
   case 'device.speaks': { require_once __DIR__ . '/../tasks/netinfo.php'; $ip = (string) ($j['ip'] ?? '');
     if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) out(400, ['error' => 'An IPv4 address, please.']);
