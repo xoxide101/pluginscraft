@@ -21,6 +21,51 @@ function status_track(?array $s, bool $ok, int $now): array {
   return $s;
 }
 
+// 🔎 monitors beyond "does it answer": what a watched device's card asks for (devices.json → monitors, 8 at most)
+//   http: the page answers (code under 400) and, when set, has the text in it · every minute, all at once
+//   cert: days left on the HTTPS certificate, a warning under N days (14 when not set) · hourly
+//   dns:  the name resolves and, when set, to that address · every 5 minutes
+// A monitor not due keeps its last result. → [key => [monitor id => {ok, said, at}]]
+const STATUS_MON_EVERY = ['http' => 50, 'cert' => 3600, 'dns' => 290];
+function status_monitors(array $dev, array $prev, int $now): array {
+  $out = []; $web = [];
+  foreach ($dev as $ip => $d) { if (empty($d['watch'])) continue;
+    foreach (array_slice((array) ($d['monitors'] ?? []), 0, 8) as $m) {
+      if (!is_array($m) || !isset(STATUS_MON_EVERY[$m['kind'] ?? ''])) continue; $id = (string) ($m['id'] ?? ''); if ($id === '') continue;
+      $last = $prev[$ip]['mon'][$id] ?? null; $t = (string) ($m['target'] ?? ''); $want = (string) ($m['want'] ?? '');
+      if ($last && $now - (int) ($last['at'] ?? 0) < STATUS_MON_EVERY[$m['kind']] && ($last['for'] ?? '') === "$t|$want") { $out[$ip][$id] = $last; continue; }
+      if ($m['kind'] === 'http') { $web[] = [$ip, $id, $t, $want]; continue; }
+      if ($m['kind'] === 'cert') {
+        [$h, $port] = preg_match('/^\[?([^\]]+?)\]?(?::(\d+))?$/', $t, $x) ? [$x[1], (int) ($x[2] ?? 0) ?: 443] : [$t, 443]; $days = max(1, (int) $want ?: 14);
+        $ctx = stream_context_create(['ssl' => ['capture_peer_cert' => true, 'verify_peer' => false, 'verify_peer_name' => false, 'SNI_enabled' => true, 'peer_name' => $h]]);
+        $c = @stream_socket_client('ssl://' . (strpos($h, ':') !== false ? "[$h]" : $h) . ":$port", $en, $es, 6, STREAM_CLIENT_CONNECT, $ctx);
+        $cert = $c ? (stream_context_get_params($c)['options']['ssl']['peer_certificate'] ?? null) : null; if ($c) fclose($c);
+        $info = $cert ? openssl_x509_parse($cert) : null; $left = $info ? (int) floor(((int) $info['validTo_time_t'] - $now) / 86400) : null;
+        $r = $left === null ? ['ok' => false, 'said' => 'no certificate (no TLS answer)']
+          : ['ok' => $left >= $days, 'said' => ($left < 0 ? 'expired ' . (-$left) . ' days ago' : "expires in $left days") . ' (' . gmdate('Y-m-d', (int) $info['validTo_time_t']) . ')'];
+      } else {   // dns: the server's own resolver (so names on the home network work too)
+        $as = strpos($want, ':') !== false ? array_column(@dns_get_record($t, DNS_AAAA) ?: [], 'ipv6') : (@gethostbynamel($t) ?: []);
+        $r = !$as ? ['ok' => false, 'said' => 'does not resolve'] : ($want !== '' && !in_array(strtolower($want), array_map('strtolower', $as), true)
+          ? ['ok' => false, 'said' => 'gives ' . implode(' ', array_slice($as, 0, 3)) . ", not $want"] : ['ok' => true, 'said' => implode(' ', array_slice($as, 0, 3))]);
+      }
+      $out[$ip][$id] = $r + ['at' => $now, 'for' => "$t|$want"];
+    } }
+  if ($web && function_exists('curl_multi_init')) {   // all the web pages at once, 8 s at most, 256 KB of each read
+    $mh = curl_multi_init(); $hs = [];
+    foreach ($web as $k => [$ip, $id, $url]) { $h = curl_init($url);
+      curl_setopt_array($h, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 4, CURLOPT_TIMEOUT => 8, CURLOPT_CONNECTTIMEOUT => 4,
+        CURLOPT_SSL_VERIFYPEER => false, CURLOPT_SSL_VERIFYHOST => 0, CURLOPT_USERAGENT => 'PluginsCraft/1.0 (monitor)', CURLOPT_RANGE => '0-262143']);
+      curl_multi_add_handle($mh, $h); $hs[$k] = $h; }
+    do { $st = curl_multi_exec($mh, $run); if ($run) curl_multi_select($mh, 1.0); } while ($run && $st === CURLM_OK);
+    foreach ($web as $k => [$ip, $id, $url, $want]) { $h = $hs[$k]; $code = (int) curl_getinfo($h, CURLINFO_RESPONSE_CODE); $body = (string) curl_multi_getcontent($h); $ms = (int) round(1000 * (float) curl_getinfo($h, CURLINFO_TOTAL_TIME));
+      $r = $code === 0 ? ['ok' => false, 'said' => 'no answer'] : ($code >= 400 ? ['ok' => false, 'said' => "HTTP $code"]
+        : ($want !== '' && stripos($body, $want) === false ? ['ok' => false, 'said' => "HTTP $code, but no “" . mb_substr($want, 0, 40) . '” on the page'] : ['ok' => true, 'said' => "HTTP $code · $ms ms" . ($want !== '' ? ' · text found' : '')]));
+      $out[$ip][$id] = $r + ['at' => $now, 'for' => "$url|$want"]; curl_multi_remove_handle($mh, $h); curl_close($h); }
+    curl_multi_close($mh);
+  } else foreach ($web as [$ip, $id, $url, $want]) $out[$ip][$id] = ['ok' => false, 'said' => 'cannot check: this server’s PHP has no curl', 'at' => $now, 'for' => "$url|$want"];
+  return $out;
+}
+
 // 📡 watched devices (ticked in the Network scan): up = a port that answered before answers again, else its ping (craft-trace) is fresh and answered
 function status_devices(array $st, int $now, array &$said): array {
   $dev = jread('devices', ['devices' => []])['devices']; $out = []; $targets = []; $want = []; $at = [];   // ($at: the address to check: an IPv6-only card's key is v6:<mac>)
@@ -36,6 +81,7 @@ function status_devices(array $st, int $now, array &$said): array {
     $out[$ip] = status_track($st['devices'][$ip] ?? null, $ok, $now) + ['name' => ($dev[$ip]['name'] ?: ($dev[$ip]['ptr'] ?: $ip))];
     $out[$ip]['detail'] = ['port' => $port, 'tcp' => $tcp[$ip] ?? null, 'quick' => $quick[$ip] ?? null, 'ping' => $ping];
   }
+  foreach (status_monitors($dev, $st['devices'] ?? [], $now) as $ip => $ms) if (isset($out[$ip])) $out[$ip]['mon'] = $ms;
   // dependencies (WhatsUp-style): a device that does not answer while something it depends on (its parent, or the parent's parent…)
   // is down is "unreachable", not down: the fault is upstream, and only the upstream device raises the alarm
   $downUp = function (string $ip) use ($dev, $out): ?string {
@@ -45,12 +91,16 @@ function status_devices(array $st, int $now, array &$said): array {
   };
   foreach ($out as $ip => &$o) {
     $up = $o['ok'] ? null : $downUp($ip);
-    $o['state'] = $o['ok'] ? 'up' : ($up !== null ? 'unreachable' : 'down'); $o['behind'] = $up;
+    // answers, but a monitor fails (a page, a certificate, a name): failing, not down
+    $bad = array_filter((array) ($o['mon'] ?? []), fn ($r) => empty($r['ok']));
+    $o['state'] = $o['ok'] ? ($bad ? 'failing' : 'up') : ($up !== null ? 'unreachable' : 'down'); $o['behind'] = $up;
     if ($o['state'] === 'down') $said[] = $o['name'] . ' DOWN';
+    if ($o['state'] === 'failing') $said[] = $o['name'] . ' FAILING (' . implode('; ', array_column($bad, 'said')) . ')';
   } unset($o);
   // the alert log: every change of state (up, down, unreachable), newest last, 500 kept (data/status-events.json, private)
   $ev = []; foreach ($out as $ip => $o) { $was = $st['devices'][$ip]['state'] ?? null; if ($was !== $o['state'] && !($was === null && $o['state'] === 'up'))
-    $ev[] = ['at' => $now, 'key' => $ip, 'name' => $o['name'], 'from' => $was, 'to' => $o['state'], 'behind' => $o['behind']]; }
+    $ev[] = ['at' => $now, 'key' => $ip, 'name' => $o['name'], 'from' => $was, 'to' => $o['state'], 'behind' => $o['behind']]
+      + ($o['state'] === 'failing' ? ['why' => implode('; ', array_column(array_filter((array) ($o['mon'] ?? []), fn ($r) => empty($r['ok'])), 'said'))] : []); }
   if ($ev) { $log = jread('status-events', []); $log = array_slice(array_merge(is_array($log) ? $log : [], $ev), -500); jwrite('status-events', $log); }
   return $out;
 }

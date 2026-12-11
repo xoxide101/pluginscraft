@@ -67,7 +67,8 @@ switch ($do) {
     out(200, domains_task()); }
   // 📡 Network scan: the home network's devices (private: only here, never in a public file)
   case 'scan.state': { require_once __DIR__ . '/../tasks/scan.php'; $s = scan_settings(); $w = jread('status', [])['devices'] ?? [];
-    $dev = jread('devices', ['at' => 0, 'devices' => []]); foreach ($dev['devices'] as $ip => &$d) { $d['key'] = $ip; $x = $w[$ip] ?? null; $d['status'] = $x ? ['ok' => $x['ok'], 'state' => $x['state'] ?? ($x['ok'] ? 'up' : 'down'), 'behind' => $x['behind'] ?? null, 'up24' => $x['up24'] ?? null, 'up7' => $x['up7'] ?? null, 'up30' => $x['up30'] ?? null, 'changed' => $x['changed'] ?? null, 'recent' => substr((string) ($x['recent'] ?? ''), -120)] : null; } unset($d);
+    $dev = jread('devices', ['at' => 0, 'devices' => []]); foreach ($dev['devices'] as $ip => &$d) { $d['key'] = $ip; $x = $w[$ip] ?? null; $d['status'] = $x ? ['ok' => $x['ok'], 'state' => $x['state'] ?? ($x['ok'] ? 'up' : 'down'), 'behind' => $x['behind'] ?? null, 'up24' => $x['up24'] ?? null, 'up7' => $x['up7'] ?? null, 'up30' => $x['up30'] ?? null, 'changed' => $x['changed'] ?? null, 'recent' => substr((string) ($x['recent'] ?? ''), -120),
+      'mon' => array_map(fn ($r) => ['ok' => !empty($r['ok']), 'said' => (string) ($r['said'] ?? ''), 'at' => (int) ($r['at'] ?? 0)], (array) ($x['mon'] ?? []))] : null; } unset($d);
     out(200, ['settings' => $s, 'own' => scan_own_ranges(), 'own6' => scan_own6(), 'pinger6' => (int) @filemtime(pc_data() . '/scan-ping6/.beat'), 'state' => jread('scan-state', null), 'devices' => $dev, 'task' => (jread('tasks', [])['scan'] ?? null), 'worker' => jread('tasks-beat', null),
       'pinger' => (int) @filemtime(pc_data() . '/scan-ping/.beat'), 'oui' => jread('oui-state', null), 'now' => time()]); }
   case 'scan.save': { require_once __DIR__ . '/../tasks/scan.php'; $s = jread('scan', []);
@@ -81,9 +82,18 @@ switch ($do) {
   case 'scan.stop': { $st = jread('scan-state', []); if (($st['job']['state'] ?? '') === 'run') { $st['job']['state'] = 'stopped'; $st['job']['ended'] = time(); jwrite('scan-state', $st); } out(200, ['ok' => true]); }
   // the alert log of the watched devices: every change of state, newest first (tasks/status.php writes it)
   case 'status.events': { $log = jread('status-events', []); $n = max(1, min(500, (int) ($j['last'] ?? 100))); out(200, ['events' => array_reverse(array_slice(is_array($log) ? $log : [], -$n)), 'now' => time()]); }
-  case 'device.keep': case 'device.publish': case 'device.watch': case 'device.name': case 'device.myports': case 'device.parent': case 'device.sharedok': {
+  case 'device.keep': case 'device.publish': case 'device.watch': case 'device.name': case 'device.myports': case 'device.parent': case 'device.sharedok': case 'device.monitors': {
     $dev = jread('devices', ['at' => 0, 'devices' => []]); $ip = (string) ($j['ip'] ?? ''); if (!isset($dev['devices'][$ip])) out(404, ['error' => 'No such device: ' . $ip]);
     $k = substr($do, 7); if ($k === 'sharedok') $k = 'sharedOk';   // (a shared address that is meant: no warning)
+    if ($k === 'monitors') {   // the checks beyond "does it answer": [{id, kind http|cert|dns, target, want}], 8 at most; any monitor makes it watched
+      $ms = []; foreach (array_slice((array) ($j['value'] ?? []), 0, 8) as $m) { if (!is_array($m) || !in_array($m['kind'] ?? '', ['http', 'cert', 'dns'], true)) continue;
+        $t = trim(mb_substr((string) ($m['target'] ?? ''), 0, 300)); if ($t === '') continue;
+        if ($m['kind'] === 'http' && !preg_match('~^https?://~i', $t)) out(400, ['error' => 'A web page check needs an address that starts with http:// or https://']);
+        if ($m['kind'] !== 'http' && !preg_match('/^[\w.:\[\]-]+$/u', $t)) out(400, ['error' => 'A name or address only (no spaces or slashes): ' . $t]);
+        $ms[] = ['id' => preg_replace('/[^a-z0-9]/', '', (string) ($m['id'] ?? '')) ?: substr(md5($t . count($ms)), 0, 8), 'kind' => $m['kind'], 'target' => $t, 'want' => trim(mb_substr((string) ($m['want'] ?? ''), 0, 120))]; }
+      $dev['devices'][$ip]['monitors'] = $ms; if ($ms) { $dev['devices'][$ip]['watch'] = true; $dev['devices'][$ip]['keep'] = true; }
+      jwrite('devices', $dev); out(200, ['ok' => true, 'device' => $dev['devices'][$ip]]);
+    }
     if ($k === 'parent') {   // what this device depends on (another device's key, or '' for none); no loops
       $p = (string) ($j['value'] ?? ''); if ($p !== '' && !isset($dev['devices'][$p])) out(404, ['error' => 'No such device: ' . $p]);
       for ($x = $p, $n = 0; $x !== '' && $n < 32; $x = (string) ($dev['devices'][$x]['parent'] ?? ''), $n++) if ($x === $ip) out(400, ['error' => 'That would make a loop: it already depends on this device.']);
