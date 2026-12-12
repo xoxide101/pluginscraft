@@ -80,7 +80,28 @@ switch ($do) {
     if ($l['on'] && (($l['t'] ?? '') === '' || !empty($j['fresh']))) { $l['t'] = rtrim(strtr(base64_encode(random_bytes(18)), '+/', '-_'), '='); $l['at'] = time(); }
     $all[$id]['link'] = $l; jwrite('reports', $all); out(200, ['ok' => true, 'on' => $l['on'], 't' => $l['on'] ? $l['t'] : '']); }
   // 🔌 Gear: front and back drawings — your own models, which model and cards each device has, and the cables between ports
-  case 'gear.get': out(200, ['gear' => jread('gear', ['models' => (object) [], 'cards' => (object) [], 'devices' => (object) [], 'cables' => []])]);
+  // 📜 syslog: what the craft-syslog receiver kept (data/syslog/<day>.jsonl), newest first, filtered
+  case 'syslog.state': { $b = jread('syslog-beat', []); $days = [];
+    foreach (glob(__DIR__ . '/../data/syslog/*.jsonl') ?: [] as $f) if (preg_match('/(\d{4}-\d\d-\d\d)\.jsonl$/', $f, $m)) $days[] = ['day' => $m[1], 'size' => filesize($f)];
+    usort($days, fn ($a, $b) => strcmp($b['day'], $a['day']));
+    out(200, ['beat' => $b ?: null, 'alive' => $b && time() - (int) ($b['at'] ?? 0) < 120, 'days' => $days, 'now' => time()]); }
+  case 'syslog.list': {   // { day?, q?, ip?, sev? (this or worse), app?, limit? ≤ 2000 }
+    $day = preg_match('/^\d{4}-\d\d-\d\d$/', (string) ($j['day'] ?? '')) ? (string) $j['day'] : gmdate('Y-m-d');
+    $f = __DIR__ . "/../data/syslog/$day.jsonl"; $n = max(1, min(2000, (int) ($j['limit'] ?? 500)));
+    $q = mb_strtolower(trim((string) ($j['q'] ?? ''))); $ip = trim((string) ($j['ip'] ?? '')); $app = mb_strtolower(trim((string) ($j['app'] ?? '')));
+    $sev = isset($j['sev']) && $j['sev'] !== '' ? (int) $j['sev'] : 7; $rows = []; $seen = 0; $hosts = [];
+    if (is_file($f) && ($h = fopen($f, 'rb'))) {   // read from the end, 256 KB at a time, until enough rows match (64 MB at most)
+      $pos = filesize($f); $rest = ''; $read = 0;
+      while ($pos > 0 && count($rows) < $n && $read < 64 * 1024 * 1024) { $len = min(262144, $pos); $pos -= $len; fseek($h, $pos); $chunk = fread($h, $len) . $rest; $read += $len;
+        $lines = explode("\n", $chunk); $rest = $pos > 0 ? array_shift($lines) : '';
+        for ($i = count($lines) - 1; $i >= 0 && count($rows) < $n; $i--) { if ($lines[$i] === '') continue; $e = json_decode($lines[$i], true); if (!is_array($e)) continue; $seen++;
+          $hosts[$e['ip'] ?? ''] = ($hosts[$e['ip'] ?? ''] ?? 0) + 1;
+          if ((int) ($e['sev'] ?? 7) > $sev || ($ip !== '' && ($e['ip'] ?? '') !== $ip) || ($app !== '' && mb_strtolower((string) ($e['app'] ?? '')) !== $app)) continue;
+          if ($q !== '' && mb_strpos(mb_strtolower(($e['msg'] ?? '') . ' ' . ($e['app'] ?? '') . ' ' . ($e['host'] ?? '') . ' ' . ($e['name'] ?? '') . ' ' . ($e['ip'] ?? '')), $q) === false) continue;
+          $rows[] = $e; } }
+      fclose($h); }
+    out(200, ['day' => $day, 'rows' => $rows, 'more' => count($rows) >= $n, 'seen' => $seen, 'hosts' => $hosts]); }
+  case 'gear.get':out(200, ['gear' => jread('gear', ['models' => (object) [], 'cards' => (object) [], 'devices' => (object) [], 'cables' => []])]);
   case 'gear.save': { $g = $j['gear'] ?? null; if (!is_array($g)) out(400, ['error' => 'No gear to save.']);
     $g = ['models' => (array) ($g['models'] ?? []), 'cards' => (array) ($g['cards'] ?? []), 'devices' => (array) ($g['devices'] ?? []), 'cables' => array_values((array) ($g['cables'] ?? []))];
     if (count($g['models']) > 500 || count($g['cables']) > 5000) out(400, ['error' => 'Too many models or cables to keep.']);

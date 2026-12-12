@@ -61,3 +61,18 @@ services:
     logging:
       driver: json-file
       options: { max-size: "1m", max-file: "3" }
+
+  # craft-syslog: the syslog receiver (routers, firewalls, switches, NAS boxes send their log lines; UDP + TCP 514).
+  # Root only to open port 514, then the web user 99. Writes data/syslog/<day>.jsonl (kept 14 days); errors go to the alert webhook.
+  craft-syslog:
+    image: php:8.2-cli-alpine
+    container_name: craft-syslog
+    restart: unless-stopped
+    network_mode: host
+    working_dir: /app
+    command: ["php", "daemon/syslog.php"]
+    volumes:
+      - /share/CACHEDEV1_DATA/Web/craft/pluginscraft:/app
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "3" }
