@@ -52,6 +52,7 @@ probe_up() {
     export PORT="$PP"; nohup node "$F" >> "$D/netcraft-probe.log" 2>&1 &
   fi
 }
+[ -s "$D/.probe-local" ] || { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$D/.probe-local"; chown 99 "$D/.probe-local"; chmod 600 "$D/.probe-local"; }   # the key the API shows the probe for POST calls
 printf '{"probePort":%s,"at":%s}\n' "$PP" "$(date +%s)" > "$D/craft-net.json"   # where the web side finds the probe
 probe_up
 while true; do

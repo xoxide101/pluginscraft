@@ -381,9 +381,9 @@ switch ($do) {
     pc_log('vault-log', ['did' => 'deleted', 'id' => $id, 'by' => (string) ($who['name'] ?? '')], 200); out(200, ['ok' => true]); }
   case 'vault.read': { require_once __DIR__ . '/vault-lib.php'; if (($who['role'] ?? '') === 'link') out(403, ['error' => 'Not with a report link']);   // run the reader for one login now
     @set_time_limit(240); $E = vault_all(); $id = (string) ($j['id'] ?? ''); if (!isset($E[$id])) out(404, ['error' => 'No such login']); $e = $E[$id];
-    if ($e['kind'] !== 'redfish') out(400, ['error' => 'The reader for this kind comes later (Redfish works now)']);
+    if (!in_array($e['kind'], ['redfish', 'ssh'], true)) out(400, ['error' => 'The reader for this kind comes later (Redfish and SSH work now)']);
     if (!vault_private_host((string) $e['address'])) out(400, ['error' => 'Only a private address']);
-    try { $inv = redfish_read($e); $said = count($inv['systems']) . ' system(s), ' . count($inv['chassis']) . ' chassis'; $ok = true; } catch (Throwable $t) { $inv = null; $said = $t->getMessage(); $ok = false; }
+    try { if ($e['kind'] === 'ssh') { $inv = ssh_read($e); $said = $inv['said']; unset($inv['said']); } else { $inv = redfish_read($e); $said = count($inv['systems']) . ' system(s), ' . count($inv['chassis']) . ' chassis'; } $ok = true; } catch (Throwable $t) { $inv = null; $said = $t->getMessage(); $ok = false; }
     $E[$id]['lastRead'] = time(); $E[$id]['lastSaid'] = $said; vault_put($E);
     if ($inv) { $I = jread('inventory', []); foreach ($e['devices'] ?: [(string) parse_url(strpos($e['address'], '://') ? $e['address'] : "https://{$e['address']}", PHP_URL_HOST)] as $k) $I[$k] = $inv; jwrite('inventory', $I); }
     pc_log('vault-log', ['did' => 'read', 'id' => $id, 'ok' => $ok, 'said' => $said, 'by' => (string) ($who['name'] ?? '')], 200);

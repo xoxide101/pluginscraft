@@ -23,7 +23,7 @@ import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const VERSION = '0.2';
+const VERSION = '0.3';
 const PORT = Number(process.env.PORT) || 7077;
 const HOST_RE = /^[a-z0-9._:-]{1,253}$/i;
 const MAC_RE = /^[0-9a-f]{2}(?:[:-]?[0-9a-f]{2}){5}$/i;
@@ -619,6 +619,57 @@ const json = (res, code, obj) => {
   res.end(body);
 };
 
+// ── SSH reader (POST /sshread, only from this server's own API: a local key header, never through the page passthrough).
+// One fixed, read-only script over SSH (password via the environment, or a private key in a 0600 temp file removed after);
+// the host key is learned on first use and checked after (data/.ssh-known). Returns the raw sections; the API parses them.
+const SSH_SCRIPT = [
+  'export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin:$PATH',
+  'echo @@dmi; for f in sys_vendor product_name product_version product_serial product_uuid board_vendor board_name board_serial bios_vendor bios_version bios_date chassis_vendor chassis_type chassis_serial; do printf "%s=" $f; cat /sys/class/dmi/id/$f 2>/dev/null || echo; done',
+  'echo @@os; cat /etc/os-release 2>/dev/null',
+  'echo @@uname; uname -srm',
+  'echo @@hostname; hostname 2>/dev/null || cat /etc/hostname',
+  'echo @@uptime; cat /proc/uptime',
+  'echo @@cpu; grep -m1 "model name" /proc/cpuinfo; grep -c ^processor /proc/cpuinfo; grep -m1 "physical id" /proc/cpuinfo >/dev/null && grep "physical id" /proc/cpuinfo | sort -u | wc -l',
+  'echo @@mem; grep -E "^(MemTotal|MemAvailable|SwapTotal):" /proc/meminfo',
+  'echo @@disks; lsblk -dnb -o NAME,SIZE,ROTA,TRAN,MODEL,SERIAL 2>/dev/null || cat /proc/partitions',
+  "echo @@df; df -kP 2>/dev/null | awk 'NR>1 && $1 !~ /^(tmpfs|devtmpfs|overlay|shm|none|udev|cgroup|squashfs|efivarfs)/' | head -40",
+  "echo @@dt; [ -r /proc/device-tree/model ] && { tr -d '\\000' < /proc/device-tree/model; echo; tr -d '\\000' < /proc/device-tree/serial-number 2>/dev/null; echo; }",
+  'echo @@virt; systemd-detect-virt 2>/dev/null; [ -f /proc/1/cgroup ] && grep -qa -e docker -e lxc /proc/1/cgroup && echo container',
+  'echo @@pve; pveversion 2>/dev/null',
+  'echo @@dmidecode; if [ "$(id -u)" = 0 ]; then dmidecode -t 0,1,2,3,4,17 2>/dev/null | head -600; else sudo -n dmidecode -t 0,1,2,3,4,17 2>/dev/null | head -600; fi',
+  'echo @@end',
+].join('\n');
+function localKey() { try { return fs.readFileSync('/app/data/.probe-local', 'utf8').trim(); } catch { return ''; } }
+function readJsonBody(req, max = 65536) {
+  return new Promise((ok, no) => { let b = ''; req.on('data', (c) => { b += c; if (b.length > max) { no(new Error('too big')); req.destroy(); } });
+    req.on('end', () => { try { ok(JSON.parse(b || '{}')); } catch { no(new Error('bad JSON')); } }); req.on('error', no); });
+}
+async function sshRead(o) {
+  const host = String(o.host || ''), user = String(o.user || ''), port = Number(o.port) || 22, secret = String(o.secret || '');
+  if (!privateRange(host)) throw new Error('only a private address');
+  if (!/^[a-z_][a-z0-9_.-]{0,31}$/i.test(user)) throw new Error('a plain user name');
+  if (!secret) throw new Error('no password or key');
+  const known = '/app/data/.ssh-known'; let keyFile = '';
+  const args = ['-o', 'BatchMode=' + (secret.startsWith('-----BEGIN') ? 'yes' : 'no'), '-o', 'StrictHostKeyChecking=accept-new', '-o', `UserKnownHostsFile=${known}`,
+    '-o', 'ConnectTimeout=8', '-o', 'ServerAliveInterval=10', '-o', 'NumberOfPasswordPrompts=1', '-o', 'LogLevel=ERROR', '-p', String(port)];
+  let cmd = 'ssh', env = { ...process.env };
+  if (secret.startsWith('-----BEGIN')) { keyFile = `/tmp/k-${process.pid}-${Date.now()}`; fs.writeFileSync(keyFile, secret.replace(/\r/g, '').trimEnd() + '\n', { mode: 0o600 }); args.push('-i', keyFile, '-o', 'PreferredAuthentications=publickey'); }
+  else { cmd = 'sshpass'; args.unshift('-e', 'ssh'); env.SSHPASS = secret; args.push('-o', 'PreferredAuthentications=password,keyboard-interactive', '-o', 'PubkeyAuthentication=no'); }
+  args.push(`${user}@${host}`, 'sh -s');
+  try {
+    return await new Promise((ok, no) => {
+      const c = spawn(cmd, args, { env, stdio: ['pipe', 'pipe', 'pipe'] }); let out = '', err = '';
+      const t = setTimeout(() => c.kill('SIGKILL'), 60000);
+      c.stdout.on('data', (d) => { if (out.length < 400000) out += d; }); c.stderr.on('data', (d) => { if (err.length < 4000) err += d; });
+      c.on('close', (code) => { clearTimeout(t);
+        if (!out.includes('@@end')) return no(new Error(code === 5 || /denied|Permission/i.test(err) ? 'the login was refused' : /REMOTE HOST IDENTIFICATION|Host key verification/i.test(err) ? 'the host key changed since the first read (a new machine, or someone in between): check, then forget it in Logins' : (err.trim().split('\n').pop() || `ssh ended (${code})`)));
+        const sec = {}; let cur = ''; for (const line of out.split('\n')) { const m = /^@@([a-z]+)$/.exec(line.trim()); if (m) { cur = m[1]; sec[cur] = ''; } else if (cur) sec[cur] += line + '\n'; }
+        ok({ ok: true, host, at: Math.floor(Date.now() / 1000), sections: sec }); });
+      c.stdin.end(SSH_SCRIPT + '\n');
+    });
+  } finally { if (keyFile) try { fs.unlinkSync(keyFile); } catch {} }
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   const q = url.searchParams;
@@ -630,6 +681,10 @@ const server = http.createServer(async (req, res) => {
       'access-control-max-age': '600',
     });
     return res.end();
+  }
+  if (req.method === 'POST' && url.pathname === '/sshread') {   // the server's API only (local key); the page passthrough is GET-only
+    const k = localKey(); if (!k || req.headers['x-craft-local'] !== k) return json(res, 403, { ok: false, error: 'not from here' });
+    try { return json(res, 200, await sshRead(await readJsonBody(req))); } catch (e) { return json(res, 200, { ok: false, error: String(e.message || e) }); }
   }
   if (req.method !== 'GET') return json(res, 405, { ok: false, error: 'only GET' });
   try {

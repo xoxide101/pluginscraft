@@ -53,3 +53,56 @@ function redfish_read(array $e): array {
   foreach (array_slice(rf_members($b, '/redfish/v1/Managers', $u, $s), 0, 4) as $p) if ($x = rf_get($b, $p, $u, $s)) $inv['managers'][] = rf_pick($x, ['Name', 'Model', 'FirmwareVersion', 'ManagerType']);
   return $inv;
 }
+
+/* ── SSH reader: the probe (craft-net) runs one fixed read-only script over SSH; here its sections become the same
+   inventory shape as Redfish (systems[0]) plus os / disks / filesystems. Serial numbers and dmidecode need root
+   (or sudo without a password for dmidecode); without them the rest still comes. */
+function ssh_kv(string $t, string $sep = '='): array { $o = []; foreach (preg_split('/\r?\n/', $t) as $l) { $i = strpos($l, $sep); if ($i === false) continue; $k = trim(substr($l, 0, $i)); $v = trim(trim(substr($l, $i + 1)), '"'); if ($k !== '' && $v !== '') $o[$k] = $v; } return $o; }
+function ssh_junk(string $v): string { $v = trim($v); return preg_match('/^(|To Be Filled By O\.E\.M\.|To be filled by O\.E\.M\.|Default string|System Product Name|System manufacturer|Not Specified|None|0+|Unknown|N\/A|0123456789|Not Applicable)$/i', $v) ? '' : $v; }
+function ssh_read(array $e): array {
+  $s = vault_dec((string) ($e['secret'] ?? '')); if ($s === '') throw new RuntimeException('No password or key in the vault for this login');
+  $a = trim((string) $e['address']); $a = preg_replace('~^ssh://~i', '', $a); $port = 22;
+  if (preg_match('~^(.+):(\d{1,5})$~', $a, $m) && strpos($m[1], ':') === false) { $a = $m[1]; $port = (int) $m[2]; }
+  if (str_contains($a, '@')) $a = substr($a, strrpos($a, '@') + 1);
+  $ip = filter_var($a, FILTER_VALIDATE_IP) ? $a : gethostbyname($a); if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) throw new RuntimeException("Cannot find $a");
+  $key = trim((string) @file_get_contents(pc_data() . '/.probe-local')); if ($key === '') throw new RuntimeException('The probe’s local key is missing: is the craft-net container running?');
+  $pp = (int) (jread('craft-net', [])['probePort'] ?? 7077);
+  $ctx = stream_context_create(['http' => ['method' => 'POST', 'timeout' => 90, 'ignore_errors' => true, 'header' => "content-type: application/json\r\nx-craft-local: $key\r\n",
+    'content' => json_encode(['host' => $ip, 'port' => $port, 'user' => (string) $e['user'], 'secret' => $s])]]);
+  $r = json_decode((string) @file_get_contents("http://127.0.0.1:$pp/sshread", false, $ctx), true); $s = '';
+  if (!is_array($r)) throw new RuntimeException('The server’s probe is not answering (the craft-net container)');
+  if (empty($r['ok'])) throw new RuntimeException('SSH: ' . (string) ($r['error'] ?? 'no answer'));
+  $x = (array) $r['sections']; $d = ssh_kv((string) ($x['dmi'] ?? '')); $os = ssh_kv((string) ($x['os'] ?? ''));
+  $cpuL = preg_split('/\r?\n/', trim((string) ($x['cpu'] ?? ''))); $cpuModel = trim(preg_replace('/^model name\s*:\s*/', '', $cpuL[0] ?? ''));
+  $mem = ssh_kv((string) ($x['mem'] ?? ''), ':'); $kb = fn($v) => (int) preg_replace('/\D/', '', (string) $v);
+  $disks = []; foreach (preg_split('/\r?\n/', trim((string) ($x['disks'] ?? ''))) as $l) { $p = preg_split('/\s+/', trim($l), 5); if (count($p) < 3 || !ctype_digit($p[1])) continue;
+    if (preg_match('/^(loop|ram|zram|sr|fd|nbd|dm-|md|zd|drbd|mtdblock)/', $p[0]) || (int) $p[1] === 0) continue; $rest = $p[4] ?? ''; $tran = $p[3] ?? '';
+    if ($tran !== '' && !preg_match('/^(sata|sas|nvme|usb|ata|scsi|virtio|mmc|iscsi|fc|spi|ide)$/i', $tran)) { $rest = trim("$tran $rest"); $tran = ''; }
+    $w = preg_split('/\s+/', $rest); $serial = count($w) > 1 ? array_pop($w) : ''; if ($serial !== '' && !preg_match('/\d/', $serial)) { $w[] = $serial; $serial = ''; }
+    $disks[] = ['Name' => $p[0], 'Model' => trim(implode(' ', $w)), 'SerialNumber' => ssh_junk($serial), 'CapacityBytes' => (int) $p[1], 'MediaType' => $p[2] === '1' ? 'HDD' : 'SSD', 'Protocol' => strtoupper($tran)]; }
+  $fs = []; foreach (preg_split('/\r?\n/', trim((string) ($x['df'] ?? ''))) as $l) { $p = preg_split('/\s+/', trim($l)); if (count($p) < 6) continue; $fs[] = ['on' => $p[5], 'dev' => $p[0], 'sizeKB' => (int) $p[1], 'usedKB' => (int) $p[2]]; }
+  $dmi = trim((string) ($x['dmidecode'] ?? '')); $memMods = []; $cpuCount = 0;
+  if ($dmi !== '') foreach (preg_split('/\n(?=Handle )/', $dmi) as $blk) {
+    if (str_contains($blk, 'Memory Device') && preg_match('/^\s*Size:\s*(\d+)\s*(MB|GB)/m', $blk, $m)) { $f = ssh_kv($blk, ':');
+      $memMods[] = ['Slot' => $f['Locator'] ?? '', 'CapacityMiB' => (int) $m[1] * ($m[2] === 'GB' ? 1024 : 1), 'Type' => $f['Type'] ?? '', 'SpeedMHz' => (int) ($f['Speed'] ?? 0), 'Manufacturer' => ssh_junk($f['Manufacturer'] ?? ''), 'PartNumber' => ssh_junk($f['Part Number'] ?? ''), 'SerialNumber' => ssh_junk($f['Serial Number'] ?? '')]; }
+    if (str_contains($blk, 'Processor Information') && preg_match('/Status: Populated/', $blk)) $cpuCount++; }
+  $sys = array_filter(['Manufacturer' => ssh_junk($d['sys_vendor'] ?? ''), 'Model' => ssh_junk($d['product_name'] ?? ''), 'SKU' => ssh_junk($d['product_version'] ?? ''),
+    'SerialNumber' => ssh_junk($d['product_serial'] ?? ''), 'UUID' => ssh_junk($d['product_uuid'] ?? ''), 'BiosVersion' => ssh_junk($d['bios_version'] ?? ''),
+    'BiosVendor' => ssh_junk($d['bios_vendor'] ?? ''), 'BiosDate' => ssh_junk($d['bios_date'] ?? ''),
+    'Board' => trim(ssh_junk($d['board_vendor'] ?? '') . ' ' . ssh_junk($d['board_name'] ?? '')), 'BoardSerial' => ssh_junk($d['board_serial'] ?? ''),
+    'ChassisSerial' => ssh_junk($d['chassis_serial'] ?? ''), 'HostName' => trim((string) ($x['hostname'] ?? ''))], fn($v) => $v !== '');
+  $dt = preg_split('/\r?\n/', trim((string) ($x['dt'] ?? '')));   // ARM boards (Raspberry Pi…) name themselves in the device tree, not DMI
+  if (($sys['Model'] ?? '') === '' && trim($dt[0] ?? '') !== '') $sys['Model'] = trim($dt[0]);
+  if (($sys['SerialNumber'] ?? '') === '' && ssh_junk($dt[1] ?? '') !== '') $sys['SerialNumber'] = ltrim(trim($dt[1]), '0') ?: trim($dt[1]);
+  $sys['cpu'] = ['Count' => $cpuCount ?: max(1, (int) ($cpuL[2] ?? 1)), 'Threads' => (int) ($cpuL[1] ?? 0), 'Model' => $cpuModel];
+  $sys['memoryGiB'] = round($kb($mem['MemTotal'] ?? 0) / 1048576, 1); $sys['memory'] = $memMods; $sys['storage'] = $disks;
+  $up = (int) floatval(trim((string) ($x['uptime'] ?? '')));
+  $inv = ['at' => time(), 'source' => 'ssh', 'systems' => [$sys], 'chassis' => [], 'managers' => [],
+    'os' => array_filter(['name' => $os['PRETTY_NAME'] ?? '', 'kernel' => trim((string) ($x['uname'] ?? '')), 'proxmox' => trim((string) ($x['pve'] ?? '')),
+      'virtual' => trim(str_replace("\n", ' ', (string) ($x['virt'] ?? ''))), 'uptimeS' => $up]), 'filesystems' => array_slice($fs, 0, 40),
+    'rootOnly' => ($sys['SerialNumber'] ?? '') === '' && $dmi === ''];
+  $inv['said'] = trim(implode(' ', array_filter([$sys['Manufacturer'] ?? '', $sys['Model'] ?? '']))) ?: 'read';
+  $inv['said'] .= ' · ' . ($inv['os']['name'] ?? 'Linux') . (count($disks) ? ' · ' . count($disks) . ' disk(s)' : '') . ($inv['rootOnly'] ? ' · serials need root (or sudo for dmidecode)' : '');
+  return $inv;
+}
+

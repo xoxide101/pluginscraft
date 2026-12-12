@@ -18,6 +18,6 @@ $q = (string) ($_SERVER['QUERY_STRING'] ?? '');
 $ctx = stream_context_create(['http' => ['timeout' => 180, 'ignore_errors' => true]]);
 $pp = (int) (jread('craft-net', [])['probePort'] ?? 7077); if ($pp < 1 || $pp > 65535) $pp = 7077;
 $b = @file_get_contents("http://127.0.0.1:$pp" . $path . ($q !== '' ? "?$q" : ''), false, $ctx);
-if ($b === false) $fail(502, 'The server’s probe is not answering: craft-trace starts it (the first start installs Node and nmap, about a minute).');
+if ($b === false) $fail(502, 'The server’s probe is not answering: the craft-net container runs it (docker ps: craft-net).');
 $code = 200; foreach ($http_response_header ?? [] as $h) if (preg_match('~^HTTP/\S+\s+(\d{3})~', $h, $m)) $code = (int) $m[1];
 http_response_code($code); echo $b;
