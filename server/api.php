@@ -351,6 +351,20 @@ switch ($do) {
     if (!empty($j['clearNpm'])) { $c['npmUser'] = ''; $c['npmPass'] = ''; }
     jwrite('services-settings', $c); @chmod(pc_data() . '/services-settings.json', 0600);
     out(200, ['dashyUrl' => $c['dashyUrl'], 'npmUrl' => $c['npmUrl'], 'npmUser' => $c['npmUser'], 'npmPassSet' => $c['npmPass'] !== '']); }
+  // 🔭 nmap runs kept by the probe (data/nmap/<id>.json) and facts kept on a device (data/device-facts.json): private
+  case 'nmap.runs': { $out = []; foreach (glob(pc_data() . '/nmap/*.json') ?: [] as $f) { $r = json_decode((string) file_get_contents($f), true); if (!is_array($r)) continue;
+      $out[] = ['id' => $r['id'] ?? basename($f, '.json'), 'target' => $r['target'] ?? '', 'profile' => $r['profile'] ?? '', 'label' => $r['label'] ?? '', 'started' => $r['started'] ?? 0, 'took' => $r['took'] ?? 0, 'hosts' => count($r['hosts'] ?? []), 'up' => $r['up'] ?? 0]; }
+    usort($out, fn ($x, $y) => $y['started'] <=> $x['started']);
+    $t = (string) ($j['target'] ?? ''); if ($t !== '') $out = array_values(array_filter($out, fn ($r) => $r['target'] === $t || str_starts_with($t, explode('/', $r['target'])[0])));
+    out(200, ['runs' => array_slice($out, 0, 200)]); }
+  case 'nmap.run': { $id = (string) ($j['id'] ?? ''); if (!preg_match('/^[a-z0-9]{6,20}$/', $id) || !is_file($f = pc_data() . "/nmap/$id.json")) out(404, ['error' => 'No such run']);
+    out(200, json_decode((string) file_get_contents($f), true) ?: []); }
+  case 'nmap.delete': { $id = (string) ($j['id'] ?? ''); if (!preg_match('/^[a-z0-9]{6,20}$/', $id) || !is_file($f = pc_data() . "/nmap/$id.json")) out(404, ['error' => 'No such run']); if (!@unlink($f)) out(500, ['error' => 'The server could not delete it (the probe’s folder)']); out(200, ['ok' => true]); }
+  case 'device.facts': { $F = jread('device-facts', []); $k = mb_substr(trim((string) ($j['key'] ?? '')), 0, 80);
+    if (isset($j['facts'])) { if ($k === '') out(400, ['error' => 'Which device?']); $list = [];
+      foreach (array_slice((array) $j['facts'], 0, 200) as $x) { $x = (array) $x; $kk = mb_substr(trim((string) ($x['k'] ?? '')), 0, 60); $v = mb_substr(trim((string) ($x['v'] ?? '')), 0, 500); if ($kk !== '' && $v !== '') $list[] = ['k' => $kk, 'v' => $v, 'from' => mb_substr((string) ($x['from'] ?? ''), 0, 60)]; }
+      $F[$k] = ['at' => time(), 'source' => mb_substr((string) ($j['source'] ?? 'nmap'), 0, 60), 'facts' => $list]; jwrite('device-facts', $F); }
+    out(200, $k !== '' ? ['key' => $k, 'kept' => $F[$k] ?? null] : ['all' => $F]); }
   case 'services.plan': { require_once __DIR__ . '/services-lib.php';   // {for: dashy | npm}: what a write-back WOULD do; writes nothing anywhere
     $for = (string) ($j['for'] ?? ''); $r = $for === 'npm' ? svc_plan_npm() : ($for === 'dashy' || $for === '' ? svc_plan_dashy() : svc_plan_board($for)); out($r['ok'] ? 200 : 400, $r['ok'] ? $r : ['error' => $r['said']]); }
   case 'services.import': { require_once __DIR__ . '/services-lib.php'; $from = (string) ($j['from'] ?? '');   // {from: dashy | npm}

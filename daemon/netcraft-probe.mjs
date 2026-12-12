@@ -19,9 +19,11 @@ import net from 'node:net';
 import tls from 'node:tls';
 import dns from 'node:dns';
 import os from 'node:os';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 
-const VERSION = '0.1';
+const VERSION = '0.2';
 const PORT = Number(process.env.PORT) || 7077;
 const HOST_RE = /^[a-z0-9._:-]{1,253}$/i;
 const MAC_RE = /^[0-9a-f]{2}(?:[:-]?[0-9a-f]{2}){5}$/i;
@@ -520,6 +522,83 @@ async function sweep(range) {
   };
 }
 
+// ------------------------------------------------------------- nmap profiles (background jobs)
+// Fixed profiles only: a page picks one by name and gives a private target; it never passes its own nmap arguments.
+// Read-only information scripts (NSE "safe", no logins, nothing changed on the device), the Angry IP Scanner fetchers
+// (NetBIOS, web detect) and much more: names, makers, models, versions, certificates, SNMP, UPnP, SMB, IPMI.
+const NSE_INFO = ['banner', 'http-title', 'http-server-header', 'http-headers', 'http-generator', 'http-robots.txt', 'http-favicon',
+  'ssl-cert', 'ssh-hostkey', 'ssh2-enum-algos', 'smb-os-discovery', 'smb2-security-mode', 'smb2-time', 'smb-protocols', 'nbstat',
+  'snmp-sysdescr', 'snmp-info', 'snmp-interfaces', 'upnp-info', 'ipmi-version', 'rdp-ntlm-info', 'telnet-ntlm-info', 'ntp-info',
+  'rpcinfo', 'nfs-showmount', 'afp-serverinfo', 'vnc-info', 'mysql-info', 'ms-sql-info', 'redis-info', 'memcached-info',
+  'mongodb-info', 'dns-service-discovery', 'hnap-info'];
+const EVERY_PORTS = 'U:53,67,69,123,137,161,500,623,1900,5353,5683,T:1-1024,1433,1521,1883,2049,2375,3000,3306,3389,5000,5001,5432,5900,6379,8000-8100,8123,8443,8888,9000,9090,9100,9200,10000,11211,27017,32400';
+const NMAP_PROFILES = {
+  discover: { label: 'Who is there (ping sweep)', args: ['-sn', '-PR', '-PE', '-PS22,80,443'], max: 22, ms: 300000 },
+  quick: { label: 'Quick ports (top 100)', args: ['-sS', '-T4', '--top-ports', '100'], max: 24, ms: 300000 },
+  ports: { label: 'Common ports (top 1000)', args: ['-sS', '-T4', '--top-ports', '1000'], max: 24, ms: 600000 },
+  all: { label: 'Every TCP port (1–65535)', args: ['-sS', '-T4', '-p-'], max: 28, ms: 1200000 },
+  services: { label: 'Services and versions', args: ['-sS', '-sV', '-T4', '--top-ports', '1000'], max: 26, ms: 900000 },
+  os: { label: 'Operating system guess', args: ['-sS', '-O', '--osscan-guess', '-T4', '--top-ports', '100'], max: 26, ms: 600000 },
+  udp: { label: 'UDP (top 50)', args: ['-sU', '-sV', '--version-light', '-T4', '--top-ports', '50'], max: 28, ms: 900000 },
+  info: { label: 'Information scripts (names, makers, certificates, SNMP, UPnP, SMB…)', args: ['-sS', '-sV', '-T4', '--top-ports', '1000', '--script', NSE_INFO.join(',')], max: 28, ms: 1200000 },
+  everything: { label: 'Everything about one device', args: ['-sS', '-sU', '-sV', '-O', '--osscan-guess', '--traceroute', '-T4', '-p', EVERY_PORTS, '--script', NSE_INFO.join(',')], max: 32, ms: 1800000 },
+};
+const NMAP_DIR = process.env.PROBE_DATA ? path.join(process.env.PROBE_DATA, 'nmap') : '/app/data/nmap';
+const jobs = new Map();
+const cut = (t, n) => (String(t || '').length > n ? `${String(t).slice(0, n)}…` : String(t || ''));
+function parseNmapFull(xml) {
+  const tag = (block, name) => new RegExp(`<${name}\\b[^>]*>`, 'i').exec(block)?.[0] || '';
+  const scriptsOf = (block) => { const out = []; const re = /<script\b([^>]*?)(?:\/>|>([\s\S]*?)<\/script>)/gi; let m;
+    while ((m = re.exec(block))) out.push({ id: xmlAttr(`<s ${m[1]}>`, 'id'), output: cut(xmlAttr(`<s ${m[1]}>`, 'output'), 6000) }); return out; };
+  const hosts = []; const hostRe = /<host\b[^>]*>([\s\S]*?)<\/host>/gi; let m;
+  while ((m = hostRe.exec(xml))) {
+    const b = m[1]; const h = { ip: '', mac: '', vendor: '', names: [], status: xmlAttr(tag(b, 'status'), 'state'), reason: xmlAttr(tag(b, 'status'), 'reason'), ports: [], extra: [], os: [], scripts: [], trace: [] };
+    let a; const ar = /<address\b[^>]*>/gi; while ((a = ar.exec(b))) { const t = xmlAttr(a[0], 'addrtype'); if (t === 'mac') { h.mac = xmlAttr(a[0], 'addr'); h.vendor = xmlAttr(a[0], 'vendor'); } else if (!h.ip) h.ip = xmlAttr(a[0], 'addr'); }
+    const nr = /<hostname\b[^>]*>/gi; while ((a = nr.exec(b))) h.names.push(xmlAttr(a[0], 'name'));
+    const pr = /<port\b([^>]*)>([\s\S]*?)<\/port>/gi; let p;
+    while ((p = pr.exec(b))) { const st = tag(p[2], 'state'); const sv = tag(p[2], 'service'); const cpes = [...p[2].matchAll(/<cpe>([^<]*)<\/cpe>/gi)].map((x) => x[1]);
+      h.ports.push({ port: Number(xmlAttr(`<p ${p[1]}>`, 'portid')), proto: xmlAttr(`<p ${p[1]}>`, 'protocol'), state: xmlAttr(st, 'state'), reason: xmlAttr(st, 'reason'),
+        service: xmlAttr(sv, 'name'), product: xmlAttr(sv, 'product'), version: xmlAttr(sv, 'version'), extrainfo: xmlAttr(sv, 'extrainfo'), devicetype: xmlAttr(sv, 'devicetype'),
+        ostype: xmlAttr(sv, 'ostype'), tunnel: xmlAttr(sv, 'tunnel'), method: xmlAttr(sv, 'method'), cpe: cpes, scripts: scriptsOf(p[2]) }); }
+    const er = /<extraports\b[^>]*>/gi; while ((a = er.exec(b))) h.extra.push({ state: xmlAttr(a[0], 'state'), count: Number(xmlAttr(a[0], 'count')) });
+    const or = /<osmatch\b([^>]*)>([\s\S]*?)<\/osmatch>/gi; let o;
+    while ((o = or.exec(b))) { const c = tag(o[2], 'osclass'); h.os.push({ name: xmlAttr(`<o ${o[1]}>`, 'name'), accuracy: Number(xmlAttr(`<o ${o[1]}>`, 'accuracy')), type: xmlAttr(c, 'type'), vendor: xmlAttr(c, 'vendor'), family: xmlAttr(c, 'osfamily'), gen: xmlAttr(c, 'osgen') }); }
+    h.os = h.os.slice(0, 5);
+    const up = tag(b, 'uptime'); if (up) h.uptime = { seconds: Number(xmlAttr(up, 'seconds')), since: xmlAttr(up, 'lastboot') };
+    const di = tag(b, 'distance'); if (di) h.hops = Number(xmlAttr(di, 'value'));
+    const hs = /<hostscript>([\s\S]*?)<\/hostscript>/i.exec(b); if (hs) h.scripts = scriptsOf(hs[1]);
+    const tr = /<hop\b[^>]*>/gi; while ((a = tr.exec(b))) h.trace.push({ ttl: Number(xmlAttr(a[0], 'ttl')), ip: xmlAttr(a[0], 'ipaddr'), rtt: Number(xmlAttr(a[0], 'rtt')), host: xmlAttr(a[0], 'host') });
+    hosts.push(h);
+  }
+  const fin = tag(xml, 'finished'); const hs = tag(xml, 'hosts');
+  return { hosts, summary: xmlAttr(fin, 'summary'), elapsed: Number(xmlAttr(fin, 'elapsed')), up: Number(xmlAttr(hs, 'up')), down: Number(xmlAttr(hs, 'down')), version: xmlAttr(tag(xml, 'nmaprun'), 'version') };
+}
+function nmapStart(target, profile) {
+  const t = String(target || '').trim(); const P = NMAP_PROFILES[profile];
+  if (!P) return { ok: false, error: `no such profile: ${profile}` };
+  if (!privateRange(t)) return { ok: false, error: 'only a private address or range' };
+  const bits = t.includes('/') ? Number(t.split('/')[1]) : 32;
+  if (bits < P.max) return { ok: false, error: `“${P.label}” takes a range of /${P.max} or smaller (${2 ** (32 - P.max)} addresses at most)` };
+  const running = [...jobs.values()].filter((j) => j.state === 'running').length; if (running >= 2) return { ok: false, error: 'two nmap runs are going already: wait for one' };
+  const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const job = { id, target: t, profile, label: P.label, state: 'running', started: Date.now(), percent: 0, task: '', xml: '', err: '' };
+  jobs.set(id, job); for (const k of [...jobs.keys()].slice(0, Math.max(0, jobs.size - 30))) jobs.delete(k);
+  const child = spawn('nmap', ['-oX', '-', '--stats-every', '5s', ...P.args, t], { windowsHide: true });
+  const timer = setTimeout(() => { job.err = 'took too long: stopped'; child.kill('SIGTERM'); }, P.ms);
+  child.stdout.on('data', (d) => { job.xml += d; const tp = [...String(d).matchAll(/<taskprogress\b[^>]*>/gi)].pop(); if (tp) { job.percent = Number(xmlAttr(tp[0], 'percent')) || job.percent; job.task = xmlAttr(tp[0], 'task'); } });
+  child.stderr.on('data', (d) => { job.err = cut(job.err + d, 2000); });
+  child.on('error', (e) => { job.state = 'failed'; job.err = e.code === 'ENOENT' ? 'nmap is not installed on this computer' : e.message; clearTimeout(timer); });
+  child.on('close', () => {
+    clearTimeout(timer); if (job.state === 'failed') return;
+    const r = /<nmaprun\b/i.test(job.xml) ? parseNmapFull(job.xml) : null;
+    job.state = r ? 'done' : 'failed'; job.percent = 100; job.took = Date.now() - job.started; job.result = r; job.xml = '';
+    if (r) try { fs.mkdirSync(NMAP_DIR, { recursive: true }); try { fs.chmodSync(NMAP_DIR, 0o777); } catch { /* */ } fs.writeFileSync(path.join(NMAP_DIR, `${id}.json`), JSON.stringify({ id, target: t, profile, label: P.label, started: job.started, took: job.took, ...r })); } catch { /* not kept: still answered */ }
+  });
+  return { ok: true, id };
+}
+const jobView = (j, full) => ({ id: j.id, target: j.target, profile: j.profile, label: j.label, state: j.state, started: j.started, took: j.took || Date.now() - j.started,
+  percent: j.percent, task: j.task, error: j.state === 'failed' ? (j.err || 'nmap gave no answer') : '', hosts: j.result ? j.result.hosts.length : 0, ...(full && j.result ? { result: j.result } : {}) });
+
 // ---------------------------------------------------------------- HTTP shell
 function addresses() {
   const out = [];
@@ -590,6 +669,12 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, await promTargets(q.get('base') || ''));
       case '/sweep':
         return json(res, 200, await sweep(q.get('range') || ''));
+      case '/nmap':
+        return json(res, 200, nmapStart(q.get('target') || '', q.get('profile') || 'quick'));
+      case '/nmapjob': {
+        const j = jobs.get(String(q.get('id') || '')); return j ? json(res, 200, { ok: true, ...jobView(j, true) }) : json(res, 404, { ok: false, error: 'no such run (the probe keeps the last 30 while it runs)' }); }
+      case '/nmapjobs':
+        return json(res, 200, { ok: true, jobs: [...jobs.values()].reverse().map((j) => jobView(j, false)), profiles: Object.entries(NMAP_PROFILES).map(([k, v]) => ({ id: k, label: v.label, max: v.max })) });
       case '/oids':
         return json(res, 200, { ok: true, oids: SNMP_DEFAULT });
       default:

@@ -43,6 +43,7 @@ scan_v6() {
 probe_up() {
   F=/app/daemon/netcraft-probe.mjs; [ -f "$F" ] || return 0
   if ! command -v node > /dev/null 2>&1; then apk add --no-cache nodejs nmap net-snmp-tools iputils >> "$D/netcraft-probe.log" 2>&1 || return 0; fi
+  [ -d /usr/share/nmap/scripts ] || apk add --no-cache nmap-scripts nmap-nselibs >> "$D/netcraft-probe.log" 2>&1   # the NSE information scripts
   P=$(md5sum "$F" | cut -c1-32)
   if [ "$P" != "$(cat "$D/.probe-sum" 2>/dev/null)" ]; then pkill -f netcraft-probe.mjs 2>/dev/null; echo "$P" > "$D/.probe-sum"; sleep 1; fi
   if ! pgrep -f netcraft-probe.mjs > /dev/null 2>&1; then
