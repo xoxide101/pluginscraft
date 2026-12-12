@@ -6,11 +6,58 @@ require_once __DIR__ . '/common.php';
 header('Content-Type: application/json'); header('Cache-Control: no-store');
 function out(int $c, $v): void { http_response_code($c); echo json_encode($v, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); exit; }
 $j = json_decode((string) file_get_contents('php://input'), true); if (!is_array($j)) out(400, ['error' => 'A JSON call, please.']);
-$who = craft_user((string) ($_SERVER['HTTP_X_CRAFT_TOKEN'] ?? ''));
-if (!$who) out(401, ['error' => 'Log in with your Craft account on this site first (in any Craft app).', 'login' => true]);
-if (!in_array($who['role'] ?? '', ['owner', 'admin'], true)) out(403, ['error' => 'Only the site’s owner or an admin may see or change this.']);
 $do = (string) ($j['do'] ?? '');
+// 📄 a report's link: its secret stands in for a login, for reading only (the device list, availability, alerts, history,
+// that one report). The owner switches a link off (or makes a new one) in NetCraft › Reports. (Permissions come later.)
+$share = null;
+if (isset($j['share']) && (string) $j['share'] !== '') {
+  $t = (string) $j['share'];
+  foreach ((array) jread('reports', []) as $r) if (!empty($r['link']['on']) && is_string($r['link']['t'] ?? null) && hash_equals($r['link']['t'], $t)) { $share = $r; break; }
+  if (!$share) out(403, ['error' => 'This report link is switched off, or it was never there.', 'linkOff' => true]);
+  if (!in_array($do, ['scan.state', 'report.availability', 'status.events', 'device.history', 'report.get'], true)) out(403, ['error' => 'A report link can only read.']);
+  if ($do === 'report.get') out(200, ['report' => report_public($share)]);
+  $who = ['name' => 'report link', 'role' => 'link'];
+} else {
+  $who = craft_user((string) ($_SERVER['HTTP_X_CRAFT_TOKEN'] ?? ''));
+  if (!$who) out(401, ['error' => 'Log in with your Craft account on this site first (in any Craft app).', 'login' => true]);
+  if (!in_array($who['role'] ?? '', ['owner', 'admin'], true)) out(403, ['error' => 'Only the site’s owner or an admin may see or change this.']);
+}
+// a report as a link shows it: no owner, no secret
+function report_public(array $r): array { unset($r['link'], $r['by']); return $r; }
+function report_clean(array $in, ?array $old): array {
+  $str = fn ($v, int $n) => mb_substr(trim((string) $v), 0, $n);
+  $cols = array_values(array_slice(array_map(fn ($c) => $str($c, 60), (array) ($in['cols'] ?? [])), 0, 80));
+  $r = ['id' => $old['id'] ?? bin2hex(random_bytes(6)), 'name' => $str($in['name'] ?? 'Report', 80) ?: 'Report', 'note' => $str($in['note'] ?? '', 2000),
+    'source' => in_array($in['source'] ?? '', ['sheet', 'availability', 'alerts'], true) ? $in['source'] : 'sheet',
+    'cols' => $cols, 'q' => $str($in['q'] ?? '', 200), 'state' => $str($in['state'] ?? '', 20), 'type' => $str($in['type'] ?? '', 40),
+    'sort' => $str($in['sort'] ?? '', 60), 'dir' => ($in['dir'] ?? '') === 'desc' ? 'desc' : 'asc', 'group' => $str($in['group'] ?? '', 60),
+    'days' => max(1, min(90, (int) ($in['days'] ?? 7))), 'mode' => ($in['mode'] ?? '') === 'snapshot' ? 'snapshot' : 'live',
+    'names' => array_slice(array_map(fn ($v) => $str($v, 80), (array) ($in['names'] ?? [])), 0, 3000, true),
+    'at' => time(), 'made' => $old['made'] ?? time(), 'by' => $old['by'] ?? '', 'link' => $old['link'] ?? ['on' => false, 't' => '', 'at' => 0], 'snap' => $old['snap'] ?? null];
+  if (isset($in['snap']) && is_array($in['snap'])) {
+    $sc = array_values(array_slice(array_map(fn ($c) => $str($c, 60), (array) ($in['snap']['cols'] ?? [])), 0, 80));
+    $rows = []; foreach (array_slice((array) ($in['snap']['rows'] ?? []), 0, 5000) as $row) $rows[] = array_map(fn ($v) => $str(is_scalar($v) ? $v : '', 500), array_slice((array) $row, 0, 80));
+    $r['snap'] = ['at' => time(), 'cols' => $sc, 'rows' => $rows];
+  }
+  return $r;
+}
 switch ($do) {
+  // 📄 Reports (NetCraft › Reports): saved by name; live (worked out when opened) or a snapshot (rows kept as they were)
+  case 'report.list': out(200, ['reports' => array_values(array_map(fn ($r) => ['id' => $r['id'], 'name' => $r['name'], 'source' => $r['source'], 'mode' => $r['mode'], 'at' => $r['at'],
+    'snapAt' => $r['snap']['at'] ?? null, 'rows' => isset($r['snap']['rows']) ? count($r['snap']['rows']) : null, 'link' => !empty($r['link']['on']) ? $r['link']['t'] : ''], (array) jread('reports', [])))]);
+  case 'report.get': { $all = (array) jread('reports', []); $r = $all[(string) ($j['id'] ?? '')] ?? null; if (!$r) out(404, ['error' => 'No such report.']);
+    $r['link'] = ['on' => !empty($r['link']['on']), 't' => !empty($r['link']['on']) ? $r['link']['t'] : '', 'at' => $r['link']['at'] ?? 0]; out(200, ['report' => $r]); }
+  case 'report.save': { $all = (array) jread('reports', []); $in = (array) ($j['report'] ?? []); $old = $all[(string) ($in['id'] ?? '')] ?? null;
+    if (!$old && count($all) >= 200) out(400, ['error' => 'Two hundred reports are kept at most: delete one first.']);
+    $r = report_clean($in, $old); if (!$old) $r['by'] = (string) ($who['name'] ?? '');
+    $all[$r['id']] = $r; if (strlen(json_encode($all)) > 8 * 1024 * 1024) out(400, ['error' => 'The reports would be too big to keep (8 MB): fewer rows in the snapshot, or delete old ones.']);
+    jwrite('reports', $all); out(200, ['ok' => true, 'id' => $r['id']]); }
+  case 'report.delete': { $all = (array) jread('reports', []); unset($all[(string) ($j['id'] ?? '')]); jwrite('reports', $all); out(200, ['ok' => true]); }
+  case 'report.link': {   // { id, on, fresh }: switch the link on or off; fresh makes a new secret (the old link stops)
+    $all = (array) jread('reports', []); $id = (string) ($j['id'] ?? ''); if (!isset($all[$id])) out(404, ['error' => 'No such report.']);
+    $l = $all[$id]['link'] ?? ['on' => false, 't' => '', 'at' => 0]; $l['on'] = !empty($j['on']);
+    if ($l['on'] && (($l['t'] ?? '') === '' || !empty($j['fresh']))) { $l['t'] = rtrim(strtr(base64_encode(random_bytes(18)), '+/', '-_'), '='); $l['at'] = time(); }
+    $all[$id]['link'] = $l; jwrite('reports', $all); out(200, ['ok' => true, 'on' => $l['on'], 't' => $l['on'] ? $l['t'] : '']); }
   // 🗺 Map: your own pins (the server, home, sites…), kept private in data/ and seen only when logged in
   case 'map.pins': out(200, ['pins' => jread('map-pins', []), 'status' => (jread('status', ['pins' => []])['pins'] ?? []), 'worker' => jread('tasks-beat', null),
     'home' => (function () { $h = jread('home-status', null); if (!$h) return null; foreach ($h['items'] as &$i) unset($i['recent'], $i['lastMin']); unset($i); return $h; })()]);
@@ -79,6 +126,7 @@ switch ($do) {
     // its numbers now (ping, loss, temperatures, volume free, traffic…: the same as the value monitors and the history read)
     require_once __DIR__ . '/../tasks/status.php';
     foreach ($dev['devices'] as $ip => &$d) { $m = status_metrics($w[$ip] ?? null, $ni[(string) ($d['ip'] ?? $ip)] ?? []); if ($m) $d['metrics'] = $m; } unset($d);
+    if ($share) out(200, ['settings' => ['on' => false], 'own' => [], 'devices' => $dev, 'state' => null, 'link' => true]);   // (a report link: the devices only)
     out(200, ['settings' => $s, 'own' => scan_own_ranges(), 'own6' => scan_own6(), 'pinger6' => (int) @filemtime(pc_data() . '/scan-ping6/.beat'), 'state' => jread('scan-state', null), 'devices' => $dev, 'task' => (jread('tasks', [])['scan'] ?? null), 'worker' => jread('tasks-beat', null),
       'pinger' => (int) @filemtime(pc_data() . '/scan-ping/.beat'), 'oui' => jread('oui-state', null), 'now' => time()]); }
   case 'scan.save': { require_once __DIR__ . '/../tasks/scan.php'; $s = jread('scan', []);
