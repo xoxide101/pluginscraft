@@ -188,6 +188,8 @@ switch ($do) {
     require_once __DIR__ . '/../tasks/ident.php'; $idAll = jread('ident', []); $idDh = jread('ident-dhcp', []);
     foreach ($dev['devices'] as $ip => &$d) { $i = ident_for($d, $idAll, $idDh); if ($i) $d['ident'] = $i; } unset($d);
     $inv = jread('inventory', []); if ($inv) { foreach ($dev['devices'] as $ip => &$d) { foreach ([(string) ($d['key'] ?? $ip), (string) ($d['ip'] ?? '')] as $k) if ($k !== '' && isset($inv[$k])) { $x = $inv[$k]; if (isset($x['software']['names'])) unset($x['software']['names']); foreach ($x['systems'] as &$sy) unset($sy['biosSettings']); unset($sy); $d['inventory'] = $x; break; } } unset($d); }
+    $IC = jread('inventory-changes', []); if ($IC) { foreach ($dev['devices'] as $ip => &$d) { $l = []; foreach (array_unique([(string) ($d['key'] ?? $ip), (string) ($d['ip'] ?? ''), (string) $ip]) as $k) if ($k !== '' && isset($IC[$k])) $l = array_merge($l, $IC[$k]);
+      if ($l) { usort($l, fn ($a, $b) => $b['at'] <=> $a['at']); $d['invChanges'] = array_slice($l, 0, 12); } } unset($d); }
     $kf = jread('device-facts', []); if ($kf) { foreach ($dev['devices'] as $ip => &$d) { $k = (string) ($d['key'] ?? $ip); if (isset($kf[$k])) $d['facts'] = $kf[$k]; elseif (isset($kf[(string) ($d['ip'] ?? '')])) $d['facts'] = $kf[(string) $d['ip']]; } unset($d); }
     // what the devices say about themselves (UPnP, SNMP: tasks/netinfo.php), by address
     $ni = jread('netinfo', ['devices' => []])['devices'] ?? [];
@@ -390,6 +392,14 @@ switch ($do) {
     $r = vault_run($id, (string) ($who['name'] ?? '')); out($r['ok'] ? 200 : 502, $r['ok'] ? ['said' => $r['said'], 'inventory' => $r['inventory']] : ['error' => $r['said']]); }
   // 🧲 Gather everything for one device: every login that belongs to it is read now, and its SNMP equipment is asked for
   // on the next 5-minute pass (the SNMP loop owns netinfo.json). nmap runs from the page through the probe.
+  // 📥 the inventory agents that push to craft-net (daemon/agents.mjs): the list, and an optional login they must give
+  case 'agents.list': { $S = jread('agents-settings', []); $net = jread('craft-net', []);
+    out(200, ['agents' => jread('agents', []), 'port' => (int) ($net['inventoryPort'] ?? 7080), 'login' => !empty($S['user']) && !empty($S['pass']), 'user' => (string) ($S['user'] ?? ''), 'inbox' => count(glob(pc_data() . '/agent-inbox/*.*') ?: [])]); }
+  case 'agents.settings': { if (($who['role'] ?? '') === 'link') out(403, ['error' => 'Not with a report link']);
+    $S = jread('agents-settings', []); $u = trim((string) ($j['user'] ?? '')); $p = (string) ($j['pass'] ?? '');
+    if (!empty($j['clear'])) $S = []; else { if (!preg_match('/^[\w.-]{1,40}$/', $u)) out(400, ['error' => 'A plain user name']); $S['user'] = $u; if ($p !== '') { if (strlen($p) < 8) out(400, ['error' => 'At least 8 characters']); $S['pass'] = $p; } elseif (empty($S['pass'])) out(400, ['error' => 'A password too']); }
+    jwrite('agents-settings', $S); @chmod(pc_data() . '/agents-settings.json', 0600); pc_log('vault-log', ['did' => !empty($j['clear']) ? 'agents login off' : 'agents login set', 'by' => (string) ($who['name'] ?? '')], 200);
+    out(200, ['login' => !empty($S['user']), 'user' => (string) ($S['user'] ?? '')]); }
   case 'device.gather': { require_once __DIR__ . '/vault-lib.php'; if (($who['role'] ?? '') === 'link') out(403, ['error' => 'Not with a report link']);
     @set_time_limit(600); $key = mb_substr(trim((string) ($j['key'] ?? '')), 0, 80); $ips = array_values(array_filter(array_map('strval', array_slice((array) ($j['ips'] ?? []), 0, 8)), fn ($x) => filter_var($x, FILTER_VALIDATE_IP)));
     if ($key === '' && !$ips) out(400, ['error' => 'Which device?']);

@@ -48,3 +48,29 @@ function craft_user(string $tok): ?array {
   @file_put_contents($f, json_encode($usr ?: false));
   return $usr;
 }
+
+/* Hardware change log: what a new read finds different from the last one (BIOS, serial, memory, disks, OS, firmware).
+   data/inventory-changes.json {deviceKey: [{at, what, from, to, by}]} (newest first, 60 kept). Shown on the device. */
+function inv_sig(array $inv): array {
+  $s = (array) (($inv['systems'] ?? [])[0] ?? []); $disks = array_map(fn ($d) => trim(($d['Model'] ?? '') . (($d['SerialNumber'] ?? '') !== '' ? ' #' . $d['SerialNumber'] : '')), (array) ($s['storage'] ?? [])); sort($disks);
+  return array_filter(['Maker and model' => trim(($s['Manufacturer'] ?? '') . ' ' . ($s['Model'] ?? '')), 'Serial' => (string) ($s['SerialNumber'] ?? ''), 'BIOS' => trim(($s['BiosVersion'] ?? '') . (($s['BiosDate'] ?? '') !== '' ? " ({$s['BiosDate']})" : '')),
+    'CPU' => (string) ($s['cpu']['Model'] ?? ''), 'Memory' => !empty($s['memoryGiB']) ? round((float) $s['memoryGiB']) . ' GB' : '', 'Memory modules' => count((array) ($s['memory'] ?? [])) ? (string) count((array) $s['memory']) : '',
+    'Disks' => implode(' · ', array_filter($disks)), 'Operating system' => (string) ($inv['os']['name'] ?? ''), 'Kernel / version' => (string) ($inv['os']['kernel'] ?? ''),
+    'Board firmware' => implode(' · ', array_filter(array_map(fn ($m) => (string) ($m['FirmwareVersion'] ?? ''), (array) ($inv['managers'] ?? [])))) ], fn ($v) => $v !== '');
+}
+function equip_sig(array $eq): array { $o = [];
+  foreach ((array) ($eq['parts'] ?? []) as $p) { $n = trim((string) ($p['name'] ?? $p['descr'] ?? '')); if ($n === '') continue;
+    if (($p['fw'] ?? '') !== '') $o["Firmware · $n"] = (string) $p['fw']; if (($p['sw'] ?? '') !== '') $o["Software · $n"] = (string) $p['sw']; if (($p['serial'] ?? '') !== '') $o["Serial · $n"] = (string) $p['serial']; }
+  if (!empty($eq['host']['memKB'])) $o['Memory'] = round($eq['host']['memKB'] / 1048576) . ' GB';
+  if (!empty($eq['host']['cpus'])) $o['CPUs'] = (string) count($eq['host']['cpus']);
+  if (!empty($eq['printer']['serial'])) $o['Printer serial'] = (string) $eq['printer']['serial'];
+  if (!empty($eq['ups']['fw'])) $o['UPS firmware'] = (string) $eq['ups']['fw'];
+  return array_slice($o, 0, 200, true); }
+function inv_note_changes(string $key, array $old, array $new, string $by): int {   // (old / new: signatures; a first read notes nothing)
+  if (!$old || !$new || $key === '') return 0; $ch = [];
+  foreach ($new as $k => $v) if (isset($old[$k]) && $old[$k] !== $v) $ch[] = ['at' => time(), 'what' => (string) $k, 'from' => (string) $old[$k], 'to' => (string) $v, 'by' => $by];
+  foreach ($old as $k => $v) if (!isset($new[$k]) && str_starts_with((string) $k, 'Serial · ')) $ch[] = ['at' => time(), 'what' => (string) $k, 'from' => (string) $v, 'to' => '(gone)', 'by' => $by];
+  if (!$ch) return 0; $C = jread('inventory-changes', []); $C[$key] = array_slice(array_merge(array_reverse($ch), (array) ($C[$key] ?? [])), 0, 60); jwrite('inventory-changes', $C);
+  return count($ch);
+}
+

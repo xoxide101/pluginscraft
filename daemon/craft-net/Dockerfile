@@ -9,4 +9,4 @@ RUN apk add --no-cache tini supervisor \
  && ln -sf /usr/bin/php83 /usr/bin/php
 COPY run.sh /craft-net/run.sh
 WORKDIR /app
-ENTRYPOINT ["/sbin/tini", "--", "sh", "/craft-net/run.sh"]
+ENTRYPOINT ["/sbin/tini", "--", "sh", "-c", "if [ -f /app/daemon/craft-net/run.sh ]; then exec sh /app/daemon/craft-net/run.sh; else exec sh /craft-net/run.sh; fi"]

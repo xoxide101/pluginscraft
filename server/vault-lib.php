@@ -159,7 +159,7 @@ function vault_run(string $id, string $by): array {
     else { $inv = $e['kind'] === 'ssh' ? ssh_read($e) : wmi_read($e); $said = $inv['said']; unset($inv['said']); } $ok = true; }
   catch (Throwable $t) { $inv = null; $said = $t->getMessage(); $ok = false; }
   $E = vault_all(); if (isset($E[$id])) { $E[$id]['lastRead'] = time(); $E[$id]['lastSaid'] = $said; $E[$id]['lastOk'] = $ok; vault_put($E); }
-  if ($inv) { $I = jread('inventory', []); foreach ($e['devices'] ?: [vault_host_key($e)] as $k) $I[$k] = $inv; jwrite('inventory', $I); }
+  if ($inv) { $I = jread('inventory', []); foreach ($e['devices'] ?: [vault_host_key($e)] as $k) { if (isset($I[$k])) inv_note_changes((string) $k, inv_sig((array) $I[$k]), inv_sig($inv), $e['kind']); $I[$k] = $inv; } jwrite('inventory', $I); }
   pc_log('vault-log', ['did' => 'read', 'id' => $id, 'ok' => $ok, 'said' => $said, 'by' => $by], 200);
   return ['ok' => $ok, 'said' => $said, 'inventory' => $inv];
 }

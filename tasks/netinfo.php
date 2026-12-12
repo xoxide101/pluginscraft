@@ -336,7 +336,7 @@ function netinfo_task(): string {
         $x['snmp']['sys'] = array_diff_key($sys[$ip], ['community' => 1]); $x['snmp']['quiet'] = 0; $x['snmp']['at'] = $now; $x['snmp']['ifs'] = ni_ifs($ip, $c, $cnt, $now, $v);
         if (ni_is_qnap($x['snmp']['sys'])) { $qn = ni_qnap((string) $ip, $c, $v); if ($qn) $x['snmp']['qnap'] = $qn; }
         if ($now - (int) ($x['snmp']['l2']['at'] ?? 0) >= 870) $x['snmp']['l2'] = ni_l2((string) $ip, $c, $v);
-        if (isset($GQ[$ip]) || $now - (int) ($x['snmp']['equip']['at'] ?? 0) >= 6 * 3600) { $x['snmp']['equip'] = ni_equipment((string) $ip, $c, $v); if (isset($GQ[$ip])) $GD[$ip] = $GQ[$ip]; } }
+        if (isset($GQ[$ip]) || $now - (int) ($x['snmp']['equip']['at'] ?? 0) >= 6 * 3600) { $neq = ni_equipment((string) $ip, $c, $v); if (!empty($x['snmp']['equip'])) inv_note_changes((string) $ip, equip_sig((array) $x['snmp']['equip']), equip_sig($neq), 'snmp'); $x['snmp']['equip'] = $neq; if (isset($GQ[$ip])) $GD[$ip] = $GQ[$ip]; } }
       if ($GD) { $Q2 = jread('gather-queue', []); foreach ($GD as $qi => $qt) if (($Q2[$qi] ?? null) === $qt) unset($Q2[$qi]); jwrite('gather-queue', $Q2); }   // (only the asks it answered)
       // routers that answer UPnP IGD: their internet counters, every 5 minutes too
       foreach ($D as $ip => &$x) if (!empty($x['upnp']['igd'])) { $g = ni_igd($x['upnp']['igd'], (string) $ip, $cnt, $now); if ($g) $x['igd'] = $g; } unset($x);

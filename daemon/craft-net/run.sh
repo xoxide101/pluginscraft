@@ -1,7 +1,8 @@
 #!/bin/sh
 # craft-net's start: one supervisor, one program per network part. CRAFT_NET_OFF="dhcp,lldp" leaves parts out
 # (e.g. a test beside a running copy). The ports are settings too: CRAFT_PROBE_PORT (7077), CRAFT_SYSLOG_PORT (514),
-# CRAFT_TRAPS_PORT (162), CRAFT_DHCP_PORT (67).
+# CRAFT_TRAPS_PORT (162), CRAFT_DHCP_PORT (67), CRAFT_INVENTORY_PORT (7080).
+# The image runs the copy of this file in the PluginsCraft folder when there is one (so a new part needs no rebuild).
 OFF=",${CRAFT_NET_OFF:-},"
 C=/tmp/supervisord.conf
 cat > "$C" <<CONF
@@ -34,5 +35,6 @@ add lldp   "sh daemon/lldp.sh"          # this server's LLDP: announces it and h
 add traps  "php daemon/traps.php"       # SNMP traps
 add dhcp   "php daemon/dhcp.php"        # listens to DHCP requests (answers none)
 add syslog "php daemon/syslog.php"      # syslog, UDP + TCP
+add agents "node daemon/agents.mjs"     # inventory agents (GLPI Agent / FusionInventory) push here (CRAFT_INVENTORY_PORT, 7080)
 echo "craft-net: starting $(grep -c '^\[program:' "$C") parts"
 exec supervisord -c "$C"

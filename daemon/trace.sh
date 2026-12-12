@@ -53,7 +53,7 @@ probe_up() {
   fi
 }
 [ -s "$D/.probe-local" ] || { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$D/.probe-local"; chown 99 "$D/.probe-local"; chmod 600 "$D/.probe-local"; }   # the key the API shows the probe for POST calls
-printf '{"probePort":%s,"at":%s}\n' "$PP" "$(date +%s)" > "$D/craft-net.json"   # where the web side finds the probe
+printf '{"probePort":%s,"inventoryPort":%s,"at":%s}\n' "$PP" "${CRAFT_INVENTORY_PORT:-7080}" "$(date +%s)" > "$D/craft-net.json"   # where the web side finds the probe
 probe_up
 while true; do
   NOW=$(date +%s)

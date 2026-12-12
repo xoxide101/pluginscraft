@@ -38,6 +38,7 @@ services:
       CRAFT_SYSLOG_PORT: "514"
       CRAFT_TRAPS_PORT: "162"
       CRAFT_DHCP_PORT: "67"
+      CRAFT_INVENTORY_PORT: "7080"   # agents push their inventory here (LAN, private addresses only)
     volumes:
       - /share/CACHEDEV1_DATA/Web/craft/pluginscraft:/app
     logging:
