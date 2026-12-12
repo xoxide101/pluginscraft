@@ -356,6 +356,18 @@ switch ($do) {
       foreach (['lldp' => 'LLDP', 'cdp' => 'CDP'] as $src => $how) foreach ((array) ($l2[$src] ?? []) as $n) { $b = $find((string) ($n['mac'] ?? ''), (string) ($n['ip'] ?? ''), (string) $n['name']); if ($b === $a) continue;
         $add(['a' => $a, 'aPort' => (string) (($n['localName'] ?? '') ?: ($ifn[(int) $n['local']] ?? '') ?: ('port ' . $n['local'])), 'b' => $b, 'bName' => $b !== null ? ($nameOf[$b] ?? $b) : (string) $n['name'], 'bPort' => (string) $n['port'], 'how' => $how, 'sure' => true]); }
       if (!empty($l2['fdb'])) { $ports = []; foreach ($l2['fdb'] as $r) $ports[(int) $r['port']][$r['mac']] = 1; $sw[$a] = ['ports' => $ports, 'ifn' => $ifn]; } }
+    // this server's own LLDP daemon (craft-trace runs lldpd): data/lldp-self.json, lldpcli's json0 (every value a list of {value})
+    $v0 = function ($x) { while (is_array($x) && isset($x[0])) $x = $x[0]; return is_array($x) ? (string) ($x['value'] ?? '') : (string) $x; };
+    $self = jread('lldp-self', null); $me = (string) ($_SERVER['SERVER_ADDR'] ?? ''); $a0 = $keyOf[$me] ?? null;
+    if (is_array($self)) { $n = 0;
+      foreach ((array) ($self['lldp'][0]['interface'] ?? []) as $if) { $ch = $if['chassis'][0] ?? []; $pt = $if['port'][0] ?? []; $n++;
+        $cm = ''; foreach ((array) ($ch['id'] ?? []) as $id) if (($id['type'] ?? '') === 'mac') $cm = $mac($id['value'] ?? '');
+        $pm = ''; foreach ((array) ($pt['id'] ?? []) as $id) if (($id['type'] ?? '') === 'mac') $pm = $mac($id['value'] ?? '');
+        $ip = ''; foreach ((array) ($ch['mgmt-ip'] ?? []) as $m) { $x = (string) ($m['value'] ?? ''); if (filter_var($x, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) { $ip = $x; break; } }
+        $nm = $v0($ch['name'] ?? ''); $b = $find($cm ?: $pm, $ip, $nm); if ($a0 !== null && $b === $a0) continue;
+        $add(['a' => $a0 ?? 'this server', 'aPort' => (string) ($if['name'] ?? ''), 'b' => $b, 'bName' => $b !== null ? ($nameOf[$b] ?? $b) : ($nm ?: ($ip ?: $cm)),
+          'bPort' => $v0($pt['descr'] ?? '') ?: $v0($pt['id'] ?? ''), 'how' => strtoupper((string) ($if['via'] ?? 'LLDP')), 'sure' => true]); }
+      $sk = $a0 ?? 'this server'; if (isset($sources[$sk])) { $sources[$sk]['lldp'] += $n; $sources[$sk]['own'] = true; } else $sources[$sk] = ['own' => true, 'name' => ($a0 !== null ? ($nameOf[$a0] ?? $me) : 'this server') . ' (its own LLDP)', 'lldp' => $n, 'cdp' => 0, 'fdb' => 0, 'arp' => 0, 'at' => (int) @filemtime(pc_data() . '/lldp-self.json')]; }
     // the bridge tables: a device sits on the port (of any switch) where its MAC is seen with the fewest other MACs;
     // a port that sees another switch's MAC is an uplink (switch to switch), not a device port
     $swMacs = []; foreach (array_keys($sw) as $s) foreach ($byMac as $m => $k) if ($k === $s) $swMacs[$m] = $s;

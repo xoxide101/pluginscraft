@@ -42,3 +42,25 @@ Angry IP Scanner's finding + WhatsUp Gold's watching, on the parts already here 
 - server/api.php: the tools' server calls; Dynu: owner or admin only.
 - server/tasks.php: craft-tasks, the scheduled worker (daemon/docker-compose.yml: Container Station application "pluginscraft", network_mode host so its IPv6 is the server's own). Each tasks/<id>.php returns ['name', 'due' => fn(last), 'run' => fn()]. Restarts itself on new code. data/tasks.json, data/tasks-beat.json, data/tasks.log.
 - tasks/dynu.php: 🔄 Dynu updater. IPv4 from api.ipify.org over IPv4; IPv6 = this server's own; compares with DNS (DoH); api.dynu.com/nic/update only for wrong names (hostname list, myip, myipv6, password = SHA-256 of the IP Update Password, made in the browser). data/dynu.json, dynu-state.json, dynu-log.json.
+
+## NetCraft's server side (2026-12-09 – 2026-12-12)
+NetCraft (the network map) uses PluginsCraft as its server. The user guide is netcraft/docs/MONITORING.md; this is the server's view.
+- **Containers** (daemon/docker-compose.yml, all network_mode host, each starts itself again on new code):
+  craft-tasks (the worker), craft-trace (pings, traces, the NetCraft probe), craft-traps (UDP 162), craft-syslog (UDP/TCP 514),
+  craft-dhcp (listens on UDP 67, answers none), **craft-lldp** (lldpd: this server's own LLDP/CDP/FDP/EDP/SONMP;
+  NET_ADMIN only, because lldpd sets a packet priority on its socket; writes data/lldp-self.json every minute).
+  A new service needs `docker compose -p pluginscraft -f docker-compose.yml up -d <name>` once on the server.
+- **Status and alerts:** tasks/status.php (every minute: watched devices, monitors http/cert/dns/port/value, history, port history
+  `<key>~ports`), server/alerts-lib.php (actions: webhook / email, escalation delay, reminders, acknowledge, maintenance filter;
+  data/alert-state.json). Alert emails: data/alert-mail/*.json → tasks/alertmail.php → server/alert-mail.php (CLI) →
+  EmailCraft's queue (add_job + run_lane; EmailCraft mounted at /emailcraft in craft-tasks; its code is not changed).
+- **SNMP** (tasks/netinfo.php, own BER code, v1/v2c/v3 noAuthNoPriv): system + interfaces every 5 minutes, QNAP values,
+  and every 15 minutes the neighbour tables (`ni_l2`): LLDP-MIB remote table, CDP cache, Q-BRIDGE / BRIDGE FDB (+ bridge port →
+  ifIndex), ARP (ipNetToMedia).
+- **API calls for NetCraft** (owner or admin): scan.*, status.events, device.* (keep, watch, name, parent, monitors, myports,
+  sharedok, publish), device.history, device.speaks, netinfo.get/set, network.summary, maint.get/save, alerts.center/save/test/ack/seen,
+  ports.list, ports.history, **l2.map** (links from LLDP/CDP sure; bridge tables by the fewest-MAC port, uplinks where another
+  switch's MAC shows; ARP fills MACs; data/lldp-self.json = this server's own neighbours), report.*, syslog.state/list,
+  ident.state/save/run (Proxmox token secrets never returned), gear.*, debug.bundle (private: no webhook URLs or emails).
+- **Private data** (never in git or a public file): devices.json, netinfo.json, scan results, alert-state, syslog, traps,
+  lldp-self.json, debug bundles.

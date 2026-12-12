@@ -33,6 +33,22 @@ services:
       driver: json-file
       options: { max-size: "1m", max-file: "3" }
 
+  # craft-lldp: this server's own LLDP (lldpd) for NetCraft's Layer 2: it announces the server and hears its neighbours
+  # (LLDP, CDP, FDP, EDP, SONMP) into data/lldp-self.json. NET_ADMIN only because lldpd sets a packet priority on its socket.
+  craft-lldp:
+    image: alpine:3.20
+    container_name: craft-lldp
+    restart: unless-stopped
+    network_mode: host
+    cap_add: [NET_ADMIN]
+    working_dir: /app
+    command: ["sh", "daemon/lldp.sh"]
+    volumes:
+      - /share/CACHEDEV1_DATA/Web/craft/pluginscraft:/app
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "3" }
+
   # craft-traps: the SNMP trap receiver (devices tell at once what happened: a QNAP's info / warning / error messages).
   # Root only to open UDP 162, then it runs as the web user 99. Writes data/traps.json; sends to the alert webhook.
   craft-traps:

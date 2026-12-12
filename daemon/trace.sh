@@ -50,6 +50,7 @@ probe_up() {
     PORT=7077 nohup node "$F" >> "$D/netcraft-probe.log" 2>&1 &
   fi
 }
+pkill lldpd 2>/dev/null   # (lldpd moved to its own container, craft-lldp: it needs NET_ADMIN)
 probe_up
 while true; do
   NOW=$(date +%s)
