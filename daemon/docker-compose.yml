@@ -46,3 +46,18 @@ services:
     logging:
       driver: json-file
       options: { max-size: "1m", max-file: "3" }
+
+  # craft-dhcp: hears the DHCP requests devices broadcast when they join (their name, vendor class, OS fingerprint) for 🔎 Identify.
+  # It answers none (the router stays the DHCP server). Root only to open UDP 67, then the web user 99. Writes data/ident-dhcp.json.
+  craft-dhcp:
+    image: php:8.2-cli-alpine
+    container_name: craft-dhcp
+    restart: unless-stopped
+    network_mode: host
+    working_dir: /app
+    command: ["php", "daemon/dhcp.php"]
+    volumes:
+      - /share/CACHEDEV1_DATA/Web/craft/pluginscraft:/app
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "3" }

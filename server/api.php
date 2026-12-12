@@ -42,6 +42,27 @@ function report_clean(array $in, ?array $old): array {
   return $r;
 }
 switch ($do) {
+  // 🔎 Identify: the Proxmox hosts to ask (their token secret is kept here and never sent back), what was found, a run now
+  case 'ident.state': { $set = jread('ident-settings', []); $id = jread('ident', []); $dh = jread('ident-dhcp', []);
+    out(200, ['proxmox' => array_map(fn ($h) => ['url' => $h['url'] ?? '', 'id' => $h['id'] ?? '', 'hasSecret' => !empty($h['secret'])], (array) ($set['proxmox'] ?? [])),
+      'found' => ['at' => $id['at'] ?? 0, 'mdns' => count((array) ($id['mdns'] ?? [])), 'nbns' => count((array) ($id['nbns'] ?? [])), 'web' => count(array_filter((array) ($id['web'] ?? []), fn ($x) => !empty($x['brand']) || !empty($x['pages']))),
+        'proxmox' => isset($id['proxmox']) ? ['vms' => count($id['proxmox']['vms']), 'nodes' => count($id['proxmox']['nodes']), 'errors' => $id['proxmox']['errors'], 'at' => $id['proxmox']['at']] : null,
+        'dhcp' => is_array($dh) ? count($dh) : 0, 'dhcpListening' => is_array($dh) && $dh ? max(array_map(fn ($x) => (int) ($x['at'] ?? 0), $dh)) : 0],
+      'task' => (jread('tasks', [])['ident'] ?? null)]); }
+  case 'ident.save': {   // { proxmox: [{ url, id, secret }] }: an empty secret keeps the one kept for that url + id
+    $old = []; foreach ((array) (jread('ident-settings', [])['proxmox'] ?? []) as $h) $old[($h['url'] ?? '') . '|' . ($h['id'] ?? '')] = (string) ($h['secret'] ?? '');
+    $hosts = [];
+    foreach (array_slice((array) ($j['proxmox'] ?? []), 0, 20) as $h) {
+      $url = rtrim(trim((string) ($h['url'] ?? '')), '/'); $id = trim((string) ($h['id'] ?? '')); $sec = trim((string) ($h['secret'] ?? ''));
+      if ($url === '' && $id === '') continue;
+      if (!preg_match('~^https?://[\w.\-\[\]:]+$~', $url)) out(400, ['error' => "“$url” is not a Proxmox address (like https://192.168.1.20:8006)."]);
+      if (!preg_match('/^[\w.\-]+@[\w.\-]+![\w.\-]+$/', $id)) out(400, ['error' => "“$id” is not a token ID (like root@pam!netcraft)."]);
+      if ($sec === '') $sec = $old["$url|$id"] ?? '';
+      if ($sec !== '' && !preg_match('/^[0-9a-f-]{36}$/i', $sec)) out(400, ['error' => 'A Proxmox token secret looks like 8-4-4-4-12 letters and digits (a UUID).']);
+      $hosts[] = ['url' => $url, 'id' => $id, 'secret' => $sec];
+    }
+    $set = jread('ident-settings', []); $set['proxmox'] = $hosts; jwrite('ident-settings', $set); out(200, ['ok' => true, 'hosts' => count($hosts)]); }
+  case 'ident.run': { require_once __DIR__ . '/../tasks/ident.php'; @set_time_limit(120); $said = ident_task(); $t = jread('tasks', []); $t['ident'] = ['at' => time(), 'said' => $said, 'ok' => true]; jwrite('tasks', $t); out(200, ['ok' => true, 'said' => $said]); }
   // 📄 Reports (NetCraft › Reports): saved by name; live (worked out when opened) or a snapshot (rows kept as they were)
   case 'report.list': out(200, ['reports' => array_values(array_map(fn ($r) => ['id' => $r['id'], 'name' => $r['name'], 'source' => $r['source'], 'mode' => $r['mode'], 'at' => $r['at'],
     'snapAt' => $r['snap']['at'] ?? null, 'rows' => isset($r['snap']['rows']) ? count($r['snap']['rows']) : null, 'link' => !empty($r['link']['on']) ? $r['link']['t'] : ''], (array) jread('reports', [])))]);
@@ -117,6 +138,9 @@ switch ($do) {
     $dev = jread('devices', ['at' => 0, 'devices' => []]); foreach ($dev['devices'] as $ip => &$d) { $d['key'] = $ip; $x = $w[$ip] ?? null; $d['status'] = $x ? ['ok' => $x['ok'], 'state' => $x['state'] ?? ($x['ok'] ? 'up' : 'down'), 'behind' => $x['behind'] ?? null, 'up24' => $x['up24'] ?? null, 'up7' => $x['up7'] ?? null, 'up30' => $x['up30'] ?? null, 'changed' => $x['changed'] ?? null, 'recent' => substr((string) ($x['recent'] ?? ''), -120),
       'mon' => array_map(fn ($r) => ['ok' => !empty($r['ok']), 'said' => (string) ($r['said'] ?? ''), 'at' => (int) ($r['at'] ?? 0)], (array) ($x['mon'] ?? [])),
       'lat' => array_values(array_slice((array) ($x['lat'] ?? []), -120))] : null; } unset($d);
+    // 🔎 who it is, from Proxmox / mDNS / NetBIOS / DHCP / its web pages / UPnP / SNMP (tasks/ident.php)
+    require_once __DIR__ . '/../tasks/ident.php'; $idAll = jread('ident', []); $idDh = jread('ident-dhcp', []);
+    foreach ($dev['devices'] as $ip => &$d) { $i = ident_for($d, $idAll, $idDh); if ($i) $d['ident'] = $i; } unset($d);
     // what the devices say about themselves (UPnP, SNMP: tasks/netinfo.php), by address
     $ni = jread('netinfo', ['devices' => []])['devices'] ?? [];
     foreach ($dev['devices'] as $ip => &$d) { $x = $ni[(string) ($d['ip'] ?? $ip)] ?? null; if (!$x) continue;
