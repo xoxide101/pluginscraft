@@ -386,14 +386,18 @@ switch ($do) {
     $E = vault_all(); $id = (string) ($j['id'] ?? ''); if (!isset($E[$id])) out(404, ['error' => 'No such login']); unset($E[$id]); vault_put($E);
     pc_log('vault-log', ['did' => 'deleted', 'id' => $id, 'by' => (string) ($who['name'] ?? '')], 200); out(200, ['ok' => true]); }
   case 'vault.read': { require_once __DIR__ . '/vault-lib.php'; if (($who['role'] ?? '') === 'link') out(403, ['error' => 'Not with a report link']);   // run the reader for one login now
-    @set_time_limit(240); $E = vault_all(); $id = (string) ($j['id'] ?? ''); if (!isset($E[$id])) out(404, ['error' => 'No such login']); $e = $E[$id];
-    if (!in_array($e['kind'], ['redfish', 'ssh', 'wmi'], true)) out(400, ['error' => 'No reader for this kind']);
-    if (!vault_private_host((string) $e['address'])) out(400, ['error' => 'Only a private address']);
-    try { if ($e['kind'] === 'ssh' || $e['kind'] === 'wmi') { $inv = $e['kind'] === 'ssh' ? ssh_read($e) : wmi_read($e); $said = $inv['said']; unset($inv['said']); } else { $inv = redfish_read($e); $said = count($inv['systems']) . ' system(s), ' . count($inv['chassis']) . ' chassis'; } $ok = true; } catch (Throwable $t) { $inv = null; $said = $t->getMessage(); $ok = false; }
-    $E[$id]['lastRead'] = time(); $E[$id]['lastSaid'] = $said; vault_put($E);
-    if ($inv) { $I = jread('inventory', []); foreach ($e['devices'] ?: [(string) parse_url(strpos($e['address'], '://') ? $e['address'] : "https://{$e['address']}", PHP_URL_HOST)] as $k) $I[$k] = $inv; jwrite('inventory', $I); }
-    pc_log('vault-log', ['did' => 'read', 'id' => $id, 'ok' => $ok, 'said' => $said, 'by' => (string) ($who['name'] ?? '')], 200);
-    out($ok ? 200 : 502, $ok ? ['said' => $said, 'inventory' => $inv] : ['error' => $said]); }
+    @set_time_limit(240); $id = (string) ($j['id'] ?? ''); if (!isset(vault_all()[$id])) out(404, ['error' => 'No such login']);
+    $r = vault_run($id, (string) ($who['name'] ?? '')); out($r['ok'] ? 200 : 502, $r['ok'] ? ['said' => $r['said'], 'inventory' => $r['inventory']] : ['error' => $r['said']]); }
+  // 🧲 Gather everything for one device: every login that belongs to it is read now, and its SNMP equipment is asked for
+  // on the next 5-minute pass (the SNMP loop owns netinfo.json). nmap runs from the page through the probe.
+  case 'device.gather': { require_once __DIR__ . '/vault-lib.php'; if (($who['role'] ?? '') === 'link') out(403, ['error' => 'Not with a report link']);
+    @set_time_limit(600); $key = mb_substr(trim((string) ($j['key'] ?? '')), 0, 80); $ips = array_values(array_filter(array_map('strval', array_slice((array) ($j['ips'] ?? []), 0, 8)), fn ($x) => filter_var($x, FILTER_VALIDATE_IP)));
+    if ($key === '' && !$ips) out(400, ['error' => 'Which device?']);
+    $logins = []; foreach (vault_for_device($key, $ips) as $id) { $e = vault_all()[$id]; $r = vault_run($id, (string) ($who['name'] ?? '')); $logins[] = ['label' => $e['label'], 'kind' => $e['kind'], 'ok' => $r['ok'], 'said' => $r['said']]; }
+    $ni = jread('netinfo', [])['devices'] ?? []; $snmp = '';
+    foreach ($ips as $ip) if (!empty($ni[$ip]['snmp'])) { $Q = jread('gather-queue', []); $Q[$ip] = time(); jwrite('gather-queue', $Q); $snmp = $ip; break; }
+    pc_log('vault-log', ['did' => 'gather', 'device' => $key, 'logins' => count($logins), 'snmp' => $snmp !== '', 'by' => (string) ($who['name'] ?? '')], 200);
+    out(200, ['logins' => $logins, 'snmp' => $snmp !== '' ? 'asked: within 5 minutes' : 'this device does not answer SNMP']); }
   case 'device.software': { $ip = (string) ($j['ip'] ?? ''); $x = jread('netinfo', [])['devices'][$ip] ?? null;   // the installed software a device lists over SNMP (HOST-RESOURCES)
     $names = $x['snmp']['equip']['host']['software']['names'] ?? []; $at = $x['snmp']['equip']['at'] ?? 0; $from = 'snmp';
     if (!$names) { $I = jread('inventory', []); $k = (string) ($j['key'] ?? ''); $w = $I[$k] ?? $I[$ip] ?? null;   // else what Windows (WMI) listed

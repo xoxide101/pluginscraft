@@ -326,7 +326,7 @@ function netinfo_task(): string {
       $ni['sweepAt'] = $now; $said[] = count($sys) . ' answer SNMP';
     }
     if ($now - (int) ($ni['snmpAt'] ?? 0) >= 290) {   // the ones that answer: system and interfaces every 5 minutes (24 a pass at most)
-      $cnt = jread('netinfo-counters', []); $n = 0;
+      $cnt = jread('netinfo-counters', []); $n = 0; $GQ = jread('gather-queue', []); $GD = [];   // (🧲 Gather everything asks for a device's equipment now)
       foreach ($D as $ip => &$x) { if (empty($x['snmp']) || ($x['snmp']['miss'] ?? 0) >= 3 || $n >= 24) continue; $n++;
         $own = $s['own'][$ip] ?? null; $c = $own ? (string) $own['c'] : ($s['communities'][(int) ($x['snmp']['c'] ?? 0)] ?? $s['communities'][0]); $v = $own ? (int) ($own['v'] ?? 1) : 1;
         $sys = ni_sys([$ip], [$c], $v);
@@ -336,7 +336,8 @@ function netinfo_task(): string {
         $x['snmp']['sys'] = array_diff_key($sys[$ip], ['community' => 1]); $x['snmp']['quiet'] = 0; $x['snmp']['at'] = $now; $x['snmp']['ifs'] = ni_ifs($ip, $c, $cnt, $now, $v);
         if (ni_is_qnap($x['snmp']['sys'])) { $qn = ni_qnap((string) $ip, $c, $v); if ($qn) $x['snmp']['qnap'] = $qn; }
         if ($now - (int) ($x['snmp']['l2']['at'] ?? 0) >= 870) $x['snmp']['l2'] = ni_l2((string) $ip, $c, $v);
-        if ($now - (int) ($x['snmp']['equip']['at'] ?? 0) >= 6 * 3600) $x['snmp']['equip'] = ni_equipment((string) $ip, $c, $v); }
+        if (isset($GQ[$ip]) || $now - (int) ($x['snmp']['equip']['at'] ?? 0) >= 6 * 3600) { $x['snmp']['equip'] = ni_equipment((string) $ip, $c, $v); if (isset($GQ[$ip])) $GD[$ip] = $GQ[$ip]; } }
+      if ($GD) { $Q2 = jread('gather-queue', []); foreach ($GD as $qi => $qt) if (($Q2[$qi] ?? null) === $qt) unset($Q2[$qi]); jwrite('gather-queue', $Q2); }   // (only the asks it answered)
       // routers that answer UPnP IGD: their internet counters, every 5 minutes too
       foreach ($D as $ip => &$x) if (!empty($x['upnp']['igd'])) { $g = ni_igd($x['upnp']['igd'], (string) $ip, $cnt, $now); if ($g) $x['igd'] = $g; } unset($x);
       unset($x); jwrite('netinfo-counters', $cnt); $ni['snmpAt'] = $now; if ($n) $said[] = "$n read by SNMP";

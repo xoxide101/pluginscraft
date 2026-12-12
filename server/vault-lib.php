@@ -147,3 +147,25 @@ function wmi_read(array $e): array {
   return $inv;
 }
 
+/* Run one login's reader and keep what it found (on its devices, else on its address). Used by ▶ Read, by
+   "Gather everything" and by the nightly pass (tasks/gather.php). → ['ok' => bool, 'said' => text, 'inventory' => …] */
+function vault_host_key(array $e): string { $a = preg_replace('~^[a-z]+://~i', '', trim((string) $e['address'])); if (str_contains($a, '@')) $a = substr($a, strrpos($a, '@') + 1);
+  $a = preg_replace('~[/?#].*$~', '', $a); if (preg_match('~^(.+):\d{1,5}$~', $a, $m) && !str_contains($m[1], ':')) $a = $m[1]; return trim($a, '[]'); }
+function vault_run(string $id, string $by): array {
+  $E = vault_all(); if (!isset($E[$id])) return ['ok' => false, 'said' => 'No such login']; $e = $E[$id];
+  if (!in_array($e['kind'], ['redfish', 'ssh', 'wmi'], true)) return ['ok' => false, 'said' => 'No reader for this kind'];
+  if (!vault_private_host((string) $e['address'])) return ['ok' => false, 'said' => 'Only a private address'];
+  try { if ($e['kind'] === 'redfish') { $inv = redfish_read($e); $said = count($inv['systems']) . ' system(s), ' . count($inv['chassis']) . ' chassis'; }
+    else { $inv = $e['kind'] === 'ssh' ? ssh_read($e) : wmi_read($e); $said = $inv['said']; unset($inv['said']); } $ok = true; }
+  catch (Throwable $t) { $inv = null; $said = $t->getMessage(); $ok = false; }
+  $E = vault_all(); if (isset($E[$id])) { $E[$id]['lastRead'] = time(); $E[$id]['lastSaid'] = $said; $E[$id]['lastOk'] = $ok; vault_put($E); }
+  if ($inv) { $I = jread('inventory', []); foreach ($e['devices'] ?: [vault_host_key($e)] as $k) $I[$k] = $inv; jwrite('inventory', $I); }
+  pc_log('vault-log', ['did' => 'read', 'id' => $id, 'ok' => $ok, 'said' => $said, 'by' => $by], 200);
+  return ['ok' => $ok, 'said' => $said, 'inventory' => $inv];
+}
+// the logins that belong to one device: linked to it by hand, or (when linked to none) pointing at its address
+function vault_for_device(string $key, array $ips): array { $out = [];
+  foreach (vault_all() as $id => $e) { $devs = (array) ($e['devices'] ?? []);
+    if ($devs ? in_array($key, $devs, true) || array_intersect($ips, $devs) : in_array(vault_host_key($e), $ips, true)) $out[] = (string) $id; }
+  return $out; }
+
