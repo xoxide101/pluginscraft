@@ -86,6 +86,24 @@ switch ($do) {
     if (count($g['models']) > 500 || count($g['cables']) > 5000) out(400, ['error' => 'Too many models or cables to keep.']);
     $n = json_encode($g); if (strlen($n) > 4 * 1024 * 1024) out(400, ['error' => 'The gear would be too big to keep (4 MB).']);
     jwrite('gear', json_decode($n, true)); out(200, ['ok' => true]); }
+  // the NetBox device-type library (CC0), made into data/gear-lib/ by tools/gear-lib.py
+  case 'gear.lib.search': { $f = __DIR__ . '/../data/gear-lib/index.json'; if (!is_file($f)) out(200, ['models' => [], 'missing' => true]);
+    $ix = json_decode((string) file_get_contents($f), true); $q = strtolower(trim((string) ($j['q'] ?? ''))); $mk = strtolower(trim((string) ($j['make'] ?? '')));
+    $norm = fn ($s) => preg_replace('/[^a-z0-9]/', '', strtolower((string) $s)); $nq = $norm($q); $words = array_filter(preg_split('/\s+/', $q));
+    $hits = [];
+    foreach ($ix['models'] as $r) { [$make, $model, $slug, $u, $kind, $file, $nif, $part] = $r;
+      if (($j['modules'] ?? false) !== ($kind === 'module')) continue;
+      if ($mk !== '' && strpos(strtolower($make), $mk) === false) continue;
+      $hay = strtolower("$make $model $part $slug"); $ok = true; foreach ($words as $w) if (strpos($hay, $w) === false && strpos($norm($hay), $norm($w)) === false) { $ok = false; break; }
+      if (!$ok) continue;
+      $score = ($nq !== '' && $norm($model) === $nq ? 0 : ($nq !== '' && str_starts_with($norm($model), $nq) ? 1 : 2));
+      $hits[] = [$score, ['make' => $make, 'model' => $model, 'slug' => $slug, 'u' => $u, 'file' => $file, 'ports' => $nif, 'part' => $part]]; }
+    usort($hits, fn ($a, $b) => $a[0] <=> $b[0] ?: strcmp($a[1]['make'] . $a[1]['model'], $b[1]['make'] . $b[1]['model']));
+    out(200, ['models' => array_map(fn ($h) => $h[1], array_slice($hits, 0, 60)), 'total' => count($hits), 'count' => $ix['count'] ?? 0]); }
+  case 'gear.lib.get': { $file = preg_replace('/[^A-Za-z0-9._-]/', '', (string) ($j['file'] ?? '')); $slug = (string) ($j['slug'] ?? '');
+    $f = __DIR__ . '/../data/gear-lib/' . (!empty($j['module']) ? 'mod-' : '') . $file . '.json'; if ($file === '' || !is_file($f)) out(404, ['error' => 'No such maker in the library.']);
+    $all = json_decode((string) file_get_contents($f), true); if (!isset($all[$slug])) out(404, ['error' => 'No such model in the library.']);
+    out(200, ['model' => $all[$slug]]); }
   // 🗺 Map: your own pins (the server, home, sites…), kept private in data/ and seen only when logged in
   case 'map.pins': out(200, ['pins' => jread('map-pins', []), 'status' => (jread('status', ['pins' => []])['pins'] ?? []), 'worker' => jread('tasks-beat', null),
     'home' => (function () { $h = jread('home-status', null); if (!$h) return null; foreach ($h['items'] as &$i) unset($i['recent'], $i['lastMin']); unset($i); return $h; })()]);
