@@ -184,6 +184,41 @@ function ni_upnp_fetch(array $found): array {   // [ip => [location => server]] 
 }
 
 // A QNAP's own values (its MIB: 1.3.6.1.4.1.55062.1 · .10 storage, .12 system). The serial number is left out.
+// Equipment (no login beyond the community): ENTITY-MIB's parts (chassis, modules, power, fans, CPUs: model, serial, hardware /
+// firmware / software revisions, maker), HOST-RESOURCES (CPUs and their load, memory, disks, devices, installed software),
+// the printer's serial (Printer-MIB) and the UPS's identity (UPS-MIB). Read every 6 hours; any table a device lacks is left out.
+const NI_ENT = '1.3.6.1.2.1.47.1.1.1.1';
+const NI_ENT_COLS = ['descr' => 2, 'class' => 5, 'name' => 7, 'hw' => 8, 'fw' => 9, 'sw' => 10, 'serial' => 11, 'maker' => 12, 'model' => 13];
+const NI_ENT_CLASS = [1 => 'other', 2 => 'unknown', 3 => 'chassis', 4 => 'backplane', 5 => 'container', 6 => 'power supply', 7 => 'fan', 8 => 'sensor', 9 => 'module', 10 => 'port', 11 => 'stack', 12 => 'cpu', 13 => 'energy object', 14 => 'battery', 15 => 'storage drive'];
+const NI_HR_DEV = [3 => 'processor', 4 => 'network', 5 => 'printer', 6 => 'disk', 10 => 'video', 11 => 'audio', 12 => 'coprocessor', 13 => 'keyboard', 14 => 'modem', 16 => 'pointing', 18 => 'tape', 20 => 'memory', 21 => 'flash memory'];
+const NI_HR_STO = [2 => 'RAM', 3 => 'virtual memory', 4 => 'fixed disk', 5 => 'removable disk', 7 => 'CD / DVD', 8 => 'RAM disk', 9 => 'flash', 10 => 'network disk'];
+function ni_txt($v): string { $v = is_string($v) ? trim(preg_replace('/[\x00-\x1f]+/', ' ', $v)) : (is_numeric($v) ? (string) $v : ''); return mb_substr($v, 0, 200); }
+function ni_equipment(string $ip, string $c, int $ver): array {
+  $out = ['at' => time()];
+  $cls = ni_column($ip, $c, NI_ENT . '.5', 400, $ver);
+  if ($cls) { $cols = []; foreach (NI_ENT_COLS as $k => $n) if ($k !== 'class') $cols[$k] = ni_column($ip, $c, NI_ENT . ".$n", 400, $ver);
+    $parts = [];
+    foreach ($cls as $i => $cl) { if (in_array((int) $cl, [8, 10], true)) continue;   // sensors and ports: the interfaces and monitors have those
+      $p = ['class' => NI_ENT_CLASS[(int) $cl] ?? (string) $cl]; foreach ($cols as $k => $col) { $t = ni_txt($col[$i] ?? ''); if ($t !== '') $p[$k] = $t; }
+      if (count($p) > 1 && (isset($p['serial']) || isset($p['model']) || isset($p['fw']) || isset($p['sw']) || isset($p['hw']) || in_array((int) $cl, [3, 6, 7, 9, 12, 14, 15], true))) $parts[] = $p; }
+    if ($parts) $out['parts'] = array_slice($parts, 0, 120); }
+  $types = ni_column($ip, $c, '1.3.6.1.2.1.25.3.2.1.2', 200, $ver);
+  if ($types) { $descr = ni_column($ip, $c, '1.3.6.1.2.1.25.3.2.1.3', 200, $ver); $load = ni_column($ip, $c, '1.3.6.1.2.1.25.3.3.1.2', 200, $ver); $devs = []; $cpus = [];
+    foreach ($types as $i => $t) { $kind = NI_HR_DEV[(int) substr(strrchr((string) $t, '.'), 1)] ?? 'other'; $d = ni_txt($descr[$i] ?? ''); if ($kind === 'processor') $cpus[] = ['descr' => $d, 'load' => isset($load[$i]) ? (int) $load[$i] : null]; elseif ($d !== '') $devs[] = ['kind' => $kind, 'descr' => $d]; }
+    $out['host'] = ['cpus' => $cpus, 'devices' => array_slice($devs, 0, 80)]; }
+  $mem = ni_column($ip, $c, '1.3.6.1.2.1.25.2.2', 2, $ver); if ($mem) $out['host']['memKB'] = (float) reset($mem);
+  $st = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.2', 200, $ver);
+  if ($st) { $sd = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.3', 200, $ver); $su = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.4', 200, $ver); $sz = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.5', 200, $ver); $us = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.6', 200, $ver); $list = [];
+    foreach ($st as $i => $t) { $u = (float) ($su[$i] ?? 0); $size = (float) ($sz[$i] ?? 0) * $u; if ($size <= 0) continue;
+      $list[] = ['kind' => NI_HR_STO[(int) substr(strrchr((string) $t, '.'), 1)] ?? 'other', 'descr' => ni_txt($sd[$i] ?? ''), 'size' => $size, 'used' => (float) ($us[$i] ?? 0) * $u]; }
+    if ($list) $out['host']['storage'] = array_slice($list, 0, 60); }
+  $sw = ni_column($ip, $c, '1.3.6.1.2.1.25.6.3.1.2', 2000, $ver);
+  if ($sw) { $names = array_values(array_unique(array_filter(array_map('ni_txt', $sw)))); sort($names, SORT_NATURAL | SORT_FLAG_CASE); $out['host']['software'] = ['count' => count($names), 'names' => array_slice($names, 0, 1500)]; }
+  $pr = ni_column($ip, $c, '1.3.6.1.2.1.43.5.1.1.17', 4, $ver); if ($pr && ($t = ni_txt(reset($pr))) !== '') $out['printer'] = ['serial' => $t];
+  $ups = ni_column($ip, $c, '1.3.6.1.2.1.33.1.1', 8, $ver);
+  if ($ups) { $u = []; foreach (['1.0' => 'maker', '2.0' => 'model', '3.0' => 'fw', '4.0' => 'agent', '5.0' => 'name'] as $i => $k) if (($t = ni_txt($ups[$i] ?? '')) !== '') $u[$k] = $t; if ($u) $out['ups'] = $u; }
+  return $out;
+}
 const NI_QNAP = '1.3.6.1.4.1.55062.1';
 function ni_qnap(string $ip, string $c, int $ver): array {
   $q = NI_QNAP; $sc = ['model' => "$q.12.3.0", 'firmware' => "$q.12.6.0", 'update' => "$q.12.7.0", 'cpuTemp' => "$q.12.10.0", 'sysTemp' => "$q.12.11.0",
@@ -300,7 +335,8 @@ function netinfo_task(): string {
         if (!$sys) { $x['snmp']['quiet'] = ($x['snmp']['quiet'] ?? 0) + 1; continue; }
         $x['snmp']['sys'] = array_diff_key($sys[$ip], ['community' => 1]); $x['snmp']['quiet'] = 0; $x['snmp']['at'] = $now; $x['snmp']['ifs'] = ni_ifs($ip, $c, $cnt, $now, $v);
         if (ni_is_qnap($x['snmp']['sys'])) { $qn = ni_qnap((string) $ip, $c, $v); if ($qn) $x['snmp']['qnap'] = $qn; }
-        if ($now - (int) ($x['snmp']['l2']['at'] ?? 0) >= 870) $x['snmp']['l2'] = ni_l2((string) $ip, $c, $v); }
+        if ($now - (int) ($x['snmp']['l2']['at'] ?? 0) >= 870) $x['snmp']['l2'] = ni_l2((string) $ip, $c, $v);
+        if ($now - (int) ($x['snmp']['equip']['at'] ?? 0) >= 6 * 3600) $x['snmp']['equip'] = ni_equipment((string) $ip, $c, $v); }
       // routers that answer UPnP IGD: their internet counters, every 5 minutes too
       foreach ($D as $ip => &$x) if (!empty($x['upnp']['igd'])) { $g = ni_igd($x['upnp']['igd'], (string) $ip, $cnt, $now); if ($g) $x['igd'] = $g; } unset($x);
       unset($x); jwrite('netinfo-counters', $cnt); $ni['snmpAt'] = $now; if ($n) $said[] = "$n read by SNMP";
