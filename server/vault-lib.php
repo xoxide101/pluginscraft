@@ -14,7 +14,7 @@ function vault_dec(string $blob): string { $b = base64_decode($blob, true); if (
   $p = openssl_decrypt(substr($b, 28), 'aes-256-gcm', vault_key(), OPENSSL_RAW_DATA, substr($b, 0, 12), substr($b, 12, 16)); return $p === false ? '' : $p; }
 function vault_all(): array { return (array) (jread('vault', [])['entries'] ?? []); }
 function vault_put(array $e): void { jwrite('vault', ['entries' => $e]); @chmod(pc_data() . '/vault.json', 0600); }
-const VAULT_KINDS = ['redfish' => 'Redfish (server management board: iDRAC, iLO, XClarity, Supermicro…)', 'ssh' => 'SSH (Linux: dmidecode, read-only)', 'wmi' => 'Windows (WMI, read-only)'];
+const VAULT_KINDS = ['redfish' => 'Redfish (server management board: iDRAC, iLO, XClarity, Supermicro…)', 'ssh' => 'SSH (Linux: dmidecode, read-only)', 'wmi' => 'Windows (WMI, read-only)', 'ipmi' => 'IPMI (older server boards: Supermicro, ASRock Rack…, read-only)'];
 function vault_view(array $e): array { return ['id' => $e['id'], 'kind' => $e['kind'], 'label' => $e['label'], 'address' => $e['address'], 'user' => $e['user'], 'devices' => $e['devices'] ?? [],
   'secretSet' => ($e['secret'] ?? '') !== '', 'at' => $e['at'] ?? 0, 'lastRead' => $e['lastRead'] ?? 0, 'lastSaid' => $e['lastSaid'] ?? '']; }
 function vault_private_host(string $addr): bool {
@@ -147,16 +147,43 @@ function wmi_read(array $e): array {
   return $inv;
 }
 
+/* IPMI: ipmitool text → the inventory shape. "Key : Value" lines; FRU blocks start at "FRU Device Description". */
+function ipmi_kv(string $t): array { $o = []; foreach (preg_split('/\R/', $t) as $l) if (preg_match('/^\s*([^:]+?)\s+:\s?(.*)$/', $l, $m)) { $k = trim($m[1]); if (!isset($o[$k])) $o[$k] = trim($m[2]); } return $o; }
+function ipmi_read(array $e): array {
+  $s = vault_dec((string) ($e['secret'] ?? '')); if ($s === '') throw new RuntimeException('No password in the vault for this login');
+  $a = vault_host_key($e); $ip = filter_var($a, FILTER_VALIDATE_IP) ? $a : gethostbyname($a);
+  if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) throw new RuntimeException("Cannot find $a");
+  $r = probe_post('/ipmiread', ['host' => $ip, 'user' => (string) $e['user'], 'secret' => $s], 160); $s = '';
+  if (empty($r['ok'])) throw new RuntimeException('IPMI: ' . (string) ($r['error'] ?? 'no answer'));
+  return ipmi_parse($r);
+}
+function ipmi_parse(array $r): array {
+  $mc = ipmi_kv((string) ($r['mc'] ?? '')); $lan = ipmi_kv((string) ($r['lan'] ?? '')); $ch = ipmi_kv((string) ($r['chassis'] ?? ''));
+  $frus = []; foreach (preg_split('/^(?=FRU Device Description)/m', (string) ($r['fru'] ?? '')) as $b) { $kv = ipmi_kv($b); if (count($kv) > 1) $frus[] = $kv; }
+  $f = $frus[0] ?? []; $g = fn(...$ks) => (function () use ($ks, $f) { foreach ($ks as $k) { $v = ssh_junk((string) ($f[$k] ?? '')); if ($v !== '') return $v; } return ''; })();
+  $sys = array_filter(['Manufacturer' => $g('Product Manufacturer', 'Board Mfg'), 'Model' => $g('Product Name', 'Board Product'), 'SKU' => $g('Product Part Number', 'Product Version'),
+    'SerialNumber' => $g('Product Serial', 'Chassis Serial', 'Board Serial'), 'Board' => trim($g('Board Mfg') . ' ' . $g('Board Product')), 'BoardSerial' => $g('Board Serial'),
+    'AssetTag' => $g('Product Asset Tag'), 'BoardDate' => preg_match('/1996/', $g('Board Mfg Date')) ? '' : $g('Board Mfg Date'), 'ChassisType' => $g('Chassis Type')], fn($v) => $v !== '');
+  $sensors = []; foreach (preg_split('/\R/', (string) ($r['sdr'] ?? '')) as $l) { $p = array_map('trim', explode('|', $l));
+    if (count($p) >= 5 && $p[0] !== '' && !in_array(strtolower($p[2]), ['ns', ''], true)) $sensors[] = ['name' => $p[0], 'status' => $p[2], 'value' => $p[4]]; if (count($sensors) >= 120) break; }
+  $parts = array_map(fn($x) => trim(($x['FRU Device Description'] ?? '') . ': ' . trim(($x['Product Name'] ?? $x['Board Product'] ?? '') . ' ' . ($x['Product Serial'] ?? $x['Board Serial'] ?? ''))), array_slice($frus, 1, 30));
+  $inv = ['at' => time(), 'source' => 'ipmi', 'systems' => [$sys], 'chassis' => [],
+    'managers' => [array_filter(['Name' => trim('BMC ' . ($mc['Manufacturer Name'] ?? '') . ' ' . ($mc['Product Name'] ?? '')), 'FirmwareVersion' => (string) ($mc['Firmware Revision'] ?? ''),
+      'IPMI' => (string) ($mc['IPMI Version'] ?? ''), 'MAC' => strtolower((string) ($lan['MAC Address'] ?? '')), 'via' => (string) ($r['iface'] ?? ''), 'Power' => (string) ($ch['System Power'] ?? '')], fn($v) => $v !== '')],
+    'sensors' => $sensors, 'fruParts' => array_values(array_filter($parts, fn($x) => strlen($x) > 3))];
+  $inv['said'] = (trim(($sys['Manufacturer'] ?? '') . ' ' . ($sys['Model'] ?? '')) ?: 'read') . ' · ' . count($sensors) . ' sensors';
+  return $inv;
+}
 /* Run one login's reader and keep what it found (on its devices, else on its address). Used by ▶ Read, by
    "Gather everything" and by the nightly pass (tasks/gather.php). → ['ok' => bool, 'said' => text, 'inventory' => …] */
 function vault_host_key(array $e): string { $a = preg_replace('~^[a-z]+://~i', '', trim((string) $e['address'])); if (str_contains($a, '@')) $a = substr($a, strrpos($a, '@') + 1);
   $a = preg_replace('~[/?#].*$~', '', $a); if (preg_match('~^(.+):\d{1,5}$~', $a, $m) && !str_contains($m[1], ':')) $a = $m[1]; return trim($a, '[]'); }
 function vault_run(string $id, string $by): array {
   $E = vault_all(); if (!isset($E[$id])) return ['ok' => false, 'said' => 'No such login']; $e = $E[$id];
-  if (!in_array($e['kind'], ['redfish', 'ssh', 'wmi'], true)) return ['ok' => false, 'said' => 'No reader for this kind'];
+  if (!in_array($e['kind'], ['redfish', 'ssh', 'wmi', 'ipmi'], true)) return ['ok' => false, 'said' => 'No reader for this kind'];
   if (!vault_private_host((string) $e['address'])) return ['ok' => false, 'said' => 'Only a private address'];
   try { if ($e['kind'] === 'redfish') { $inv = redfish_read($e); $said = count($inv['systems']) . ' system(s), ' . count($inv['chassis']) . ' chassis'; }
-    else { $inv = $e['kind'] === 'ssh' ? ssh_read($e) : wmi_read($e); $said = $inv['said']; unset($inv['said']); } $ok = true; }
+    else { $inv = $e['kind'] === 'ssh' ? ssh_read($e) : ($e['kind'] === 'ipmi' ? ipmi_read($e) : wmi_read($e)); $said = $inv['said']; unset($inv['said']); } $ok = true; }
   catch (Throwable $t) { $inv = null; $said = $t->getMessage(); $ok = false; }
   $E = vault_all(); if (isset($E[$id])) { $E[$id]['lastRead'] = time(); $E[$id]['lastSaid'] = $said; $E[$id]['lastOk'] = $ok; vault_put($E); }
   if ($inv) { $I = jread('inventory', []); foreach ($e['devices'] ?: [vault_host_key($e)] as $k) { if (isset($I[$k])) inv_note_changes((string) $k, inv_sig((array) $I[$k]), inv_sig($inv), $e['kind']); $I[$k] = $inv; } jwrite('inventory', $I); }

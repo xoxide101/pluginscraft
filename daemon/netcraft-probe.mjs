@@ -23,7 +23,7 @@ import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const VERSION = '0.4';
+const VERSION = '0.5';
 const PORT = Number(process.env.PORT) || 7077;
 const HOST_RE = /^[a-z0-9._:-]{1,253}$/i;
 const MAC_RE = /^[0-9a-f]{2}(?:[:-]?[0-9a-f]{2}){5}$/i;
@@ -685,6 +685,24 @@ async function wmiRead(o) {
   });
 }
 
+// ── IPMI reader (POST /ipmiread, local key only): ipmitool over the LAN (lanplus, then plain lan), read-only commands only
+//    (FRU, management board info, its network, chassis power, sensors). The password goes in by environment (-E), never on the command line.
+async function ipmiRead(o) {
+  const host = String(o.host || ''); if (!privateRange(host)) throw new Error('only a private address');
+  const user = String(o.user || ''); if (!/^[\w.@-]{0,32}$/.test(user)) throw new Error('a plain user name');
+  if (!o.secret) throw new Error('no password');
+  const run = (iface, args) => new Promise((ok) => execFile('ipmitool', ['-I', iface, '-H', host, '-U', user, '-E', '-N', '3', '-R', '2', ...args],
+    { timeout: 25000, maxBuffer: 2000000, env: { ...process.env, IPMI_PASSWORD: String(o.secret) } }, (e, out, err) => ok({ e, out: String(out || ''), err: String(err || '') })));
+  let iface = 'lanplus', first = await run(iface, ['mc', 'info']);
+  if (first.e) { const b = await run('lan', ['mc', 'info']); if (!b.e) { iface = 'lan'; first = b; } }
+  if (first.e) { const m = (first.err || first.out).trim().split('\n').pop() || 'no answer';
+    throw new Error(/password|auth|RAKP|privilege/i.test(m) ? 'the board refused the login (' + m.slice(0, 120) + ')' : /timeout|unable to establish|no response/i.test(m) ? 'no IPMI answer (UDP 623): is IPMI over LAN on in the board settings?' : m.slice(0, 200)); }
+  const out = { ok: true, iface, mc: first.out };
+  for (const [k, a] of [['fru', ['fru', 'print']], ['lan', ['lan', 'print']], ['chassis', ['chassis', 'status']], ['sdr', ['sdr', 'elist', 'full']]]) {
+    const r = await run(iface, a); out[k] = r.out.slice(0, 400000); }
+  return out;
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   const q = url.searchParams;
@@ -707,6 +725,10 @@ const server = http.createServer(async (req, res) => {
       await new Promise((ok) => execFile('ssh-keygen', ['-R', port === 22 ? host : `[${host}]:${port}`, '-f', '/app/data/.ssh-known'], { timeout: 10000 }, () => ok()));
       try { fs.unlinkSync('/app/data/.ssh-known.old'); } catch {}
       return json(res, 200, { ok: true, said: 'Forgotten: the next read learns its key again' }); } catch (e) { return json(res, 200, { ok: false, error: String(e.message || e) }); }
+  }
+  if (req.method === 'POST' && url.pathname === '/ipmiread') {
+    const k = localKey(); if (!k || req.headers['x-craft-local'] !== k) return json(res, 403, { ok: false, error: 'not from here' });
+    try { return json(res, 200, await ipmiRead(await readJsonBody(req))); } catch (e) { return json(res, 200, { ok: false, error: String(e.message || e) }); }
   }
   if (req.method === 'POST' && url.pathname === '/wmiread') {
     const k = localKey(); if (!k || req.headers['x-craft-local'] !== k) return json(res, 403, { ok: false, error: 'not from here' });
