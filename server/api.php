@@ -351,6 +351,8 @@ switch ($do) {
     if (!empty($j['clearNpm'])) { $c['npmUser'] = ''; $c['npmPass'] = ''; }
     jwrite('services-settings', $c); @chmod(pc_data() . '/services-settings.json', 0600);
     out(200, ['dashyUrl' => $c['dashyUrl'], 'npmUrl' => $c['npmUrl'], 'npmUser' => $c['npmUser'], 'npmPassSet' => $c['npmPass'] !== '']); }
+  case 'services.plan': { require_once __DIR__ . '/services-lib.php';   // {for: dashy | npm}: what a write-back WOULD do; writes nothing anywhere
+    $r = ($j['for'] ?? '') === 'npm' ? svc_plan_npm() : svc_plan_dashy(); out($r['ok'] ? 200 : 400, $r['ok'] ? $r : ['error' => $r['said']]); }
   case 'services.import': { require_once __DIR__ . '/services-lib.php'; $from = (string) ($j['from'] ?? '');   // {from: dashy | npm}
     if ($from === 'dashy') { $u = svc_settings()['dashyUrl']; if ($u === '') out(400, ['error' => 'Give Dashy’s address first (Services › Settings)']); $r = svc_import_dashy($u); }
     elseif ($from === 'npm') $r = svc_import_npm();

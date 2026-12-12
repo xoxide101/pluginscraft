@@ -108,7 +108,7 @@ function svc_clean(array $in, ?array $old = null): array {
     'port' => max(0, min(65535, (int) ($in['port'] ?? $o['port'] ?? 0))), 'proto' => in_array($p = strtolower((string) ($in['proto'] ?? $o['proto'] ?? 'http')), ['http', 'https', 'tcp', 'udp', 'ssh', 'other'], true) ? $p : 'http',
     'inside' => $s($in['inside'] ?? $o['inside'] ?? ''), 'outside' => $s($in['outside'] ?? $o['outside'] ?? ''), 'notes' => $s($in['notes'] ?? $o['notes'] ?? '', 4000), 'at' => time()];
   $dy = (array) ($in['dashy'] ?? $o['dashy'] ?? []); $d = ['section' => $s($dy['section'] ?? '', 120), 'order' => (int) ($dy['order'] ?? 0)];
-  foreach (SVC_DASHY_ITEM as $k) if (array_key_exists($k, $dy)) $d[$k] = is_bool($dy[$k]) || is_array($dy[$k]) ? $dy[$k] : $s($dy[$k], 2000);
+  foreach (SVC_DASHY_ITEM as $k) if (array_key_exists($k, $dy)) $d[$k] = $dy[$k] === null || is_bool($dy[$k]) || is_int($dy[$k]) || is_array($dy[$k]) ? $dy[$k] : $s($dy[$k], 2000);
   if (!empty($dy['extra']) && is_array($dy['extra'])) $d['extra'] = $dy['extra'];
   $r['dashy'] = $d;
   $np = (array) ($in['npm'] ?? $o['npm'] ?? []);
@@ -186,7 +186,52 @@ function svc_import_npm(): array {
     $old = $hit !== null ? $S['services'][$hit] : null;
     $sv = svc_clean(['name' => ($old['name'] ?? '') ?: ($doms[0] ?? $inside), 'device' => ($old['device'] ?? '') ?: $dev, 'inside' => ($old['inside'] ?? '') ?: $inside, 'outside' => ($old['outside'] ?? '') ?: $outside,
       'port' => ($old['port'] ?? 0) ?: $fp, 'proto' => ($old['proto'] ?? '') ?: $scheme, 'npm' => $np, 'dashy' => $old['dashy'] ?? []], $old);
+    $S['npm']['hosts'][(string) $np['proxyId']] = $np;
     $S['services'][$sv['id']] = $sv; $hit === null ? $n['new']++ : $n['updated']++; }
   svc_put($S);
   return ['ok' => true, 'said' => "Nginx Proxy Manager: " . count($hosts) . " proxy hosts ({$n['new']} new, {$n['updated']} joined to a service), {$n['devices']} matched to a device; " . count($certs) . ' certificates, ' . count($lists) . ' access lists, ' . count($redir) . ' redirections, ' . count($streams) . ' streams', 'n' => $n];
+}
+
+// ---- plans only (nothing is written to Dashy or NPM): what a write-back WOULD do
+// The Dashy file these records would make: the page parts as read, the sections in their order, each item's fields.
+function svc_dashy_item(array $sv): array {
+  $d = (array) ($sv['dashy'] ?? []); $it = ['title' => (string) (($d['title'] ?? '') !== '' ? $d['title'] : $sv['name'])];
+  foreach (SVC_DASHY_ITEM as $k) if ($k !== 'title' && array_key_exists($k, $d)) $it[$k] = $d[$k];
+  foreach ((array) ($d['extra'] ?? []) as $k => $v) if (!isset($it[$k])) $it[$k] = $v;
+  return $it;
+}
+function svc_build_dashy(array $S): array {
+  $D = (array) $S['dashy']; $secs = []; $order = [];
+  foreach ((array) ($D['sections'] ?? []) as $sec) { $order[] = $sec['name']; $secs[$sec['name']] = array_filter(['name' => $sec['name'], 'icon' => $sec['icon'] ?? '', 'displayData' => $sec['displayData'] ?? []], fn ($v) => $v !== '' && $v !== []) + (array) ($sec['extra'] ?? []); }
+  $items = [];
+  foreach ($S['services'] as $sv) { $sn = (string) ($sv['dashy']['section'] ?? ''); if ($sn === '') continue; if (!isset($secs[$sn])) { $secs[$sn] = ['name' => $sn]; $order[] = $sn; } $items[$sn][] = $sv; }
+  $out = [];
+  foreach ($order as $sn) { $list = $items[$sn] ?? []; usort($list, fn ($a, $b) => ((int) ($a['dashy']['order'] ?? 0)) <=> ((int) ($b['dashy']['order'] ?? 0)) ?: strcmp($a['name'], $b['name']));
+    $out[] = $secs[$sn] + ['items' => array_map('svc_dashy_item', $list)]; }
+  $y = []; if (!empty($D['appConfig'])) $y['appConfig'] = $D['appConfig']; if (!empty($D['pageInfo'])) $y['pageInfo'] = $D['pageInfo'];
+  $y['sections'] = $out; $y['pages'] = (array) ($D['pages'] ?? []); foreach ((array) ($D['other'] ?? []) as $k => $v) $y[$k] = $v;
+  return $y;
+}
+function svc_plan_dashy(): array {
+  $S = svc_store(); if (empty($S['dashy']['at'])) return ['ok' => false, 'said' => 'Import from Dashy first: the plan compares with the file Dashy has'];
+  $files = glob(pc_data() . '/dashy-versions/*-imported.yml') ?: []; sort($files); $was = $files ? svc_yaml_parse((string) file_get_contents(end($files))) : [];
+  $now = svc_build_dashy($S); $text = "# Made by NetCraft Services (a plan: not written to Dashy)\n" . svc_yaml_emit($now);
+  $flat = function (array $y) { $m = []; foreach ((array) ($y['sections'] ?? []) as $sec) foreach ((array) ($sec['items'] ?? []) as $it) $m[($sec['name'] ?? '') . ' › ' . ($it['title'] ?? '')] = $it; return $m; };
+  $a = $flat($was); $b = $flat($now); $add = array_values(array_diff(array_keys($b), array_keys($a))); $gone = array_values(array_diff(array_keys($a), array_keys($b))); $chg = [];
+  foreach (array_intersect(array_keys($a), array_keys($b)) as $k) { $f = []; foreach (array_unique(array_merge(array_keys($a[$k]), array_keys($b[$k]))) as $x) if (json_encode($a[$k][$x] ?? null) !== json_encode($b[$k][$x] ?? null)) $f[] = $x; if ($f) $chg[] = ['item' => $k, 'fields' => $f]; }
+  $secA = array_map(fn ($s) => $s['name'] ?? '', (array) ($was['sections'] ?? [])); $secB = array_map(fn ($s) => $s['name'], $now['sections']);
+  return ['ok' => true, 'text' => $text, 'lines' => substr_count($text, "\n"), 'items' => count($b), 'added' => $add, 'removed' => $gone, 'changed' => $chg,
+    'sectionsAdded' => array_values(array_diff($secB, $secA)), 'sectionsOrder' => $secA !== array_values(array_intersect($secB, $secA)) ? 'changed' : 'same', 'pageSame' => json_encode($was['pageInfo'] ?? null) === json_encode($now['pageInfo'] ?? null) && json_encode($was['appConfig'] ?? null) === json_encode($now['appConfig'] ?? null)];
+}
+// The NPM changes these records would make: new proxy hosts, changed fields of existing ones, hosts no service holds.
+function svc_plan_npm(): array {
+  $S = svc_store(); if (empty($S['npm']['at'])) return ['ok' => false, 'said' => 'Import from Nginx Proxy Manager first: the plan compares with the hosts it has'];
+  $snap = (array) ($S['npm']['hosts'] ?? []); $create = []; $update = []; $held = [];
+  foreach ($S['services'] as $sv) { $np = (array) ($sv['npm'] ?? []); if (!$np) continue; $id = (string) ($np['proxyId'] ?? 0);
+    if ($id === '0' || !isset($snap[$id])) { if (!empty($np['domains']) && ($np['host'] ?? '') !== '') $create[] = ['service' => $sv['name'], 'domains' => $np['domains'], 'to' => ($np['scheme'] ?? 'http') . '://' . $np['host'] . ':' . (int) ($np['port'] ?? 0)]; continue; }
+    $held[$id] = true; $f = [];
+    foreach (['domains', 'scheme', 'host', 'port', 'certificateId', 'sslForced', 'http2', 'hsts', 'hstsSub', 'websockets', 'blockExploits', 'caching', 'accessListId', 'advanced', 'enabled', 'locations'] as $k) if (json_encode($np[$k] ?? null) !== json_encode($snap[$id][$k] ?? null)) $f[] = $k;
+    if ($f) $update[] = ['service' => $sv['name'], 'proxyId' => (int) $id, 'fields' => $f]; }
+  $free = array_values(array_map(fn ($h) => ['proxyId' => $h['proxyId'], 'domains' => $h['domains']], array_diff_key($snap, $held)));
+  return ['ok' => true, 'create' => $create, 'update' => $update, 'notHeld' => $free, 'hosts' => count($snap)];
 }
