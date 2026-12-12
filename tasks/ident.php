@@ -302,10 +302,14 @@ function ident_for(array $d, ?array $id = null, ?array $dhcp = null): ?array {
   static $cache = null; if ($id === null) { $cache = $cache ?? [jread('ident', []), jread('ident-dhcp', [])]; [$id, $dhcp] = $cache; }
   $mac = strtolower((string) ($d['mac'] ?? '')); $ip = (string) ($d['ip'] ?? ''); $o = ['how' => []];
   $vm = $mac !== '' ? ($id['proxmox']['vms'][$mac] ?? null) : null;
-  if ($vm) { $o['name'] = $vm['name']; $o['kind'] = $vm['kind']; if ($vm['os'] !== '') $o['os'] = $vm['os'];
+  if ($vm) { $o['name'] = $vm['name']; $o['kind'] = $vm['kind']; $o['node'] = $vm['node']; $o['vmid'] = $vm['vmid']; $o['running'] = $vm['status'] === 'running'; if ($vm['os'] !== '') $o['os'] = $vm['os'];
     $o['how'][] = ['Proxmox', ($vm['kind'] === 'container' ? 'container' : 'VM') . " {$vm['vmid']} “{$vm['name']}” on {$vm['node']}" . ($vm['status'] ? " ({$vm['status']})" : '') . ($vm['os'] !== '' ? ", {$vm['os']}" : '')]; }
   $node = $id['proxmox']['nodes'][$ip] ?? null;
-  if ($node) { $o['name'] = $o['name'] ?? $node['name']; $o['kind'] = 'hypervisor'; $o['how'][] = ['Proxmox', "the Proxmox host “{$node['name']}”"]; }
+  if ($node) { $o['name'] = $o['name'] ?? $node['name']; $o['kind'] = 'hypervisor'; $o['node'] = $node['name'];
+    // its guests: every VM and container Proxmox runs on this node (running or not)
+    $g = []; foreach ((array) ($id['proxmox']['vms'] ?? []) as $mac => $v) if (($v['node'] ?? '') === $node['name']) $g[$v['vmid']] = ['name' => $v['name'], 'vmid' => $v['vmid'], 'kind' => $v['kind'], 'status' => $v['status'], 'mac' => $mac, 'os' => $v['os']];
+    ksort($g); $o['guests'] = array_values($g);
+    $o['how'][] = ['Proxmox', "the Proxmox host “{$node['name']}”: " . count(array_filter($g, fn ($x) => $x['kind'] === 'vm')) . ' VMs, ' . count(array_filter($g, fn ($x) => $x['kind'] === 'container')) . ' containers']; }
   $md = $id['mdns'][$ip] ?? null;
   if ($md) { if (!empty($md['model'])) $o['model'] = $md['model']; if (empty($o['name']) && !empty($md['name'])) $o['name'] = $md['name']; elseif (empty($o['name']) && !empty($md['host'])) $o['name'] = $md['host'];
     $o['services'] = $md['services'] ?? [];
