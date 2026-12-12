@@ -228,15 +228,45 @@ switch ($do) {
         'on' => !empty($w['on']), 'all' => !empty($w['all']), 'behind' => !empty($w['behind']), 'keys' => array_values(array_slice(array_map('strval', (array) ($w['keys'] ?? [])), 0, 2000)),
         'when' => $when, 'note' => mb_substr((string) ($w['note'] ?? ''), 0, 500)]; }
     jwrite('maint', ['windows' => $ws]); out(200, ['ok' => true, 'n' => count($ws)]); }
-  case 'alerts.get': { require_once __DIR__ . '/alerts-lib.php'; $s = alerts_settings(); $u = $s['url'];
-    out(200, ['has' => $u !== '', 'host' => $u !== '' ? (string) parse_url($u, PHP_URL_HOST) : '', 'kinds' => $s['kinds'], 'all' => ALERT_KINDS, 'last' => $s['last']]); }
-  case 'alerts.set': { require_once __DIR__ . '/alerts-lib.php'; $all = jread('alerts-settings', []);
-    if (array_key_exists('url', $j)) { $u = trim((string) $j['url']); if ($u !== '' && !preg_match('~^https?://[^\s]+$~i', $u)) out(400, ['error' => 'A webhook address starts with https:// (or http://).']); $all['url'] = mb_substr($u, 0, 500); }
-    if (isset($j['kinds'])) $all['kinds'] = array_values(array_intersect(array_map('strval', (array) $j['kinds']), ALERT_KINDS));
-    jwrite('alerts-settings', $all); out(200, ['ok' => true]); }
-  case 'alerts.test': { require_once __DIR__ . '/alerts-lib.php';
-    [$c, $said] = alerts_send([['at' => time(), 'key' => 'test', 'name' => 'NetCraft test', 'from' => 'up', 'to' => 'up', 'why' => 'a test from NetCraft: alerts reach you']], true);
+  // 🔔 the Alert Center: open problems (acknowledge), the alert actions (webhooks, emails; at once or later; repeat), the mails handed to EmailCraft
+  // (a webhook address is never sent back whole: it can hold a key; only its host)
+  case 'alerts.center': { require_once __DIR__ . '/alerts-lib.php'; $all = jread('alerts-settings', []); $S = jread('alert-state', ['open' => []]); $now = time();
+    $seen = (int) ($S['seenUntil'] ?? 0); $errs = array_values(array_filter(array_merge((array) jread('status-events', []), (array) jread('traps', [])),
+      fn ($e) => in_array($e['to'] ?? '', ['trap-error', 'log-error', 'shared'], true) && (int) ($e['at'] ?? 0) > max($seen, $now - 86400)));
+    $ml = jread('alert-mail-log', []);
+    out(200, ['now' => $now, 'kinds' => ALERT_KINDS,
+      'actions' => array_map(fn ($a) => array_diff_key($a, ['url' => 1]) + ['host' => !empty($a['url']) ? (string) parse_url((string) $a['url'], PHP_URL_HOST) : '', 'last' => $all['lastBy'][$a['id'] ?? ''] ?? null], alerts_actions()),
+      'problems' => array_map(fn ($k, $p) => ['key' => (string) $k] + $p, array_keys((array) $S['open']), array_values((array) $S['open'])),
+      'errors' => array_slice(array_reverse($errs), 0, 50), 'seenUntil' => $seen, 'mails' => array_slice(array_reverse(is_array($ml) ? $ml : []), 0, 10),
+      'mailer' => ['waiting' => count(glob(pc_data() . '/alert-mail/*.json') ?: []), 'beat' => (int) (jread('tasks-beat', [])['beat'] ?? 0)]]); }
+  case 'alerts.save': {   // { actions: [...] } (the whole list). A webhook left empty keeps the address it had; clearUrl takes it away.
+    require_once __DIR__ . '/alerts-lib.php'; $old = []; foreach (alerts_actions() as $a) $old[$a['id'] ?? ''] = $a; $acts = [];
+    foreach (array_slice((array) ($j['actions'] ?? []), 0, 30) as $a) { if (!is_array($a)) continue;
+      $id = preg_replace('/[^a-z0-9]/', '', (string) ($a['id'] ?? '')) ?: bin2hex(random_bytes(4)); $was = $old[$id] ?? [];
+      $type = ($a['type'] ?? '') === 'email' ? 'email' : 'webhook';
+      $x = ['id' => $id, 'name' => mb_substr(trim((string) ($a['name'] ?? '')) ?: ($type === 'email' ? 'Email' : 'Webhook'), 0, 60), 'on' => !empty($a['on']), 'type' => $type,
+        'kinds' => array_values(array_intersect(array_map('strval', (array) ($a['kinds'] ?? [])), ALERT_KINDS)),
+        'keys' => array_values(array_slice(array_map('strval', (array) ($a['keys'] ?? [])), 0, 2000)),
+        'delay' => max(0, min(1440, (int) ($a['delay'] ?? 0))), 'repeat' => max(0, min(1440, (int) ($a['repeat'] ?? 0))), 'times' => max(1, min(100, (int) ($a['times'] ?? 10)))];
+      if ($type === 'webhook') { $u = trim((string) ($a['url'] ?? ''));
+        if ($u !== '' && !preg_match('~^https?://[^\s]+$~i', $u)) out(400, ['error' => 'A webhook address starts with https:// (or http://): ' . $x['name']]);
+        $x['url'] = !empty($a['clearUrl']) ? '' : mb_substr($u !== '' ? $u : (string) ($was['url'] ?? ''), 0, 500); }
+      else { $m = (array) ($a['email'] ?? []); $to = array_values(array_filter(array_map('trim', preg_split('/[,;\s]+/', is_array($m['to'] ?? null) ? implode(',', $m['to']) : (string) ($m['to'] ?? ''))), fn ($t) => filter_var($t, FILTER_VALIDATE_EMAIL)));
+        if (count($to) > 20) out(400, ['error' => '20 addresses at most: ' . $x['name']]);
+        $acct = preg_replace('/[^\w-]/', '', (string) ($m['acct'] ?? ''));
+        // (the mail goes from the EmailCraft account of whoever chose it: kept as its owner, so a later save by someone else keeps it theirs)
+        $own = ($was['email']['acct'] ?? '') === $acct && !empty($was['email']['owner']) ? (string) $was['email']['owner'] : (string) ($who['id'] ?? '');
+        $x['email'] = ['acct' => $acct, 'from' => mb_substr((string) ($m['from'] ?? ''), 0, 200), 'to' => $to, 'owner' => $own]; }
+      $acts[] = $x; }
+    $all = jread('alerts-settings', []); unset($all['url'], $all['kinds']); $all['actions'] = $acts; jwrite('alerts-settings', $all); out(200, ['ok' => true, 'n' => count($acts)]); }
+  case 'alerts.test': { require_once __DIR__ . '/alerts-lib.php';   // { id }: one action, one test message
+    [$c, $said] = alerts_send([['at' => time(), 'key' => 'test', 'name' => 'NetCraft test', 'from' => 'down', 'to' => 'up', 'why' => 'a test from NetCraft: this alert action reaches you']], true, (string) ($j['id'] ?? ''));
     out(200, ['ok' => $c >= 200 && $c < 300, 'code' => $c, 'said' => $said]); }
+  case 'alerts.ack': {   // { key, note, undo }: acknowledge an open problem (no more reminders or escalations for it until it is over)
+    $S = jread('alert-state', ['open' => []]); $k = (string) ($j['key'] ?? ''); if (!isset($S['open'][$k])) out(404, ['error' => 'That problem is over already.']);
+    $S['open'][$k]['ack'] = !empty($j['undo']) ? null : ['by' => (string) ($who['name'] ?? '?'), 'at' => time(), 'note' => mb_substr(trim((string) ($j['note'] ?? '')), 0, 300)];
+    jwrite('alert-state', $S); out(200, ['ok' => true]); }
+  case 'alerts.seen': { $S = jread('alert-state', ['open' => []]); $S['seenUntil'] = time(); jwrite('alert-state', $S); out(200, ['ok' => true]); }   // the error messages so far: seen
   // 🛰 network info settings: communities to try for SNMP (never sent back, only how many), UPnP and SNMP on or off; "now" runs it at once
   case 'netinfo.get': { require_once __DIR__ . '/../tasks/netinfo.php'; $s = ni_settings(); $ni = jread('netinfo', []);
     out(200, ['snmp' => $s['snmp'], 'ssdp' => $s['ssdp'], 'communities' => count($s['communities']), 'defaultOnly' => $s['communities'] === ['public'],
@@ -283,7 +313,8 @@ switch ($do) {
     out(200, ['at' => time(), 'php' => PHP_VERSION, 'code' => $code, 'status' => jread('status', []), 'netinfo' => $ni,
       'netinfoSettings' => ['ssdp' => $nis['ssdp'] ?? null, 'snmp' => $nis['snmp'] ?? null, 'communities' => count((array) ($nis['communities'] ?? [])), 'own' => $own,
         'sweepAt' => $nis['sweepAt'] ?? null, 'ssdpAt' => $nis['ssdpAt'] ?? null],
-      'alerts' => ['webhook' => !empty($al['url']) ? (string) parse_url((string) $al['url'], PHP_URL_HOST) : null, 'kinds' => $al['kinds'] ?? null, 'last' => $al['last'] ?? null],
+      'alerts' => ['actions' => array_map(fn ($a) => array_diff_key((array) $a, ['url' => 1, 'email' => 1]) + ['host' => !empty($a['url']) ? (string) parse_url((string) $a['url'], PHP_URL_HOST) : null], (array) ($al['actions'] ?? [])),
+        'legacyWebhook' => !empty($al['url']) ? (string) parse_url((string) $al['url'], PHP_URL_HOST) : null, 'lastBy' => $al['lastBy'] ?? null, 'state' => jread('alert-state', null)],
       'events' => jread('status-events', []), 'traps' => jread('traps', []), 'scanSettings' => jread('scan', []), 'scanState' => jread('scan-state', null),
       'tasks' => jread('tasks', []), 'beat' => jread('tasks-beat', null), 'history' => $hist, 'log' => $log]); }
   // 📈 one device's history: range 1d / 7d (5-minute points) or 30d / 90d (hourly averages). {t: [unix…], m: {metric: [...]}, units}

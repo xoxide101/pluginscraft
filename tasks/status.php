@@ -152,6 +152,7 @@ function status_devices(array $st, int $now, array &$said): array {
       + ($o['state'] === 'failing' ? ['why' => implode('; ', array_column(array_filter((array) ($o['mon'] ?? []), fn ($r) => empty($r['ok'])), 'said'))] : []); }
   if ($ev) { require_once __DIR__ . '/../server/alerts-lib.php'; alerts_send(array_values(array_filter($ev, fn ($e) => !(($e['from'] ?? '') === 'maintenance' && $e['to'] === 'up')))); }   // (the webhook, when one is set)
   if ($ev) { $log = jread('status-events', []); $log = array_slice(array_merge(is_array($log) ? $log : [], $ev), -500); jwrite('status-events', $log); }
+  require_once __DIR__ . '/../server/alerts-lib.php'; foreach (alerts_tick($out, $now) as $x) $said[] = $x;   // 🔔 open problems: reminders, escalations
   return $out;
 }
 

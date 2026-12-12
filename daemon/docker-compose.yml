@@ -14,6 +14,7 @@ services:
     command: ["php", "server/tasks.php"]
     volumes:
       - /share/CACHEDEV1_DATA/Web/craft/pluginscraft:/app    # the pluginscraft folder on the QNAP
+      - /share/CACHEDEV1_DATA/Web/craft/emailcraft:/emailcraft    # EmailCraft beside it: alert emails go into its queue (server/alert-mail.php)
     logging:
       driver: json-file
       options: { max-size: "1m", max-file: "3" }
