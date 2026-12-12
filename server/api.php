@@ -79,6 +79,13 @@ switch ($do) {
     $l = $all[$id]['link'] ?? ['on' => false, 't' => '', 'at' => 0]; $l['on'] = !empty($j['on']);
     if ($l['on'] && (($l['t'] ?? '') === '' || !empty($j['fresh']))) { $l['t'] = rtrim(strtr(base64_encode(random_bytes(18)), '+/', '-_'), '='); $l['at'] = time(); }
     $all[$id]['link'] = $l; jwrite('reports', $all); out(200, ['ok' => true, 'on' => $l['on'], 't' => $l['on'] ? $l['t'] : '']); }
+  // 🔌 Gear: front and back drawings — your own models, which model and cards each device has, and the cables between ports
+  case 'gear.get': out(200, ['gear' => jread('gear', ['models' => (object) [], 'cards' => (object) [], 'devices' => (object) [], 'cables' => []])]);
+  case 'gear.save': { $g = $j['gear'] ?? null; if (!is_array($g)) out(400, ['error' => 'No gear to save.']);
+    $g = ['models' => (array) ($g['models'] ?? []), 'cards' => (array) ($g['cards'] ?? []), 'devices' => (array) ($g['devices'] ?? []), 'cables' => array_values((array) ($g['cables'] ?? []))];
+    if (count($g['models']) > 500 || count($g['cables']) > 5000) out(400, ['error' => 'Too many models or cables to keep.']);
+    $n = json_encode($g); if (strlen($n) > 4 * 1024 * 1024) out(400, ['error' => 'The gear would be too big to keep (4 MB).']);
+    jwrite('gear', json_decode($n, true)); out(200, ['ok' => true]); }
   // 🗺 Map: your own pins (the server, home, sites…), kept private in data/ and seen only when logged in
   case 'map.pins': out(200, ['pins' => jread('map-pins', []), 'status' => (jread('status', ['pins' => []])['pins'] ?? []), 'worker' => jread('tasks-beat', null),
     'home' => (function () { $h = jread('home-status', null); if (!$h) return null; foreach ($h['items'] as &$i) unset($i['recent'], $i['lastMin']); unset($i); return $h; })()]);
