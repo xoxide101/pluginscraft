@@ -1,4 +1,5 @@
-# craft-tasks: PluginsCraft's scheduled worker (Dynu updater, domains, weather, status, home, routes) and craft-trace (route traces).
+# craft-tasks: PluginsCraft's scheduled worker (Dynu updater, domains, weather, status, home, routes, SNMP, equipment)
+# and craft-net: NetCraft's network tools in one container.
 # Container Station › Applications › + Create › name it pluginscraft › paste this › Validate › Create.
 #   - network_mode: host, so its IPv6 is this server's own (the Dynu updater publishes it for the websites)
 #   - user 99:0 = the web server's user (it writes PluginsCraft's data folder, like the web side)
@@ -19,77 +20,26 @@ services:
       driver: json-file
       options: { max-size: "1m", max-file: "3" }
 
-  # craft-trace: traces the routes for the 🗺 Map (root, because tracing needs raw sockets; it only runs traceroute and writes data/trace/)
-  craft-trace:
-    image: alpine:3.20
-    container_name: craft-trace
+  # craft-net: every network tool NetCraft uses, in ONE container (since 2026-12-12; it replaced craft-trace, craft-lldp,
+  # craft-traps, craft-dhcp and craft-syslog). Probe (ping, trace, DNS, SNMP, TCP/HTTP/TLS, Wake-on-LAN, nmap + scripts),
+  # lldpd, the syslog / trap / DHCP receivers, and the readers' tools (SSH, ipmitool, Impacket). See craft-net/.
+  # Root inside for raw sockets and the low ports; the receivers drop to the web user 99 at once.
+  # CRAFT_NET_OFF leaves parts out ("dhcp,lldp"); the CRAFT_*_PORT settings move ports (e.g. a test beside a running copy).
+  craft-net:
+    build: ./craft-net
+    image: craft-net:1
+    container_name: craft-net
     restart: unless-stopped
     network_mode: host
-    working_dir: /app
-    command: ["sh", "daemon/trace.sh"]
+    cap_add: [NET_ADMIN, NET_RAW]
+    environment:
+      CRAFT_NET_OFF: ""
+      CRAFT_PROBE_PORT: "7077"
+      CRAFT_SYSLOG_PORT: "514"
+      CRAFT_TRAPS_PORT: "162"
+      CRAFT_DHCP_PORT: "67"
     volumes:
       - /share/CACHEDEV1_DATA/Web/craft/pluginscraft:/app
     logging:
       driver: json-file
-      options: { max-size: "1m", max-file: "3" }
-
-  # craft-lldp: this server's own LLDP (lldpd) for NetCraft's Layer 2: it announces the server and hears its neighbours
-  # (LLDP, CDP, FDP, EDP, SONMP) into data/lldp-self.json. NET_ADMIN only because lldpd sets a packet priority on its socket.
-  craft-lldp:
-    image: alpine:3.20
-    container_name: craft-lldp
-    restart: unless-stopped
-    network_mode: host
-    cap_add: [NET_ADMIN]
-    working_dir: /app
-    command: ["sh", "daemon/lldp.sh"]
-    volumes:
-      - /share/CACHEDEV1_DATA/Web/craft/pluginscraft:/app
-    logging:
-      driver: json-file
-      options: { max-size: "1m", max-file: "3" }
-
-  # craft-traps: the SNMP trap receiver (devices tell at once what happened: a QNAP's info / warning / error messages).
-  # Root only to open UDP 162, then it runs as the web user 99. Writes data/traps.json; sends to the alert webhook.
-  craft-traps:
-    image: php:8.2-cli-alpine
-    container_name: craft-traps
-    restart: unless-stopped
-    network_mode: host
-    working_dir: /app
-    command: ["php", "daemon/traps.php"]
-    volumes:
-      - /share/CACHEDEV1_DATA/Web/craft/pluginscraft:/app
-    logging:
-      driver: json-file
-      options: { max-size: "1m", max-file: "3" }
-
-  # craft-dhcp: hears the DHCP requests devices broadcast when they join (their name, vendor class, OS fingerprint) for 🔎 Identify.
-  # It answers none (the router stays the DHCP server). Root only to open UDP 67, then the web user 99. Writes data/ident-dhcp.json.
-  craft-dhcp:
-    image: php:8.2-cli-alpine
-    container_name: craft-dhcp
-    restart: unless-stopped
-    network_mode: host
-    working_dir: /app
-    command: ["php", "daemon/dhcp.php"]
-    volumes:
-      - /share/CACHEDEV1_DATA/Web/craft/pluginscraft:/app
-    logging:
-      driver: json-file
-      options: { max-size: "1m", max-file: "3" }
-
-  # craft-syslog: the syslog receiver (routers, firewalls, switches, NAS boxes send their log lines; UDP + TCP 514).
-  # Root only to open port 514, then the web user 99. Writes data/syslog/<day>.jsonl (kept 14 days); errors go to the alert webhook.
-  craft-syslog:
-    image: php:8.2-cli-alpine
-    container_name: craft-syslog
-    restart: unless-stopped
-    network_mode: host
-    working_dir: /app
-    command: ["php", "daemon/syslog.php"]
-    volumes:
-      - /share/CACHEDEV1_DATA/Web/craft/pluginscraft:/app
-    logging:
-      driver: json-file
-      options: { max-size: "1m", max-file: "3" }
+      options: { max-size: "2m", max-file: "3" }

@@ -18,6 +18,7 @@
 # New code copied in: it starts itself again (no container restart needed).
 D=/app/data
 ME="$0"; SUM=$(md5sum "$ME" | cut -c1-32)
+PP=7077; [ -n "$CRAFT_PROBE_PORT" ] && PP="$CRAFT_PROBE_PORT"   # the probe's port (craft-net can move it)
 mkdir -p "$D/trace" "$D/ping" "$D/scan-ping" "$D/scan-ping6"
 scan_ping() {
   if [ -f "$D/scan-targets.txt" ]; then
@@ -48,10 +49,10 @@ probe_up() {
   if [ "$P" != "$(cat "$D/.probe-sum" 2>/dev/null)" ]; then pkill -f netcraft-probe.mjs 2>/dev/null; echo "$P" > "$D/.probe-sum"; sleep 1; fi
   if ! pgrep -f netcraft-probe.mjs > /dev/null 2>&1; then
     [ -f "$D/netcraft-probe.log" ] && [ "$(wc -c < "$D/netcraft-probe.log")" -gt 1000000 ] && : > "$D/netcraft-probe.log"
-    PORT=7077 nohup node "$F" >> "$D/netcraft-probe.log" 2>&1 &
+    export PORT="$PP"; nohup node "$F" >> "$D/netcraft-probe.log" 2>&1 &
   fi
 }
-pkill lldpd 2>/dev/null   # (lldpd moved to its own container, craft-lldp: it needs NET_ADMIN)
+printf '{"probePort":%s,"at":%s}\n' "$PP" "$(date +%s)" > "$D/craft-net.json"   # where the web side finds the probe
 probe_up
 while true; do
   NOW=$(date +%s)

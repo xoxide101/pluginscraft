@@ -10,7 +10,7 @@ require_once __DIR__ . '/../tasks/ident.php';   // dhcp_parse, jread / jwrite
 function dhcp_version(): string { $h = ''; foreach ([__FILE__, __DIR__ . '/../tasks/ident.php', __DIR__ . '/../server/common.php'] as $f) $h .= @filemtime($f) . ':' . @filesize($f) . ';'; return $h; }
 if (getenv('DHCP_TEST')) return;
 $ctx = stream_context_create(['socket' => ['so_reuseport' => true, 'so_broadcast' => true]]);
-$sock = @stream_socket_server('udp://0.0.0.0:67', $en, $es, STREAM_SERVER_BIND, $ctx);
+$sock = @stream_socket_server('udp://0.0.0.0:' . (int) (getenv('CRAFT_DHCP_PORT') ?: 67), $en, $es, STREAM_SERVER_BIND, $ctx);
 if (!$sock) { fwrite(STDERR, "dhcp: cannot listen on UDP 67: $es (is a DHCP server running on this machine?)\n"); sleep(300); exit(1); }
 if (function_exists('posix_getuid') && posix_getuid() === 0) { posix_setgid(0); posix_setuid(99); }
 fwrite(STDERR, gmdate('c') . ' dhcp: listening on UDP 67 as uid ' . (function_exists('posix_getuid') ? posix_getuid() : '?') . "\n");

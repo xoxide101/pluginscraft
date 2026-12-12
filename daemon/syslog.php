@@ -43,11 +43,12 @@ function sl_version(): string { $h = ''; foreach ([__FILE__, __DIR__ . '/../serv
 function sl_prune(): void { foreach (glob(sl_dir() . '/*.jsonl') ?: [] as $f) if (preg_match('/(\d{4}-\d\d-\d\d)\.jsonl$/', $f, $m) && strtotime($m[1]) < time() - SL_KEEP_DAYS * 86400) @unlink($f); }
 
 if (getenv('SYSLOG_TEST')) return;   // (a test loads the functions only)
-$udp = @stream_socket_server('udp://0.0.0.0:514', $en, $es, STREAM_SERVER_BIND);
-$tcp = @stream_socket_server('tcp://0.0.0.0:514', $en2, $es2);
-if (!$udp && !$tcp) { fwrite(STDERR, "syslog: cannot listen on 514: $es $es2\n"); sleep(60); exit(1); }
+$PORT = (int) (getenv('CRAFT_SYSLOG_PORT') ?: 514);   // (craft-net can move it, e.g. for a test beside the running one)
+$udp = @stream_socket_server("udp://0.0.0.0:$PORT", $en, $es, STREAM_SERVER_BIND);
+$tcp = @stream_socket_server("tcp://0.0.0.0:$PORT", $en2, $es2);
+if (!$udp && !$tcp) { fwrite(STDERR, "syslog: cannot listen on $PORT: $es $es2\n"); sleep(60); exit(1); }
 if (function_exists('posix_getuid') && posix_getuid() === 0) { posix_setgid(0); posix_setuid(99); }
-fwrite(STDERR, gmdate('c') . ' syslog: listening on' . ($udp ? ' UDP 514' : '') . ($tcp ? ' TCP 514' : '') . ' as uid ' . (function_exists('posix_getuid') ? posix_getuid() : '?') . "\n");
+fwrite(STDERR, gmdate('c') . ' syslog: listening on' . ($udp ? " UDP $PORT" : '') . ($tcp ? " TCP $PORT" : '') . ' as uid ' . (function_exists('posix_getuid') ? posix_getuid() : '?') . "\n");
 if ($tcp) stream_set_blocking($tcp, false);
 if ($udp) stream_set_blocking($udp, false);   // (read a burst at once; an empty read ends it)
 

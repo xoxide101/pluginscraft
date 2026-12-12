@@ -53,10 +53,11 @@ function trap_words(array $t): array {
 function trap_version(): string { $h = ''; foreach ([__FILE__, __DIR__ . '/../tasks/netinfo.php', __DIR__ . '/../server/alerts-lib.php', __DIR__ . '/../server/common.php'] as $f) $h .= @filemtime($f) . ':' . @filesize($f) . ';'; return $h; }
 
 if (getenv('TRAPS_TEST')) return;   // (a test loads the functions only)
-$sock = @stream_socket_server('udp://0.0.0.0:162', $en, $es, STREAM_SERVER_BIND);
-if (!$sock) { fwrite(STDERR, "traps: cannot listen on UDP 162: $es\n"); sleep(60); exit(1); }
+$PORT = (int) (getenv('CRAFT_TRAPS_PORT') ?: 162);
+$sock = @stream_socket_server("udp://0.0.0.0:$PORT", $en, $es, STREAM_SERVER_BIND);
+if (!$sock) { fwrite(STDERR, "traps: cannot listen on UDP $PORT: $es\n"); sleep(60); exit(1); }
 if (function_exists('posix_getuid') && posix_getuid() === 0) { posix_setgid(0); posix_setuid(99); }   // the port is ours: on as the web user
-fwrite(STDERR, gmdate('c') . " traps: listening on UDP 162 as uid " . (function_exists('posix_getuid') ? posix_getuid() : '?') . "\n");
+fwrite(STDERR, gmdate('c') . " traps: listening on UDP $PORT as uid " . (function_exists('posix_getuid') ? posix_getuid() : '?') . "\n");
 $ver = trap_version(); $checked = time(); $rate = [];
 while (true) {
   $r = [$sock]; $w = $e = null;
