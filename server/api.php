@@ -324,6 +324,23 @@ switch ($do) {
     $i0 = 0; foreach ($a['t'] as $i => $t) if ($t < $from) $i0 = $i + 1;
     out(200, ['range' => $r, 'step' => $days > 7 ? 3600 : 300, 't' => array_slice($a['t'], $i0), 'm' => array_map(fn ($c) => array_slice($c, $i0), $a['m']),
       'units' => array_map(fn ($x) => ['name' => $x[0], 'unit' => $x[1]], STATUS_METRICS) + ['up' => ['name' => 'Up', 'unit' => '%']]]); }
+  // 🔌 bandwidth (WhatsUp's interface utilization): every port of every device read over SNMP, now: speed, in, out, use %
+  case 'ports.list': { require_once __DIR__ . '/../tasks/status.php'; $dev = jread('devices', ['devices' => []])['devices'] ?? []; $ni = jread('netinfo', ['devices' => []])['devices'] ?? []; $rows = [];
+    $keyOf = []; foreach ($dev as $k => $d) $keyOf[(string) ($d['ip'] ?? $k)] = (string) $k;
+    foreach ($ni as $ip => $x) { $ifs = (array) ($x['snmp']['ifs'] ?? []); if (!$ifs) continue; $k = $keyOf[(string) $ip] ?? (string) $ip; $d = $dev[$k] ?? [];
+      foreach ($ifs as $f) { if (preg_match('/^(lo|docker|veth|br-|virbr)/', (string) ($f['name'] ?? '')) && empty($j['all'])) continue;
+        $rows[] = ['key' => $k, 'ip' => (string) $ip, 'dev' => (string) (($d['name'] ?? '') ?: ($x['snmp']['sys']['name'] ?? '') ?: ($d['ptr'] ?? '') ?: $ip), 'i' => (int) ($f['i'] ?? 0),
+          'name' => (string) ($f['name'] ?? ''), 'descr' => (string) ($f['descr'] ?? ''), 'alias' => (string) ($f['alias'] ?? ''), 'up' => !empty($f['up']), 'mbps' => (int) ($f['mbps'] ?? 0),
+          'in' => isset($f['inBps']) ? round($f['inBps'] / 1e6, 3) : null, 'out' => isset($f['outBps']) ? round($f['outBps'] / 1e6, 3) : null, 'util' => status_port_util($f),
+          'inTotal' => $f['inTotal'] ?? null, 'outTotal' => $f['outTotal'] ?? null, 'at' => (int) ($x['snmp']['at'] ?? 0)]; } }
+    out(200, ['now' => time(), 'rows' => $rows]); }
+  // one device's ports over time: {ip (its key), i? (one port), range} → {t, ports: {i: {in: [...], out: [...]}}} (Mbps)
+  case 'ports.history': { require_once __DIR__ . '/../tasks/status.php'; $f = status_hist_file((string) ($j['ip'] ?? '') . '~ports');
+    $h = is_file($f) ? (json_decode((string) file_get_contents($f), true) ?: []) : []; $r = (string) ($j['range'] ?? '1d'); $days = ['1d' => 1, '7d' => 7, '30d' => 30, '90d' => 90][$r] ?? 1;
+    $a = $days > 7 ? ($h['h'] ?? ['t' => [], 'm' => []]) : ['t' => $h['t'] ?? [], 'm' => $h['m'] ?? []]; $from = time() - $days * 86400;
+    $i0 = 0; foreach ($a['t'] as $i => $t) if ($t < $from) $i0 = $i + 1; $one = isset($j['i']) ? (string) (int) $j['i'] : null; $ports = [];
+    foreach ((array) $a['m'] as $k => $col) { [$pi, $way] = array_pad(explode(':', (string) $k, 2), 2, ''); if ($one !== null && $pi !== $one) continue; $ports[$pi][$way] = array_slice($col, $i0); }
+    out(200, ['range' => $r, 'step' => $days > 7 ? 3600 : 300, 't' => array_slice($a['t'], $i0), 'ports' => $ports]); }
   // 📋 availability report (WhatsUp-style): every watched device, uptime 24 h / 7 d / 30 d, times down in 30 days, the longest outage, average ping
   case 'report.availability': { require_once __DIR__ . '/../tasks/status.php';
     $dev = jread('devices', ['devices' => []])['devices'] ?? []; $w = jread('status', [])['devices'] ?? []; $ev = (array) jread('status-events', []); $from = time() - 30 * 86400; $rows = [];

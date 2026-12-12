@@ -35,7 +35,7 @@ const STATUS_MON_EVERY = ['http' => 50, 'cert' => 3600, 'dns' => 290, 'port' => 
 //   portin portout Mbps (its busiest port, SNMP) · netin netout Mbps (the router’s internet, UPnP)
 const STATUS_METRICS = ['ping' => ['Ping', 'ms'], 'loss' => ['Packet loss', '%'], 'cputemp' => ['CPU temperature', '°C'], 'systemp' => ['System temperature', '°C'],
   'disktemp' => ['Hottest disk', '°C'], 'cpu' => ['CPU use', '%'], 'memfree' => ['Memory free', '%'], 'volfree' => ['Volume free (the fullest)', '%'],
-  'portin' => ['Busiest port, in', 'Mbps'], 'portout' => ['Busiest port, out', 'Mbps'], 'netin' => ['Internet, down', 'Mbps'], 'netout' => ['Internet, up', 'Mbps']];
+  'portin' => ['Busiest port, in', 'Mbps'], 'portout' => ['Busiest port, out', 'Mbps'], 'portutil' => ['Busiest port, use', '%'], 'netin' => ['Internet, down', 'Mbps'], 'netout' => ['Internet, up', 'Mbps']];
 function status_num($v): ?float { return is_numeric($v) ? (float) $v : (is_string($v) && preg_match('/-?\d+(?:\.\d+)?/', $v, $m) ? (float) $m[0] : null); }
 function status_metrics(?array $s, array $n): array {
   $m = []; $lat = (array) ($s['lat'] ?? []);
@@ -49,6 +49,7 @@ function status_metrics(?array $s, array $n): array {
   $vf = []; foreach ((array) ($q['vols'] ?? []) as $v) if (($v['size'] ?? 0) > 0) $vf[] = round(100 * ($v['free'] ?? 0) / $v['size'], 1); if ($vf) $m['volfree'] = min($vf);
   $ifs = array_filter((array) ($n['snmp']['ifs'] ?? []), fn ($f) => isset($f['inBps']) && !preg_match('/^(lo|docker|veth|br-|virbr)/', (string) ($f['name'] ?? '')));
   if ($ifs) { $m['portin'] = round(max(array_column($ifs, 'inBps')) / 1e6, 2); $m['portout'] = round(max(array_column($ifs, 'outBps')) / 1e6, 2); }
+  $u = array_filter(array_map('status_port_util', $ifs), fn ($v) => $v !== null); if ($u) $m['portutil'] = max($u);
   if (isset($n['igd']['inBps'])) { $m['netin'] = round($n['igd']['inBps'] / 1e6, 2); $m['netout'] = round(($n['igd']['outBps'] ?? 0) / 1e6, 2); }
   return $m;
 }
@@ -156,9 +157,29 @@ function status_devices(array $st, int $now, array &$said): array {
   return $out;
 }
 
+// a port's use: the busier way (in or out) against its speed, % (null: no speed known)
+function status_port_util(array $f): ?float { $sp = (float) ($f['mbps'] ?? 0); if ($sp <= 0 || !isset($f['inBps'])) return null; return round(100 * max((float) $f['inBps'], (float) ($f['outBps'] ?? 0)) / ($sp * 1e6), 1); }
+// the ports worth keeping: the ones with counters, not the inside ones (loopback, docker, bridges of containers)
+function status_ports(array $n): array { return array_slice(array_values(array_filter((array) ($n['snmp']['ifs'] ?? []), fn ($f) => isset($f['inBps']) && !preg_match('/^(lo|docker|veth|br-|virbr)/', (string) ($f['name'] ?? '')))), 0, 64); }
 // 📈 history: every 5 minutes, each watched device's numbers (and every device read over SNMP / UPnP), kept 7 days;
 // hourly averages kept 90 days. data/history/<key>.json (private): {t: [...], m: {ping: [...], …}, h: {t, m}} (null = no value then)
 function status_hist_file(string $key): string { return pc_data() . '/history/' . preg_replace('/[^a-zA-Z0-9._-]/', '_', $key) . '.json'; }
+// one point into a history file (5-minute points 7 days, hourly averages 90 days); false when this point is there already
+function status_hist_put(string $f, int $t, array $m, bool $fine = false): bool {
+  $h = is_file($f) ? (json_decode((string) file_get_contents($f), true) ?: []) : []; $h += ['t' => [], 'm' => [], 'h' => ['t' => [], 'm' => []]];
+  if ($h['t'] && end($h['t']) >= $t) return false;
+    $len = count($h['t']); foreach (array_keys($m) as $k) if (!isset($h['m'][$k])) $h['m'][$k] = array_fill(0, $len, null);
+    $h['t'][] = $t; foreach ($h['m'] as $k => &$col) $col[] = $m[$k] ?? null; unset($col);
+    // the hour just ended → its average (up: the share of passes up, as %)
+    $hr = intdiv($t, 3600) * 3600 - 3600; if (!$h['h']['t'] || end($h['h']['t']) < $hr) { $idx = array_keys(array_filter($h['t'], fn ($x) => $x >= $hr && $x < $hr + 3600));
+      if ($idx) { $hl = count($h['h']['t']); $h['h']['t'][] = $hr;
+        foreach ($h['m'] as $k => $col) { $v = array_filter(array_map(fn ($i) => $col[$i] ?? null, $idx), fn ($x) => $x !== null); if (!isset($h['h']['m'][$k])) $h['h']['m'][$k] = array_fill(0, $hl, null);
+          $h['h']['m'][$k][] = $v ? round(array_sum($v) / count($v) * ($k === 'up' ? 100 : 1), $fine ? 3 : 2) : null; }
+        foreach ($h['h']['m'] as $k => &$col) if (count($col) < $hl + 1) $col[] = null; unset($col); } }
+    $cut = fn (array $a, int $n) => ['t' => array_slice($a['t'], -$n), 'm' => array_map(fn ($c) => array_slice($c, -$n), $a['m'])];
+    $h = $cut($h, 2016) + ['h' => $cut($h['h'], 2160)];
+  file_put_contents("$f.tmp", json_encode($h, JSON_UNESCAPED_SLASHES)); rename("$f.tmp", $f); return true;
+}
 function status_history(array $st, int $now): int {
   $dev = jread('devices', ['devices' => []])['devices'] ?? []; $ni = jread('netinfo', ['devices' => []])['devices'] ?? []; $n = 0;
   if (!is_dir(pc_data() . '/history')) @mkdir(pc_data() . '/history', 0775, true);
@@ -166,19 +187,10 @@ function status_history(array $st, int $now): int {
   foreach ($dev as $key => $d) { $s = $st['devices'][$key] ?? null; $x = $ni[(string) ($d['ip'] ?? $key)] ?? [];
     if (!$s && empty($x['snmp']['sys']) && empty($x['igd'])) continue;
     $m = status_metrics($s, $x); if ($s) $m['up'] = !empty($s['ok']) ? 1 : 0; if (!$m) continue;
-    $f = status_hist_file((string) $key); $h = is_file($f) ? (json_decode((string) file_get_contents($f), true) ?: []) : []; $h += ['t' => [], 'm' => [], 'h' => ['t' => [], 'm' => []]];
-    if ($h['t'] && end($h['t']) >= $t) continue;
-    $len = count($h['t']); foreach (array_keys($m) as $k) if (!isset($h['m'][$k])) $h['m'][$k] = array_fill(0, $len, null);
-    $h['t'][] = $t; foreach ($h['m'] as $k => &$col) $col[] = $m[$k] ?? null; unset($col);
-    // the hour just ended → its average (up: the share of passes up, as %)
-    $hr = intdiv($t, 3600) * 3600 - 3600; if (!$h['h']['t'] || end($h['h']['t']) < $hr) { $idx = array_keys(array_filter($h['t'], fn ($x) => $x >= $hr && $x < $hr + 3600));
-      if ($idx) { $hl = count($h['h']['t']); $h['h']['t'][] = $hr;
-        foreach ($h['m'] as $k => $col) { $v = array_filter(array_map(fn ($i) => $col[$i] ?? null, $idx), fn ($x) => $x !== null); if (!isset($h['h']['m'][$k])) $h['h']['m'][$k] = array_fill(0, $hl, null);
-          $h['h']['m'][$k][] = $v ? round(array_sum($v) / count($v) * ($k === 'up' ? 100 : 1), 2) : null; }
-        foreach ($h['h']['m'] as $k => &$col) if (count($col) < $hl + 1) $col[] = null; unset($col); } }
-    $cut = fn (array $a, int $n) => ['t' => array_slice($a['t'], -$n), 'm' => array_map(fn ($c) => array_slice($c, -$n), $a['m'])];
-    $h = $cut($h, 2016) + ['h' => $cut($h['h'], 2160)];
-    file_put_contents("$f.tmp", json_encode($h, JSON_UNESCAPED_SLASHES)); rename("$f.tmp", $f); $n++; }
+    if (status_hist_put(status_hist_file((string) $key), $t, $m)) $n++;
+    // 🔌 every port's traffic (Mbps in and out), in a file of its own: <key>~ports
+    $pm = []; foreach (status_ports($x) as $f) { $pm[$f['i'] . ':in'] = round($f['inBps'] / 1e6, 3); $pm[$f['i'] . ':out'] = round(($f['outBps'] ?? 0) / 1e6, 3); }
+    if ($pm) status_hist_put(status_hist_file($key . '~ports'), $t, $pm, true); }
   return $n;
 }
 
