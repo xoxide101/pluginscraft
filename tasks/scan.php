@@ -335,7 +335,8 @@ function scan_task(): string {
   $sk = fn ($k) => filter_var($k, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? [0, ip2long($k), ''] : (scan_is6((string) $k) && !str_starts_with((string) $k, 'v6:') ? [1, 0, inet_pton($k)] : [2, 0, (string) $k]);
   uksort($D, fn ($a, $b) => $sk((string) $a) <=> $sk((string) $b));
   // ticks and names set in the card while this pass ran win (read again just before writing)
-  foreach ($old as $ip => $o) if (isset($D[$ip])) foreach (['keep', 'publish', 'watch', 'name', 'myports', 'parent', 'sharedOk', 'monitors'] as $k) if (array_key_exists($k, $o)) $D[$ip][$k] = $o[$k];
+  $old = jread('devices', ['devices' => []])['devices'];
+  foreach ((array) $old as $ip => $o) if (isset($D[$ip])) foreach (['keep', 'publish', 'watch', 'name', 'myports', 'parent', 'sharedOk', 'monitors'] as $k) if (array_key_exists($k, $o)) $D[$ip][$k] = $o[$k];
   // the alert log: an address that starts (or stops) answering from two network cards, once per change
   $old = jread('devices', ['devices' => []])['devices']; $ev = [];
   foreach ($D as $ip => $d) { $now2 = count((array) ($d['shared'] ?? [])) > 1; $was = count((array) ($old[$ip]['shared'] ?? [])) > 1;
