@@ -187,7 +187,7 @@ switch ($do) {
     // 🔎 who it is, from Proxmox / mDNS / NetBIOS / DHCP / its web pages / UPnP / SNMP (tasks/ident.php)
     require_once __DIR__ . '/../tasks/ident.php'; $idAll = jread('ident', []); $idDh = jread('ident-dhcp', []);
     foreach ($dev['devices'] as $ip => &$d) { $i = ident_for($d, $idAll, $idDh); if ($i) $d['ident'] = $i; } unset($d);
-    $inv = jread('inventory', []); if ($inv) { foreach ($dev['devices'] as $ip => &$d) { foreach ([(string) ($d['key'] ?? $ip), (string) ($d['ip'] ?? '')] as $k) if ($k !== '' && isset($inv[$k])) { $x = $inv[$k]; foreach ($x['systems'] as &$sy) unset($sy['biosSettings']); unset($sy); $d['inventory'] = $x; break; } } unset($d); }
+    $inv = jread('inventory', []); if ($inv) { foreach ($dev['devices'] as $ip => &$d) { foreach ([(string) ($d['key'] ?? $ip), (string) ($d['ip'] ?? '')] as $k) if ($k !== '' && isset($inv[$k])) { $x = $inv[$k]; if (isset($x['software']['names'])) unset($x['software']['names']); foreach ($x['systems'] as &$sy) unset($sy['biosSettings']); unset($sy); $d['inventory'] = $x; break; } } unset($d); }
     $kf = jread('device-facts', []); if ($kf) { foreach ($dev['devices'] as $ip => &$d) { $k = (string) ($d['key'] ?? $ip); if (isset($kf[$k])) $d['facts'] = $kf[$k]; elseif (isset($kf[(string) ($d['ip'] ?? '')])) $d['facts'] = $kf[(string) $d['ip']]; } unset($d); }
     // what the devices say about themselves (UPnP, SNMP: tasks/netinfo.php), by address
     $ni = jread('netinfo', ['devices' => []])['devices'] ?? [];
@@ -369,6 +369,7 @@ switch ($do) {
   case 'vault.save': { require_once __DIR__ . '/vault-lib.php'; if (($who['role'] ?? '') === 'link') out(403, ['error' => 'Not with a report link']);
     $in = (array) ($j['entry'] ?? []); $E = vault_all(); $id = (string) ($in['id'] ?? ''); if ($id !== '' && !isset($E[$id])) out(404, ['error' => 'No such login']);
     $kind = (string) ($in['kind'] ?? ''); if (!isset(VAULT_KINDS[$kind])) out(400, ['error' => 'Which kind of login?']);
+    if (strlen((string) ($j['secret'] ?? '')) > 16000) out(400, ['error' => 'That password or key is too long']);
     $addr = trim((string) ($in['address'] ?? '')); if ($addr === '' || !vault_private_host($addr)) out(400, ['error' => 'An address on the home network (a private address) is needed']);
     $old = $id !== '' ? $E[$id] : ['id' => substr(bin2hex(random_bytes(6)), 0, 10), 'secret' => ''];
     $e = ['id' => $old['id'], 'kind' => $kind, 'label' => mb_substr(trim((string) ($in['label'] ?? '')), 0, 80) ?: $addr, 'address' => mb_substr($addr, 0, 200), 'user' => mb_substr(trim((string) ($in['user'] ?? '')), 0, 120),
@@ -376,20 +377,28 @@ switch ($do) {
       'secret' => (string) ($j['secret'] ?? '') !== '' ? vault_enc((string) $j['secret']) : (string) $old['secret'], 'at' => time(), 'lastRead' => $old['lastRead'] ?? 0, 'lastSaid' => $old['lastSaid'] ?? ''];
     $E[$e['id']] = $e; vault_put($E); pc_log('vault-log', ['did' => $id === '' ? 'added' : 'changed', 'id' => $e['id'], 'kind' => $kind, 'by' => (string) ($who['name'] ?? '')], 200);
     out(200, ['entry' => vault_view($e)]); }
+  case 'vault.forgetkey': { require_once __DIR__ . '/vault-lib.php'; if (($who['role'] ?? '') === 'link') out(403, ['error' => 'Not with a report link']);   // SSH: forget the host key learned on the first read (a replaced machine)
+    $E = vault_all(); $e = $E[(string) ($j['id'] ?? '')] ?? null; if (!$e || $e['kind'] !== 'ssh') out(404, ['error' => 'No such SSH login']);
+    $a = preg_replace('~^ssh://~i', '', trim((string) $e['address'])); $port = 22; if (preg_match('~^(.+):(\d{1,5})$~', $a, $m)) { $a = $m[1]; $port = (int) $m[2]; } if (str_contains($a, '@')) $a = substr($a, strrpos($a, '@') + 1);
+    $ip = filter_var($a, FILTER_VALIDATE_IP) ? $a : gethostbyname($a); $r = probe_post('/sshforget', ['host' => $ip, 'port' => $port], 20);
+    pc_log('vault-log', ['did' => 'forgot host key', 'id' => $e['id'], 'by' => (string) ($who['name'] ?? '')], 200); out(!empty($r['ok']) ? 200 : 400, $r); }
   case 'vault.delete': { require_once __DIR__ . '/vault-lib.php'; if (($who['role'] ?? '') === 'link') out(403, ['error' => 'Not with a report link']);
     $E = vault_all(); $id = (string) ($j['id'] ?? ''); if (!isset($E[$id])) out(404, ['error' => 'No such login']); unset($E[$id]); vault_put($E);
     pc_log('vault-log', ['did' => 'deleted', 'id' => $id, 'by' => (string) ($who['name'] ?? '')], 200); out(200, ['ok' => true]); }
   case 'vault.read': { require_once __DIR__ . '/vault-lib.php'; if (($who['role'] ?? '') === 'link') out(403, ['error' => 'Not with a report link']);   // run the reader for one login now
     @set_time_limit(240); $E = vault_all(); $id = (string) ($j['id'] ?? ''); if (!isset($E[$id])) out(404, ['error' => 'No such login']); $e = $E[$id];
-    if (!in_array($e['kind'], ['redfish', 'ssh'], true)) out(400, ['error' => 'The reader for this kind comes later (Redfish and SSH work now)']);
+    if (!in_array($e['kind'], ['redfish', 'ssh', 'wmi'], true)) out(400, ['error' => 'No reader for this kind']);
     if (!vault_private_host((string) $e['address'])) out(400, ['error' => 'Only a private address']);
-    try { if ($e['kind'] === 'ssh') { $inv = ssh_read($e); $said = $inv['said']; unset($inv['said']); } else { $inv = redfish_read($e); $said = count($inv['systems']) . ' system(s), ' . count($inv['chassis']) . ' chassis'; } $ok = true; } catch (Throwable $t) { $inv = null; $said = $t->getMessage(); $ok = false; }
+    try { if ($e['kind'] === 'ssh' || $e['kind'] === 'wmi') { $inv = $e['kind'] === 'ssh' ? ssh_read($e) : wmi_read($e); $said = $inv['said']; unset($inv['said']); } else { $inv = redfish_read($e); $said = count($inv['systems']) . ' system(s), ' . count($inv['chassis']) . ' chassis'; } $ok = true; } catch (Throwable $t) { $inv = null; $said = $t->getMessage(); $ok = false; }
     $E[$id]['lastRead'] = time(); $E[$id]['lastSaid'] = $said; vault_put($E);
     if ($inv) { $I = jread('inventory', []); foreach ($e['devices'] ?: [(string) parse_url(strpos($e['address'], '://') ? $e['address'] : "https://{$e['address']}", PHP_URL_HOST)] as $k) $I[$k] = $inv; jwrite('inventory', $I); }
     pc_log('vault-log', ['did' => 'read', 'id' => $id, 'ok' => $ok, 'said' => $said, 'by' => (string) ($who['name'] ?? '')], 200);
     out($ok ? 200 : 502, $ok ? ['said' => $said, 'inventory' => $inv] : ['error' => $said]); }
   case 'device.software': { $ip = (string) ($j['ip'] ?? ''); $x = jread('netinfo', [])['devices'][$ip] ?? null;   // the installed software a device lists over SNMP (HOST-RESOURCES)
-    out(200, ['ip' => $ip, 'at' => $x['snmp']['equip']['at'] ?? 0, 'names' => $x['snmp']['equip']['host']['software']['names'] ?? []]); }
+    $names = $x['snmp']['equip']['host']['software']['names'] ?? []; $at = $x['snmp']['equip']['at'] ?? 0; $from = 'snmp';
+    if (!$names) { $I = jread('inventory', []); $k = (string) ($j['key'] ?? ''); $w = $I[$k] ?? $I[$ip] ?? null;   // else what Windows (WMI) listed
+      if ($w && !empty($w['software']['names'])) { $names = $w['software']['names']; $at = $w['at'] ?? 0; $from = $w['source'] ?? 'wmi'; } }
+    out(200, ['ip' => $ip, 'at' => $at, 'from' => $from, 'names' => $names]); }
   case 'device.facts': { $F = jread('device-facts', []); $k = mb_substr(trim((string) ($j['key'] ?? '')), 0, 80);
     if (isset($j['facts'])) { if ($k === '') out(400, ['error' => 'Which device?']); $list = [];
       foreach (array_slice((array) $j['facts'], 0, 200) as $x) { $x = (array) $x; $kk = mb_substr(trim((string) ($x['k'] ?? '')), 0, 60); $v = mb_substr(trim((string) ($x['v'] ?? '')), 0, 500); if ($kk !== '' && $v !== '') $list[] = ['k' => $kk, 'v' => $v, 'from' => mb_substr((string) ($x['from'] ?? ''), 0, 60)]; }

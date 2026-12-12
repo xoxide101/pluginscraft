@@ -65,12 +65,7 @@ function ssh_read(array $e): array {
   if (preg_match('~^(.+):(\d{1,5})$~', $a, $m) && strpos($m[1], ':') === false) { $a = $m[1]; $port = (int) $m[2]; }
   if (str_contains($a, '@')) $a = substr($a, strrpos($a, '@') + 1);
   $ip = filter_var($a, FILTER_VALIDATE_IP) ? $a : gethostbyname($a); if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) throw new RuntimeException("Cannot find $a");
-  $key = trim((string) @file_get_contents(pc_data() . '/.probe-local')); if ($key === '') throw new RuntimeException('The probe’s local key is missing: is the craft-net container running?');
-  $pp = (int) (jread('craft-net', [])['probePort'] ?? 7077);
-  $ctx = stream_context_create(['http' => ['method' => 'POST', 'timeout' => 90, 'ignore_errors' => true, 'header' => "content-type: application/json\r\nx-craft-local: $key\r\n",
-    'content' => json_encode(['host' => $ip, 'port' => $port, 'user' => (string) $e['user'], 'secret' => $s])]]);
-  $r = json_decode((string) @file_get_contents("http://127.0.0.1:$pp/sshread", false, $ctx), true); $s = '';
-  if (!is_array($r)) throw new RuntimeException('The server’s probe is not answering (the craft-net container)');
+  $r = probe_post('/sshread', ['host' => $ip, 'port' => $port, 'user' => (string) $e['user'], 'secret' => $s], 90); $s = '';
   if (empty($r['ok'])) throw new RuntimeException('SSH: ' . (string) ($r['error'] ?? 'no answer'));
   $x = (array) $r['sections']; $d = ssh_kv((string) ($x['dmi'] ?? '')); $os = ssh_kv((string) ($x['os'] ?? ''));
   $cpuL = preg_split('/\r?\n/', trim((string) ($x['cpu'] ?? ''))); $cpuModel = trim(preg_replace('/^model name\s*:\s*/', '', $cpuL[0] ?? ''));
@@ -103,6 +98,52 @@ function ssh_read(array $e): array {
     'rootOnly' => ($sys['SerialNumber'] ?? '') === '' && $dmi === ''];
   $inv['said'] = trim(implode(' ', array_filter([$sys['Manufacturer'] ?? '', $sys['Model'] ?? '']))) ?: 'read';
   $inv['said'] .= ' · ' . ($inv['os']['name'] ?? 'Linux') . (count($disks) ? ' · ' . count($disks) . ' disk(s)' : '') . ($inv['rootOnly'] ? ' · serials need root (or sudo for dmidecode)' : '');
+  return $inv;
+}
+
+/* ── Windows reader: the probe runs daemon/wmiread.py (fixed WQL SELECT queries over WMI with Impacket); here the rows
+   become the same inventory shape (systems[0]) plus os, volumes, graphics, network cards and the installed programs. */
+function probe_post(string $path, array $body, int $timeout = 100): array {
+  $key = trim((string) @file_get_contents(pc_data() . '/.probe-local')); if ($key === '') throw new RuntimeException('The probe’s local key is missing: is the craft-net container running?');
+  $pp = (int) (jread('craft-net', [])['probePort'] ?? 7077);
+  $ctx = stream_context_create(['http' => ['method' => 'POST', 'timeout' => $timeout, 'ignore_errors' => true, 'header' => "content-type: application/json\r\nx-craft-local: $key\r\n", 'content' => json_encode($body)]]);
+  $r = json_decode((string) @file_get_contents("http://127.0.0.1:$pp$path", false, $ctx), true);
+  if (!is_array($r)) throw new RuntimeException('The server’s probe is not answering (the craft-net container)');
+  return $r;
+}
+function wmi_date(string $v): string { return preg_match('/^(\d{4})(\d{2})(\d{2})/', $v, $m) ? "$m[1]-$m[2]-$m[3]" : ''; }
+function wmi_read(array $e): array {
+  $s = vault_dec((string) ($e['secret'] ?? '')); if ($s === '') throw new RuntimeException('No password in the vault for this login');
+  $a = trim(preg_replace('~^[a-z]+://~i', '', (string) $e['address']), '/'); $ip = filter_var($a, FILTER_VALIDATE_IP) ? $a : gethostbyname($a);
+  if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) throw new RuntimeException("Cannot find $a");
+  $r = probe_post('/wmiread', ['host' => $ip, 'user' => (string) $e['user'], 'secret' => $s]); $s = '';
+  if (empty($r['ok'])) throw new RuntimeException('Windows: ' . (string) ($r['error'] ?? 'no answer'));
+  $d = (array) $r['data']; $one = fn($k) => (array) (($d[$k] ?? [])[0] ?? []);
+  $cs = $one('system'); $pr = $one('product'); $bi = $one('bios'); $bo = $one('board'); $en = $one('enclosure'); $os = $one('os'); $cpus = (array) ($d['cpu'] ?? []);
+  $sys = array_filter(['Manufacturer' => ssh_junk((string) ($cs['Manufacturer'] ?? '')), 'Model' => ssh_junk((string) ($cs['Model'] ?? '')), 'SKU' => ssh_junk((string) ($pr['Version'] ?? '')),
+    'SerialNumber' => ssh_junk((string) ($bi['SerialNumber'] ?? '')) ?: ssh_junk((string) ($pr['IdentifyingNumber'] ?? '')) ?: ssh_junk((string) ($en['SerialNumber'] ?? '')),
+    'UUID' => ssh_junk((string) ($pr['UUID'] ?? '')), 'BiosVersion' => ssh_junk((string) ($bi['SMBIOSBIOSVersion'] ?? '')), 'BiosVendor' => ssh_junk((string) ($bi['Manufacturer'] ?? '')),
+    'BiosDate' => wmi_date((string) ($bi['ReleaseDate'] ?? '')), 'Board' => trim(ssh_junk((string) ($bo['Manufacturer'] ?? '')) . ' ' . ssh_junk((string) ($bo['Product'] ?? ''))),
+    'BoardSerial' => ssh_junk((string) ($bo['SerialNumber'] ?? '')), 'AssetTag' => ssh_junk((string) ($en['SMBIOSAssetTag'] ?? '')),
+    'HostName' => (string) ($cs['Name'] ?? ''), 'Domain' => (string) ($cs['Domain'] ?? '')], fn($v) => $v !== '');
+  $sys['cpu'] = ['Count' => count($cpus) ?: 1, 'Cores' => array_sum(array_map(fn($c) => (int) ($c['NumberOfCores'] ?? 0), $cpus)), 'Threads' => array_sum(array_map(fn($c) => (int) ($c['NumberOfLogicalProcessors'] ?? 0), $cpus)), 'Model' => trim((string) ($cpus[0]['Name'] ?? ''))];
+  $sys['memoryGiB'] = round((float) ($cs['TotalPhysicalMemory'] ?? 0) / 1073741824, 1);
+  $MT = [20 => 'DDR', 21 => 'DDR2', 24 => 'DDR3', 26 => 'DDR4', 34 => 'DDR5'];
+  $sys['memory'] = array_map(fn($m) => ['Slot' => (string) ($m['DeviceLocator'] ?? ''), 'CapacityMiB' => (int) round((float) ($m['Capacity'] ?? 0) / 1048576), 'Type' => $MT[(int) ($m['SMBIOSMemoryType'] ?? 0)] ?? '', 'SpeedMHz' => (int) ($m['Speed'] ?? 0),
+    'Manufacturer' => ssh_junk((string) ($m['Manufacturer'] ?? '')), 'PartNumber' => ssh_junk((string) ($m['PartNumber'] ?? '')), 'SerialNumber' => ssh_junk((string) ($m['SerialNumber'] ?? ''))], (array) ($d['memory'] ?? []));
+  $sys['storage'] = array_map(fn($x) => ['Name' => 'disk ' . (int) ($x['Index'] ?? 0), 'Model' => trim((string) ($x['Model'] ?? '')), 'SerialNumber' => ssh_junk(trim((string) ($x['SerialNumber'] ?? ''))), 'CapacityBytes' => (int) ($x['Size'] ?? 0),
+    'Protocol' => (string) ($x['InterfaceType'] ?? ''), 'MediaType' => (string) ($x['MediaType'] ?? '')], (array) ($d['disks'] ?? []));
+  $boot = (string) ($os['LastBootUpTime'] ?? ''); $up = 0; if (preg_match('/^(\d{14})/', $boot, $m)) { $t = DateTime::createFromFormat('YmdHis', $m[1]); if ($t) $up = max(0, time() - $t->getTimestamp()); }
+  $sw = array_values(array_unique(array_filter(array_map(fn($x) => trim((string) ($x['Name'] ?? '')) . (($x['Version'] ?? '') !== '' ? ' ' . $x['Version'] : ''), (array) ($d['software'] ?? [])))));
+  sort($sw, SORT_NATURAL | SORT_FLAG_CASE);
+  $inv = ['at' => time(), 'source' => 'wmi', 'systems' => [$sys], 'chassis' => [], 'managers' => [],
+    'os' => array_filter(['name' => trim((string) ($os['Caption'] ?? '')), 'kernel' => trim(($os['Version'] ?? '') . ' ' . ($os['OSArchitecture'] ?? '')), 'installed' => wmi_date((string) ($os['InstallDate'] ?? '')), 'uptimeS' => $up]),
+    'filesystems' => array_map(fn($v) => ['on' => (string) ($v['DeviceID'] ?? '') . (($v['VolumeName'] ?? '') !== '' ? ' ' . $v['VolumeName'] : ''), 'dev' => (string) ($v['FileSystem'] ?? ''), 'sizeKB' => (int) ((float) ($v['Size'] ?? 0) / 1024), 'usedKB' => (int) (((float) ($v['Size'] ?? 0) - (float) ($v['FreeSpace'] ?? 0)) / 1024)], (array) ($d['volumes'] ?? [])),
+    'graphics' => array_map(fn($g) => trim((string) ($g['Name'] ?? '')) . (($g['DriverVersion'] ?? '') !== '' ? ' · driver ' . $g['DriverVersion'] : ''), (array) ($d['gpu'] ?? [])),
+    'nics' => array_map(fn($n) => ['name' => (string) ($n['Description'] ?? ''), 'mac' => strtolower((string) ($n['MACAddress'] ?? '')), 'speed' => (int) ($n['Speed'] ?? 0)], (array) ($d['nics'] ?? [])),
+    'software' => ['count' => count($sw), 'names' => array_slice($sw, 0, 3000)], 'missing' => (array) ($r['missing'] ?? [])];
+  $inv['said'] = trim(($sys['Manufacturer'] ?? '') . ' ' . ($sys['Model'] ?? '')) ?: 'read';
+  $inv['said'] .= ' · ' . ($inv['os']['name'] ?? 'Windows') . (count($sys['storage']) ? ' · ' . count($sys['storage']) . ' disk(s)' : '') . (count($sw) ? ' · ' . count($sw) . ' programs' : '');
   return $inv;
 }
 

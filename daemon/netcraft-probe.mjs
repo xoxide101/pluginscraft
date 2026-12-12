@@ -23,7 +23,7 @@ import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const VERSION = '0.3';
+const VERSION = '0.4';
 const PORT = Number(process.env.PORT) || 7077;
 const HOST_RE = /^[a-z0-9._:-]{1,253}$/i;
 const MAC_RE = /^[0-9a-f]{2}(?:[:-]?[0-9a-f]{2}){5}$/i;
@@ -662,12 +662,27 @@ async function sshRead(o) {
       const t = setTimeout(() => c.kill('SIGKILL'), 60000);
       c.stdout.on('data', (d) => { if (out.length < 400000) out += d; }); c.stderr.on('data', (d) => { if (err.length < 4000) err += d; });
       c.on('close', (code) => { clearTimeout(t);
-        if (!out.includes('@@end')) return no(new Error(code === 5 || /denied|Permission/i.test(err) ? 'the login was refused' : /REMOTE HOST IDENTIFICATION|Host key verification/i.test(err) ? 'the host key changed since the first read (a new machine, or someone in between): check, then forget it in Logins' : (err.trim().split('\n').pop() || `ssh ended (${code})`)));
+        if (!out.includes('@@end')) return no(new Error(code === 5 || /denied|Permission/i.test(err) ? 'the login was refused' : /REMOTE HOST IDENTIFICATION|Host key verification/i.test(err) ? 'the host key changed since the first read (a new machine, or someone in between): check it, then press “Forget key” on this login' : (err.trim().split('\n').pop() || `ssh ended (${code})`)));
         const sec = {}; let cur = ''; for (const line of out.split('\n')) { const m = /^@@([a-z]+)$/.exec(line.trim()); if (m) { cur = m[1]; sec[cur] = ''; } else if (cur) sec[cur] += line + '\n'; }
         ok({ ok: true, host, at: Math.floor(Date.now() / 1000), sections: sec }); });
       c.stdin.end(SSH_SCRIPT + '\n');
     });
   } finally { if (keyFile) try { fs.unlinkSync(keyFile); } catch {} }
+}
+
+// ── Windows reader (POST /wmiread, local key only): daemon/wmiread.py, fixed WQL SELECT queries with Impacket; the login on stdin.
+async function wmiRead(o) {
+  const host = String(o.host || ''); if (!privateRange(host)) throw new Error('only a private address');
+  const user = String(o.user || ''); if (!/^[\w.@\\-]{1,80}$/.test(user)) throw new Error('a plain user name (or DOMAIN\\user)');
+  if (!o.secret) throw new Error('no password');
+  const py = path.join(path.dirname(new URL(import.meta.url).pathname), 'wmiread.py'); if (!fs.existsSync(py)) throw new Error('the Windows reader (wmiread.py) is missing beside the probe');
+  return await new Promise((ok, no) => {
+    const c = spawn('python3', [py], { stdio: ['pipe', 'pipe', 'pipe'] }); let out = '', err = '';
+    const t = setTimeout(() => c.kill('SIGKILL'), 95000);
+    c.stdout.on('data', (d) => { if (out.length < 3000000) out += d; }); c.stderr.on('data', (d) => { if (err.length < 4000) err += d; });
+    c.on('close', () => { clearTimeout(t); try { ok(JSON.parse(out)); } catch { no(new Error((err.trim().split('\n').pop() || 'the Windows reader gave no answer').slice(0, 300))); } });
+    c.stdin.end(JSON.stringify({ host, user, secret: String(o.secret) }));
+  });
 }
 
 const server = http.createServer(async (req, res) => {
@@ -685,6 +700,17 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/sshread') {   // the server's API only (local key); the page passthrough is GET-only
     const k = localKey(); if (!k || req.headers['x-craft-local'] !== k) return json(res, 403, { ok: false, error: 'not from here' });
     try { return json(res, 200, await sshRead(await readJsonBody(req))); } catch (e) { return json(res, 200, { ok: false, error: String(e.message || e) }); }
+  }
+  if (req.method === 'POST' && url.pathname === '/sshforget') {   // forget one host key learned on a first read (ssh-keygen -R)
+    const k = localKey(); if (!k || req.headers['x-craft-local'] !== k) return json(res, 403, { ok: false, error: 'not from here' });
+    try { const o = await readJsonBody(req); const host = String(o.host || ''); const port = Number(o.port) || 22; if (!privateRange(host)) throw new Error('only a private address');
+      await new Promise((ok) => execFile('ssh-keygen', ['-R', port === 22 ? host : `[${host}]:${port}`, '-f', '/app/data/.ssh-known'], { timeout: 10000 }, () => ok()));
+      try { fs.unlinkSync('/app/data/.ssh-known.old'); } catch {}
+      return json(res, 200, { ok: true, said: 'Forgotten: the next read learns its key again' }); } catch (e) { return json(res, 200, { ok: false, error: String(e.message || e) }); }
+  }
+  if (req.method === 'POST' && url.pathname === '/wmiread') {
+    const k = localKey(); if (!k || req.headers['x-craft-local'] !== k) return json(res, 403, { ok: false, error: 'not from here' });
+    try { return json(res, 200, await wmiRead(await readJsonBody(req))); } catch (e) { return json(res, 200, { ok: false, error: String(e.message || e) }); }
   }
   if (req.method !== 'GET') return json(res, 405, { ok: false, error: 'only GET' });
   try {
