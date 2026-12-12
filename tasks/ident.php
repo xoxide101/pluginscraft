@@ -100,7 +100,8 @@ function ident_mdns(array $ips = []): array {
     if ($svc !== '') { $short = preg_replace('/\.local$/', '', $svc); $b['services'][$short] = true; }
     $label = preg_replace('/\._[^.]+\._(tcp|udp)\.local$/', '', $iname); if ($label !== $iname && $label !== '' && empty($b['name'])) $b['name'] = mb_substr(stripcslashes($label), 0, 80);
     foreach ((array) ($x['txt'] ?? []) as $k => $v) { if ($v === '' || strlen((string) $v) > 120) continue; $b['txt'][$k] = mb_substr((string) $v, 0, 120);
-      if (empty($b['model']) && in_array($k, MDNS_MODEL_KEYS, true) && !preg_match('/^[0-9a-f]{12,}$/i', (string) $v)) $b['model'] = mb_substr((string) $v, 0, 80); }
+      // (Samba and NAS boxes say they are an Xserve or a RackMac only so a Mac shows a server icon: not a model)
+      if (empty($b['model']) && in_array($k, MDNS_MODEL_KEYS, true) && !preg_match('/^[0-9a-f]{12,}$/i', (string) $v) && !preg_match('/^(Xserve|RackMac|MacSamba|PowerBook|TimeCapsule)\d*(,\d+)?$/i', (string) $v)) $b['model'] = mb_substr((string) $v, 0, 80); }
     unset($b);
   }
   foreach ($byIp as &$b) { $b['services'] = array_keys($b['services'] ?? []); if (isset($b['txt'])) $b['txt'] = array_slice($b['txt'], 0, 20, true); } unset($b);
