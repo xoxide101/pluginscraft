@@ -1,6 +1,6 @@
 <?php
 /* 📶 Probes: how the internet's hub cities are doing, seen from home. tasks/probes-list.json = RIPE Atlas anchors (servers meant to be measured),
-   up to 4 a city. This writes data/ping-targets.txt; craft-trace pings each one (3 pings) every round into data/ping/<address>.txt;
+   up to 4 a city. This writes data/ping-targets.txt; craft-net pings each one (3 pings) every round into data/ping/<address>.txt;
    this reads them, keeps each probe's last 48 times (its own normal), and keeps data/probes.json (private):
    each probe (answers, loss, time, its normal, flag) and each city (how many answer, the worst flag). */
 declare(strict_types=1);

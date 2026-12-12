@@ -1,6 +1,6 @@
 <?php
 /* 🔀 Routes: the paths from home to the places we watch, hop by hop, as one map of shared links.
-   Every 5 minutes it writes the list to trace (data/trace-targets.txt); craft-trace (its own small container, root: tracing needs raw sockets)
+   Every 5 minutes it writes the list to trace (data/trace-targets.txt); craft-net (its probe part, root: tracing needs raw sockets)
    traces them into data/trace/<address>.txt; this reads those, names the hops (reverse DNS, cached) and keeps data/routes.json (private):
    nodes (one per hop address: how far out, which routes pass, the time to it) and links, each route's last trace, and what they share. */
 declare(strict_types=1);
@@ -121,7 +121,7 @@ function routes_task(): string {
     if ($newNames >= 15 || preg_match('/^(10\.|192\.168\.)/', $ip)) return '';
     $newNames++; $h = @gethostbyaddr($ip); return $names[$ip] = ($h && $h !== $ip) ? $h : '';
   };
-  $nodes = []; $links = []; $routes = []; $source = 'craft-trace'; $asc = jread('route-asn', ['ip' => [], 'as' => []]); $asBudget = 120;
+  $nodes = []; $links = []; $routes = []; $source = 'craft-net'; $asc = jread('route-asn', ['ip' => [], 'as' => []]); $asBudget = 120;
   foreach ($targets as [$ip, $label, $group, $main]) {
     $ans = in_array($group, ['dns', 'provider'], true) ? routes_dns_ok($ip) : null;
     $f = "$d/trace/$ip.txt";
@@ -165,7 +165,7 @@ function routes_task(): string {
     $x['loc'] = $g; } unset($x);
   $near();
   $fromTrace = count(array_filter($routes, fn ($r) => !empty($r['at']) && empty($r['seed']))); $fromPc = count(array_filter($routes, fn ($r) => !empty($r['seed'])));
-  $source = $fromTrace && $fromPc ? "craft-trace ($fromTrace), this PC ($fromPc)" : ($fromPc ? 'this PC' : 'craft-trace');
+  $source = $fromTrace && $fromPc ? "craft-net ($fromTrace), this PC ($fromPc)" : ($fromPc ? 'this PC' : 'craft-net');
   foreach ($links as &$x) { $x['routes'] = array_keys($x['routes']); } unset($x);
   // the shared links: the ones most routes pass through (the choke points)
   $all = count(array_filter($routes, fn ($r) => !empty($r['path'])));

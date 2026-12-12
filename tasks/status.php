@@ -109,7 +109,7 @@ function status_monitors(array $dev, array $prev, int $now): array {
   return $out;
 }
 
-// 📡 watched devices (ticked in the Network scan): up = a port that answered before answers again, else its ping (craft-trace) is fresh and answered
+// 📡 watched devices (ticked in the Network scan): up = a port that answered before answers again, else its ping (craft-net) is fresh and answered
 function status_devices(array $st, int $now, array &$said): array {
   $dev = jread('devices', ['devices' => []])['devices']; $out = []; $targets = []; $want = []; $at = [];   // ($at: the address to check: an IPv6-only card's key is v6:<mac>)
   foreach ($dev as $ip => $d) { if (empty($d['watch'])) continue; $port = (int) (($d['myports'] ?? [])[0] ?? $d['ports'][0] ?? 0); /* (its own first port, else the first that answered) */ $want[$ip] = $port; $at[$ip] = (string) ($d['ip'] ?? $ip) ?: $ip; if ($port) $targets[$port][] = $at[$ip]; }

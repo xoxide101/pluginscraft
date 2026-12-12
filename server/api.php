@@ -80,7 +80,7 @@ switch ($do) {
     if ($l['on'] && (($l['t'] ?? '') === '' || !empty($j['fresh']))) { $l['t'] = rtrim(strtr(base64_encode(random_bytes(18)), '+/', '-_'), '='); $l['at'] = time(); }
     $all[$id]['link'] = $l; jwrite('reports', $all); out(200, ['ok' => true, 'on' => $l['on'], 't' => $l['on'] ? $l['t'] : '']); }
   // 🔌 Gear: front and back drawings — your own models, which model and cards each device has, and the cables between ports
-  // 📜 syslog: what the craft-syslog receiver kept (data/syslog/<day>.jsonl), newest first, filtered
+  // 📜 syslog: what craft-net's syslog part kept (data/syslog/<day>.jsonl), newest first, filtered
   case 'syslog.state': { $b = jread('syslog-beat', []); $days = [];
     foreach (glob(__DIR__ . '/../data/syslog/*.jsonl') ?: [] as $f) if (preg_match('/(\d{4}-\d\d-\d\d)\.jsonl$/', $f, $m)) $days[] = ['day' => $m[1], 'size' => filesize($f)];
     usort($days, fn ($a, $b) => strcmp($b['day'], $a['day']));
@@ -448,7 +448,7 @@ switch ($do) {
       foreach (['lldp' => 'LLDP', 'cdp' => 'CDP'] as $src => $how) foreach ((array) ($l2[$src] ?? []) as $n) { $b = $find((string) ($n['mac'] ?? ''), (string) ($n['ip'] ?? ''), (string) $n['name']); if ($b === $a) continue;
         $add(['a' => $a, 'aPort' => (string) (($n['localName'] ?? '') ?: ($ifn[(int) $n['local']] ?? '') ?: ('port ' . $n['local'])), 'b' => $b, 'bName' => $b !== null ? ($nameOf[$b] ?? $b) : (string) $n['name'], 'bPort' => (string) $n['port'], 'how' => $how, 'sure' => true]); }
       if (!empty($l2['fdb'])) { $ports = []; foreach ($l2['fdb'] as $r) $ports[(int) $r['port']][$r['mac']] = 1; $sw[$a] = ['ports' => $ports, 'ifn' => $ifn]; } }
-    // this server's own LLDP daemon (craft-trace runs lldpd): data/lldp-self.json, lldpcli's json0 (every value a list of {value})
+    // this server's own LLDP daemon (craft-net runs lldpd): data/lldp-self.json, lldpcli's json0 (every value a list of {value})
     $v0 = function ($x) { while (is_array($x) && isset($x[0])) $x = $x[0]; return is_array($x) ? (string) ($x['value'] ?? '') : (string) $x; };
     $self = jread('lldp-self', null); $me = (string) ($_SERVER['SERVER_ADDR'] ?? ''); $a0 = $keyOf[$me] ?? null;
     if (is_array($self)) { $n = 0;

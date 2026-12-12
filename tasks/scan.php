@@ -2,10 +2,10 @@
 /* 📡 Network scan: what is on the home network. Angry-IP-style finding, kept as devices for watching (WhatsUp-style).
    Settings: data/scan.json (ranges, ports, how often, on). One job at a time in data/scan-state.json, with a cursor:
    SCAN_SLICE addresses a pass, so the worker stays quick (status, weather and the rest never wait long).
-   Per address: TCP connects to the ports (all at once), ICMP ping (craft-trace pings data/scan-targets.txt into data/scan-ping/),
+   Per address: TCP connects to the ports (all at once), ICMP ping (craft-net pings data/scan-targets.txt into data/scan-ping/),
    the MAC from the ARP table (/proc/net/arp: only this server's own network segment), IPv6 neighbours (ip -6 neigh, same segment),
    the reverse name (PTR, a few new ones a pass, kept in data/device-names.json) and the maker (data/oui.json, built once from IEEE's list).
-   IPv6 (a /64 is far too big to sweep, so it is found, not swept): craft-trace pings ff02::1 (all IPv6 devices on the segment answer,
+   IPv6 (a /64 is far too big to sweep, so it is found, not swept): craft-net pings ff02::1 (all IPv6 devices on the segment answer,
    and the neighbour list fills) and each device's likely stable address (its prefix + the EUI-64 ending made from its MAC, and fe80::
    the same) from data/scan-v6-targets.txt; the neighbour list then gives MAC → addresses. Devices seen only on IPv6 get their own
    card (key "v6:<mac>"). Each device's stable IPv6 is port-checked too: a port open on a global IPv6 address is not behind NAT.
@@ -163,13 +163,13 @@ function scan_neigh6(): array {
   }
   return $out;
 }
-// a ping result for an IPv6 address (craft-trace: data/scan-ping6/<address with : as _>.txt); hop limit like TTL
+// a ping result for an IPv6 address (craft-net: data/scan-ping6/<address with : as _>.txt); hop limit like TTL
 function scan_ping6(string $a, int $since): ?array {
   $f = pc_data() . '/scan-ping6/' . str_replace(':', '_', $a) . '.txt'; if (!is_file($f) || filemtime($f) < $since) return null;
   $t = (string) file_get_contents($f); $loss = preg_match('/(\d+)% packet loss/', $t, $m) ? (int) $m[1] : 100;
   return ['up' => $loss < 100, 'ms' => preg_match('~= [\d.]+/([\d.]+)/~', $t, $m) ? round((float) $m[1], 1) : null];
 }
-// what craft-trace pings on IPv6 (every 5 minutes at most): ff02::1 on each interface (all devices answer), and per device
+// what craft-net pings on IPv6 (every 5 minutes at most): ff02::1 on each interface (all devices answer), and per device
 // its likely stable addresses (each own /64 + its EUI-64 ending; fe80:: + the same) and the addresses already seen
 function scan_targets6(array $D, array $own6): void {
   $l = []; $ifs = array_values(array_unique(array_column($own6, 'if')));
@@ -219,7 +219,7 @@ function scan_build_oui(): string {
   jwrite('oui', $map); return 'maker list built (' . count($map) . ')';
 }
 
-// a ping result for this address, if craft-trace made one since $since
+// a ping result for this address, if craft-net made one since $since
 function scan_ping(string $ip, int $since): ?array {
   $f = pc_data() . "/scan-ping/$ip.txt"; if (!is_file($f) || filemtime($f) < $since) return null;
   $t = (string) file_get_contents($f); $loss = preg_match('/(\d+)% packet loss/', $t, $m) ? (int) $m[1] : 100;
@@ -228,8 +228,8 @@ function scan_ping(string $ip, int $since): ?array {
   return ['up' => $loss < 100, 'ms' => preg_match('~= [\d.]+/([\d.]+)/~', $t, $m) ? round((float) $m[1], 1) : null, 'at' => filemtime($f), 'ttl' => $ttl];
 }
 
-// the addresses craft-trace pings: the running job's, else the kept and watched devices
-// what craft-trace pings: the running scan's next addresses AND every kept or watched device (a device ticked mid-scan is pinged at once)
+// the addresses craft-net pings: the running job's, else the kept and watched devices
+// what craft-net pings: the running scan's next addresses AND every kept or watched device (a device ticked mid-scan is pinged at once)
 function scan_targets(array $ips = []): void {
   $kept = array_keys(array_filter(jread('devices', ['devices' => []])['devices'], fn ($d) => !empty($d['keep']) || !empty($d['watch'])));
   if (!$ips) { $st = jread('scan-state', []); if (($st['job']['state'] ?? '') === 'run') $ips = array_slice(scan_expand($st['job']['ranges']) ?: [], (int) $st['job']['i'], 2 * SCAN_SLICE); }
@@ -299,7 +299,7 @@ function scan_task(): string {
     foreach (scan_web($wt) as $ip => $w) { $D[$ip]['web'] = $w; $D[$ip]['webAt'] = $now; }
     foreach (array_keys($wt) as $ip) if (!isset($D[$ip]['webAt']) || $D[$ip]['webAt'] !== $now) { $D[$ip]['web'] = []; $D[$ip]['webAt'] = $now; }
     $job['i'] += count($slice);
-    // craft-trace pings ahead: the next two slices (not the whole job at once: a burst of hundreds of pings is noise on the network)
+    // craft-net pings ahead: the next two slices (not the whole job at once: a burst of hundreds of pings is noise on the network)
     if ($job['i'] < $job['total']) scan_targets(array_slice($ips, (int) $job['i'], 2 * SCAN_SLICE));
     if ($job['i'] >= $job['total']) { $job['state'] = 'done'; $job['ended'] = $now; $st['done'] = $now;
       $doneJob = true; }

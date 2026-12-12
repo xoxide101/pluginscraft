@@ -1,5 +1,5 @@
 <?php
-/* NetCraft's probe on this server (the agent): craft-trace runs daemon/netcraft-probe.mjs (a copy of netcraft/probe/probe.mjs) on
+/* NetCraft's probe on this server (the agent): craft-net runs daemon/netcraft-probe.mjs (a copy of netcraft/probe/probe.mjs) on
    127.0.0.1:7077, as root on the host network, so ping, trace, DNS, SNMP, Wake-on-LAN, TCP and nmap sweeps see the whole home network.
    This passes one call through for the site's owner or an admin only (the x-craft-token of a Craft login, like server/api.php):
    probe.php/ping?host=192.168.1.1 → http://127.0.0.1:7077/ping?host=192.168.1.1 */
