@@ -213,6 +213,21 @@ switch ($do) {
   case 'status.events': { $log = array_merge((array) jread('status-events', []), (array) jread('traps', [])); usort($log, fn ($a, $b) => ($a['at'] ?? 0) <=> ($b['at'] ?? 0));
     $n = max(1, min(500, (int) ($j['last'] ?? 100))); out(200, ['events' => array_reverse(array_slice($log, -$n)), 'now' => time()]); }
   // 🔔 alert actions: one webhook for every change of state (the address is never sent back whole: it can hold a key)
+  // 🛠 maintenance windows (blackout periods): planned times when devices may go away, quietly
+  case 'maint.get': { require_once __DIR__ . '/maint-lib.php'; $now = time(); $ws = maint_windows();
+    out(200, ['windows' => array_map(fn ($w) => $w + ['openUntil' => maint_open($w, $now)], $ws), 'now' => $now, 'active' => maint_now($now)]); }
+  case 'maint.save': {   // { windows: [...] } (the whole list)
+    $ws = []; foreach (array_slice((array) ($j['windows'] ?? []), 0, 100) as $w) { if (!is_array($w)) continue; $wh = (array) ($w['when'] ?? []);
+      $type = ($wh['type'] ?? '') === 'weekly' ? 'weekly' : 'once';
+      $when = $type === 'once' ? ['type' => 'once', 'from' => (int) ($wh['from'] ?? 0), 'to' => (int) ($wh['to'] ?? 0)]
+        : ['type' => 'weekly', 'days' => array_values(array_unique(array_filter(array_map('intval', (array) ($wh['days'] ?? [])), fn ($d) => $d >= 0 && $d <= 6))),
+          'start' => preg_match('/^\d\d?:\d\d$/', (string) ($wh['start'] ?? '')) ? (string) $wh['start'] : '02:00', 'end' => preg_match('/^\d\d?:\d\d$/', (string) ($wh['end'] ?? '')) ? (string) $wh['end'] : '04:00',
+          'tz' => in_array((string) ($wh['tz'] ?? ''), DateTimeZone::listIdentifiers(), true) ? (string) $wh['tz'] : 'UTC'];
+      if ($type === 'once' && $when['to'] <= $when['from']) out(400, ['error' => 'A window has to end after it starts: ' . ($w['name'] ?? '')]);
+      $ws[] = ['id' => preg_replace('/[^a-z0-9]/', '', (string) ($w['id'] ?? '')) ?: bin2hex(random_bytes(5)), 'name' => mb_substr(trim((string) ($w['name'] ?? '')) ?: 'Maintenance', 0, 80),
+        'on' => !empty($w['on']), 'all' => !empty($w['all']), 'behind' => !empty($w['behind']), 'keys' => array_values(array_slice(array_map('strval', (array) ($w['keys'] ?? [])), 0, 2000)),
+        'when' => $when, 'note' => mb_substr((string) ($w['note'] ?? ''), 0, 500)]; }
+    jwrite('maint', ['windows' => $ws]); out(200, ['ok' => true, 'n' => count($ws)]); }
   case 'alerts.get': { require_once __DIR__ . '/alerts-lib.php'; $s = alerts_settings(); $u = $s['url'];
     out(200, ['has' => $u !== '', 'host' => $u !== '' ? (string) parse_url($u, PHP_URL_HOST) : '', 'kinds' => $s['kinds'], 'all' => ALERT_KINDS, 'last' => $s['last']]); }
   case 'alerts.set': { require_once __DIR__ . '/alerts-lib.php'; $all = jread('alerts-settings', []);

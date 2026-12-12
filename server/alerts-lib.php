@@ -8,12 +8,13 @@
    Kept in data/alerts-settings.json (private: a webhook address can hold a key). Sent from the worker, 6 s at most, never twice for one change. */
 declare(strict_types=1);
 require_once __DIR__ . '/common.php';
+require_once __DIR__ . '/maint-lib.php';
 
 const ALERT_KINDS = ['down', 'unreachable', 'failing', 'up', 'shared', 'single', 'trap-error', 'trap-warning', 'trap-info', 'log-error'];
 function alerts_settings(): array { $s = jread('alerts-settings', []); return ['url' => (string) ($s['url'] ?? ''), 'kinds' => array_values(array_intersect((array) ($s['kinds'] ?? ['down', 'failing', 'up', 'shared', 'trap-error', 'trap-warning']), ALERT_KINDS)), 'last' => $s['last'] ?? null]; }
 
 function alerts_line(array $e): string {
-  $w = ['down' => 'DOWN', 'unreachable' => 'unreachable (behind a down device)', 'failing' => 'FAILING', 'up' => 'up again', 'shared' => 'SHARED IP (two network cards)', 'single' => 'one network card again', 'trap-error' => 'ERROR (it says)', 'trap-warning' => 'warning (it says)', 'trap-info' => 'says', 'log-error' => 'logged an ERROR'][$e['to']] ?? (string) $e['to'];
+  $w = ['down' => 'DOWN', 'unreachable' => 'unreachable (behind a down device)', 'failing' => 'FAILING', 'up' => 'up again', 'shared' => 'SHARED IP (two network cards)', 'single' => 'one network card again', 'trap-error' => 'ERROR (it says)', 'trap-warning' => 'warning (it says)', 'trap-info' => 'says', 'log-error' => 'logged an ERROR', 'maintenance' => 'in maintenance'][$e['to']] ?? (string) $e['to'];
   $who = (string) ($e['name'] ?? '') !== '' && ($e['name'] ?? '') !== ($e['key'] ?? '') ? "{$e['name']} ({$e['key']})" : (string) ($e['key'] ?? '?');
   return "$who: $w" . (!empty($e['why']) ? " — {$e['why']}" : '') . (!empty($e['macs']) ? ' — ' . implode(', ', (array) $e['macs']) : '');
 }
@@ -22,6 +23,7 @@ function alerts_line(array $e): string {
 function alerts_send(array $events, bool $force = false): array {
   $s = alerts_settings(); if ($s['url'] === '') return [0, 'no webhook set'];
   $ev = $force ? $events : array_values(array_filter($events, fn ($e) => in_array($e['to'] ?? '', $s['kinds'], true) && !($e['to'] === 'up' && ($e['from'] ?? null) === null)));
+  if (!$force) { $mn = maint_now(); if ($mn) $ev = array_values(array_filter($ev, fn ($e) => !maint_of((string) ($e['key'] ?? ''), $mn))); }   // 🛠 quiet in a maintenance window
   if (!$ev) return [0, 'nothing to send'];
   $text = implode("\n", array_map('alerts_line', $ev)); $bad = (bool) array_filter($ev, fn ($e) => in_array($e['to'] ?? '', ['down', 'shared', 'trap-error', 'log-error'], true));
   $title = count($ev) === 1 ? 'Network: ' . alerts_line($ev[0]) : 'Network: ' . count($ev) . ' changes';
