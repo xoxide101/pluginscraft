@@ -11,6 +11,10 @@
    Secrets: the NPM login stays in data/services-settings.json and is never sent back; certificate keys and access-list
    passwords are never kept. */
 
+// the other dashboards a service can be laid out on (each a home for its own group / title / icon / order / extra keys)
+const SVC_BOARDS = ['homepage', 'homer', 'heimdall', 'flame', 'homarr'];
+// what a service itself is (so dashboards and tools are records too): moving between dashboards = another layout of the same records
+const SVC_KINDS = ['', 'app', 'dashy', 'homepage', 'homer', 'heimdall', 'flame', 'homarr', 'glances', 'beszel', 'npm', 'other'];
 const SVC_DASHY_ITEM = ['title', 'description', 'icon', 'url', 'localUrl', 'target', 'statusCheck', 'statusCheckUrl', 'pingCheckEnabled', 'provider', 'tags'];
 
 function svc_store(): array {
@@ -106,7 +110,14 @@ function svc_clean(array $in, ?array $old = null): array {
   $o = $old ?? []; $s = static fn ($v, $n = 300) => mb_substr(trim((string) $v), 0, $n);
   $r = ['id' => (string) ($o['id'] ?? svc_id()), 'device' => $s($in['device'] ?? $o['device'] ?? '', 80), 'name' => $s($in['name'] ?? $o['name'] ?? '', 120) ?: 'Service',
     'port' => max(0, min(65535, (int) ($in['port'] ?? $o['port'] ?? 0))), 'proto' => in_array($p = strtolower((string) ($in['proto'] ?? $o['proto'] ?? 'http')), ['http', 'https', 'tcp', 'udp', 'ssh', 'other'], true) ? $p : 'http',
-    'inside' => $s($in['inside'] ?? $o['inside'] ?? ''), 'outside' => $s($in['outside'] ?? $o['outside'] ?? ''), 'notes' => $s($in['notes'] ?? $o['notes'] ?? '', 4000), 'at' => time()];
+    'inside' => $s($in['inside'] ?? $o['inside'] ?? ''), 'outside' => $s($in['outside'] ?? $o['outside'] ?? ''), 'notes' => $s($in['notes'] ?? $o['notes'] ?? '', 4000), 'at' => time(),
+    'kind' => in_array($k = (string) ($in['kind'] ?? $o['kind'] ?? ''), SVC_KINDS, true) ? $k : ''];
+  $bo = (array) ($in['boards'] ?? $o['boards'] ?? []); $r['boards'] = [];
+  foreach (SVC_BOARDS as $b) { $x = (array) ($bo[$b] ?? []); $y = [];
+    foreach (['group' => 120, 'title' => 120, 'icon' => 400, 'description' => 400] as $f => $n) if (($x[$f] ?? '') !== '') $y[$f] = $s($x[$f], $n);
+    if (isset($x['order']) && $x['order'] !== '') $y['order'] = (int) $x['order']; if (!empty($x['hide'])) $y['hide'] = true;
+    if (!empty($x['extra']) && is_array($x['extra'])) $y['extra'] = $x['extra'];
+    if ($y) $r['boards'][$b] = $y; }
   $dy = (array) ($in['dashy'] ?? $o['dashy'] ?? []); $d = ['section' => $s($dy['section'] ?? '', 120), 'order' => (int) ($dy['order'] ?? 0)];
   foreach (SVC_DASHY_ITEM as $k) if (array_key_exists($k, $dy)) $d[$k] = $dy[$k] === null || is_bool($dy[$k]) || is_int($dy[$k]) || is_array($dy[$k]) ? $dy[$k] : $s($dy[$k], 2000);
   if (!empty($dy['extra']) && is_array($dy['extra'])) $d['extra'] = $dy['extra'];
@@ -234,4 +245,53 @@ function svc_plan_npm(): array {
     if ($f) $update[] = ['service' => $sv['name'], 'proxyId' => (int) $id, 'fields' => $f]; }
   $free = array_values(array_map(fn ($h) => ['proxyId' => $h['proxyId'], 'domains' => $h['domains']], array_diff_key($snap, $held)));
   return ['ok' => true, 'create' => $create, 'update' => $update, 'notHeld' => $free, 'hosts' => count($snap)];
+}
+
+// ---- the other dashboards: the same records in each one's own format (plans only; nothing is written)
+// One neutral view of a service on a board: the board's own home first, then Dashy's, then the service's own fields.
+function svc_on(array $sv, string $b): array {
+  $x = (array) ($sv['boards'][$b] ?? []); $d = (array) ($sv['dashy'] ?? []);
+  $pick = fn ($f, ...$alt) => ($x[$f] ?? '') !== '' ? $x[$f] : (array_values(array_filter($alt, fn ($v) => $v !== '' && $v !== null))[0] ?? '');
+  return ['group' => $pick('group', $d['section'] ?? '', 'Services'), 'title' => $pick('title', $d['title'] ?? '', $sv['name']), 'icon' => $pick('icon', $d['icon'] ?? ''),
+    'description' => $pick('description', $d['description'] ?? ''), 'order' => (int) ($x['order'] ?? $d['order'] ?? 0), 'hide' => !empty($x['hide']),
+    'url' => $sv['outside'] !== '' ? $sv['outside'] : ($d['url'] ?? $sv['inside']), 'inside' => $sv['inside'], 'target' => (string) ($d['target'] ?? ''), 'tags' => (array) ($d['tags'] ?? []), 'extra' => (array) ($x['extra'] ?? [])];
+}
+// icons: Dashy's hl-name / sh-name and Homepage's name.png are the same dashboard-icons set; fa / mdi / URLs pass through
+function svc_icon(string $i, string $to): string {
+  if ($i === '') return '';
+  if (preg_match('/^(hl|sh)-([\w.-]+)$/', $i, $m)) $name = $m[2]; elseif (preg_match('/^([\w-]+)\.(png|svg|webp)$/', $i, $m)) $name = $m[1]; else $name = '';
+  if ($name !== '') return $to === 'homepage' ? "$name.png" : "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/$name.png";
+  return $i;
+}
+function svc_board_groups(array $S, string $b): array {
+  $g = []; foreach ($S['services'] as $sv) { if (in_array($sv['kind'] ?? '', ['npm'], true)) continue; $on = svc_on($sv, $b); if ($on['hide'] || $on['url'] === '') continue; $g[$on['group']][] = $on; }
+  foreach ($g as &$list) usort($list, fn ($a, $c) => $a['order'] <=> $c['order'] ?: strcmp($a['title'], $c['title'])); unset($list);
+  $order = array_map(fn ($x) => $x['name'], (array) ($S['dashy']['sections'] ?? [])); uksort($g, fn ($a, $c) => (($i = array_search($a, $order, true)) === false ? 999 : $i) <=> (($j = array_search($c, $order, true)) === false ? 999 : $j) ?: strcmp($a, $c));
+  return $g;
+}
+function svc_plan_board(string $b): array {
+  if (!in_array($b, SVC_BOARDS, true)) return ['ok' => false, 'said' => 'Which dashboard?'];
+  $S = svc_store(); $g = svc_board_groups($S, $b); $n = array_sum(array_map('count', $g)); $notes = [];
+  switch ($b) {
+    case 'homepage':   // services.yaml: - Group: - Title: {href, description, icon, siteMonitor}
+      $y = []; foreach ($g as $name => $list) $y[] = [$name => array_map(fn ($o) => [$o['title'] => array_filter(['href' => $o['url'], 'description' => $o['description'], 'icon' => svc_icon($o['icon'], 'homepage'), 'siteMonitor' => $o['inside'] ?: null, 'target' => $o['target'] === 'sametab' ? '_self' : null] + $o['extra'], fn ($v) => $v !== '' && $v !== null)], $list)];
+      $file = 'services.yaml'; $text = svc_yaml_emit($y); $notes[] = 'Widgets that need an API key (Homepage’s widget: key) are not made here: keys stay out of plans.'; break;
+    case 'homer':      // config.yml: services: - name, items: - name, subtitle, logo|icon, url, target, tag
+      $y = ['title' => (string) ($S['dashy']['pageInfo']['title'] ?? 'Home'), 'services' => []];
+      foreach ($g as $name => $list) $y['services'][] = ['name' => $name, 'items' => array_map(function ($o) { $ic = svc_icon($o['icon'], 'homer'); $it = ['name' => $o['title']];
+        if ($o['description'] !== '') $it['subtitle'] = $o['description']; if (preg_match('/^(fa[srb]?|fas|far|fab) /', $ic)) $it['icon'] = $ic; elseif ($ic !== '') $it['logo'] = $ic;
+        $it['url'] = $o['url']; if ($o['target'] === 'newtab') $it['target'] = '_blank'; if ($o['tags']) $it['tag'] = (string) $o['tags'][0]; return $it + $o['extra']; }, $list)];
+      $file = 'assets/config.yml'; $text = svc_yaml_emit($y); break;
+    case 'heimdall':   // no import file: items as Heimdall keeps them (title, url, colour, icon, description, tags = its groups)
+      $y = []; foreach ($g as $name => $list) foreach ($list as $o) $y[] = ['title' => $o['title'], 'url' => $o['url'], 'description' => $o['description'], 'icon' => svc_icon($o['icon'], 'heimdall'), 'colour' => '#161b1f', 'pinned' => true, 'tags' => [$name]] + $o['extra'];
+      $file = 'items (made through its own pages or database)'; $text = json_encode($y, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); $notes[] = 'Heimdall groups are its tags.'; break;
+    case 'flame':      // its /api/apps: name, url, icon, description, isPinned, isPublic (apps have no groups in Flame; categories are for bookmarks)
+      $y = []; $i = 0; foreach ($g as $name => $list) foreach ($list as $o) $y[] = ['name' => $o['title'], 'url' => $o['url'], 'icon' => preg_match('/^mdi-(.+)$/', $o['icon'], $m) ? $m[1] : (svc_icon($o['icon'], 'flame') ?: 'web'), 'description' => $o['description'] ?: $name, 'isPinned' => true, 'isPublic' => true, 'orderId' => $i++] + $o['extra'];
+      $file = 'apps (its API)'; $text = json_encode($y, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); $notes[] = 'Flame’s apps have no groups: the group is put in the description when there is none.'; break;
+    default:           // homarr: apps (name, description, iconUrl, href, pingUrl); boards and their sections are laid out in Homarr itself
+      $y = []; foreach ($g as $name => $list) foreach ($list as $o) $y[] = ['name' => $o['title'], 'description' => $o['description'], 'iconUrl' => svc_icon($o['icon'], 'homarr'), 'href' => $o['url'], 'pingUrl' => $o['inside'] ?: $o['url'], 'section' => $name] + $o['extra'];
+      $file = 'apps (its API)'; $text = json_encode($y, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); $notes[] = 'Integrations that need a key are not made here.';
+  }
+  return ['ok' => true, 'board' => $b, 'file' => $file, 'groups' => count($g), 'items' => $n, 'text' => $text, 'notes' => $notes,
+    'where' => array_values(array_map(fn ($sv) => $sv['name'] . ' · ' . ($sv['inside'] ?: $sv['outside']), array_filter($S['services'], fn ($sv) => ($sv['kind'] ?? '') === $b)))];
 }
