@@ -334,6 +334,29 @@ switch ($do) {
           'in' => isset($f['inBps']) ? round($f['inBps'] / 1e6, 3) : null, 'out' => isset($f['outBps']) ? round($f['outBps'] / 1e6, 3) : null, 'util' => status_port_util($f),
           'inTotal' => $f['inTotal'] ?? null, 'outTotal' => $f['outTotal'] ?? null, 'at' => (int) ($x['snmp']['at'] ?? 0)]; } }
     out(200, ['now' => time(), 'rows' => $rows]); }
+  // 🧭 Services: everything you open, with homes for Dashy's and Nginx Proxy Manager's fields (server/services-lib.php)
+  case 'services.list': { require_once __DIR__ . '/services-lib.php'; $S = svc_store(); $c = svc_settings();
+    out(200, ['now' => time(), 'services' => array_values($S['services']), 'dashy' => $S['dashy'], 'npm' => $S['npm'],
+      'settings' => ['dashyUrl' => $c['dashyUrl'], 'npmUrl' => $c['npmUrl'], 'npmUser' => $c['npmUser'], 'npmPassSet' => $c['npmPass'] !== '']]); }
+  case 'services.save': { require_once __DIR__ . '/services-lib.php'; $S = svc_store(); $in = (array) ($j['service'] ?? []); $id = (string) ($in['id'] ?? '');
+    if ($id !== '' && !isset($S['services'][$id])) out(404, ['error' => 'No such service: ' . $id]);
+    if (count($S['services']) >= 2000 && $id === '') out(400, ['error' => 'Two thousand services are kept at most.']);
+    $sv = svc_clean($in, $id !== '' ? $S['services'][$id] : null); $S['services'][$sv['id']] = $sv; svc_put($S); out(200, ['service' => $sv]); }
+  case 'services.delete': { require_once __DIR__ . '/services-lib.php'; $S = svc_store(); $id = (string) ($j['id'] ?? '');
+    if (!isset($S['services'][$id])) out(404, ['error' => 'No such service: ' . $id]); unset($S['services'][$id]); svc_put($S); out(200, ['ok' => true]); }
+  case 'services.settings': { require_once __DIR__ . '/services-lib.php'; $c = svc_settings();   // {dashyUrl, npmUrl, npmUser, npmPass (empty = keep), clearNpm}
+    foreach (['dashyUrl', 'npmUrl'] as $k) if (isset($j[$k])) { $u = trim((string) $j[$k]); if ($u !== '' && !preg_match('~^https?://[^\s]+$~i', $u)) out(400, ['error' => 'An address that starts with http:// or https://']); $c[$k] = rtrim($u, '/'); }
+    if (isset($j['npmUser'])) $c['npmUser'] = mb_substr(trim((string) $j['npmUser']), 0, 200);
+    if (isset($j['npmPass']) && (string) $j['npmPass'] !== '') $c['npmPass'] = (string) $j['npmPass'];
+    if (!empty($j['clearNpm'])) { $c['npmUser'] = ''; $c['npmPass'] = ''; }
+    jwrite('services-settings', $c); @chmod(pc_data() . '/services-settings.json', 0600);
+    out(200, ['dashyUrl' => $c['dashyUrl'], 'npmUrl' => $c['npmUrl'], 'npmUser' => $c['npmUser'], 'npmPassSet' => $c['npmPass'] !== '']); }
+  case 'services.import': { require_once __DIR__ . '/services-lib.php'; $from = (string) ($j['from'] ?? '');   // {from: dashy | npm}
+    if ($from === 'dashy') { $u = svc_settings()['dashyUrl']; if ($u === '') out(400, ['error' => 'Give Dashy’s address first (Services › Settings)']); $r = svc_import_dashy($u); }
+    elseif ($from === 'npm') $r = svc_import_npm();
+    else out(400, ['error' => 'Import from dashy or npm']);
+    pc_log('services-log', ['from' => $from, 'ok' => $r['ok'], 'said' => $r['said'], 'by' => (string) ($who['name'] ?? '')], 100);
+    out($r['ok'] ? 200 : 502, $r['ok'] ? $r : ['error' => $r['said']]); }
   // the layer-2 map: who is plugged in where, from each SNMP device's LLDP / CDP neighbours and its bridge (MAC) table
   // → {links: [{a, aPort, b|null, bName, bPort, how, sure}], sources: {key: {name, lldp, cdp, fdb, arp, at}}}
   case 'l2.map': { $dev = jread('devices', ['devices' => []])['devices'] ?? []; $ni = jread('netinfo', ['devices' => []])['devices'] ?? [];
