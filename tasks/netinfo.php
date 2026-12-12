@@ -92,7 +92,7 @@ function ni_sys(array $ips, array $communities, int $ver = 1): array {
 // one column of a table (GETBULK until the answers leave the column) → [index => value]
 function ni_column(string $ip, string $c, string $col, int $max = 128, int $ver = 1): array {   // (v1 has no GETBULK: one GETNEXT a row)
   $out = []; $at = $col;
-  for ($round = 0; $round < ($ver ? 8 : $max) && count($out) < $max; $round++) {
+  for ($round = 0; $round < ($ver ? max(8, intdiv($max, 20)) : $max) && count($out) < $max; $round++) {
     $a = ni_ask(['x' => [$ip, $ver ? ni_msg($c, 0xA5, $id = ni_id(), [$at], 0, 24, $ver) : ni_msg($c, 0xA1, $id = ni_id(), [$at], 0, 0, 0), $id]], 1.5)['x'] ?? null; if (!$a || $a['err'] || !$a['vars']) break;
     foreach ($a['vars'] as [$o, $v]) { if (strpos($o, "$col.") !== 0 || $v === null) break 2; $out[substr($o, strlen($col) + 1)] = $v; $at = $o; }
   }
@@ -113,6 +113,40 @@ function ni_ifs(string $ip, string $c, array &$cnt, int $now, int $ver = 1): arr
     $ifs[] = $f; if (count($ifs) >= 96) break;
   }
   $cnt[$ip] = $new; return $ifs;
+}
+
+// ---- layer 2: who is plugged in where (read every 15 minutes from each SNMP device)
+// LLDP (any maker) and CDP (Cisco) name the neighbour on each port; the bridge table (BRIDGE-MIB, Q-BRIDGE-MIB) lists the
+// MAC addresses each switch port has seen; the ARP table ties MACs to IPv4 addresses. A host (a NAS, a server) has no
+// bridge table, but its ARP table and its LLDP (when lldpd runs) still help.
+const NI_L2 = ['lldpName' => '1.0.8802.1.1.2.1.4.1.1.9', 'lldpPort' => '1.0.8802.1.1.2.1.4.1.1.7', 'lldpPortDesc' => '1.0.8802.1.1.2.1.4.1.1.8',
+  'lldpChassis' => '1.0.8802.1.1.2.1.4.1.1.5', 'lldpLocPort' => '1.0.8802.1.1.2.1.3.7.1.4', 'cdpId' => '1.3.6.1.4.1.9.9.23.1.2.1.1.6', 'cdpPort' => '1.3.6.1.4.1.9.9.23.1.2.1.1.7',
+  'cdpAddr' => '1.3.6.1.4.1.9.9.23.1.2.1.1.4', 'bridgeIf' => '1.3.6.1.2.1.17.1.4.1.2', 'fdb' => '1.3.6.1.2.1.17.4.3.1.2', 'qfdb' => '1.3.6.1.2.1.17.7.1.2.2.1.2',
+  'arp' => '1.3.6.1.2.1.4.22.1.2'];
+function ni_mac($v): string {   // a MAC in any of the forms an agent gives → "aa:bb:cc:dd:ee:ff", or ''
+  $v = (string) $v; if (strlen($v) === 6 && !preg_match('/^[0-9a-f]{6}$/i', $v)) $v = bin2hex($v);
+  $h = strtolower(preg_replace('/[^0-9a-f]/i', '', $v)); return strlen($h) === 12 && $h !== '000000000000' ? implode(':', str_split($h, 2)) : '';
+}
+function ni_idxmac(string $idx): string { $p = explode('.', $idx); if (count($p) < 6) return ''; $p = array_slice($p, -6); return implode(':', array_map(fn ($x) => sprintf('%02x', (int) $x & 255), $p)); }
+function ni_l2(string $ip, string $c, int $ver): array {
+  $col = fn (string $k, int $max = 128) => ni_column($ip, $c, NI_L2[$k], $max, $ver);
+  $out = ['lldp' => [], 'cdp' => [], 'fdb' => [], 'arp' => []];
+  $names = $col('lldpName', 64);
+  if ($names) { $port = $col('lldpPort', 64); $pdesc = $col('lldpPortDesc', 64); $ch = $col('lldpChassis', 64); $loc = $col('lldpLocPort', 96);
+    foreach ($names as $idx => $n) { $p = explode('.', $idx); $lp = $p[1] ?? '';
+      $out['lldp'][] = ['local' => (int) $lp, 'localName' => (string) ($loc[$lp] ?? ''), 'name' => mb_substr((string) $n, 0, 120), 'port' => mb_substr((string) ($pdesc[$idx] ?? '') ?: (string) ($port[$idx] ?? ''), 0, 80),
+        'mac' => ni_mac($ch[$idx] ?? '') ?: ni_mac($port[$idx] ?? '')]; } }
+  $cid = $col('cdpId', 64);
+  if ($cid) { $cp = $col('cdpPort', 64); $ca = $col('cdpAddr', 64);
+    foreach ($cid as $idx => $n) { $a = (string) ($ca[$idx] ?? ''); if (strlen($a) === 8 && ctype_xdigit($a)) $a = implode('.', array_map('hexdec', str_split($a, 2))); elseif (strlen($a) === 4) $a = implode('.', array_map('ord', str_split($a)));
+      $out['cdp'][] = ['local' => (int) explode('.', $idx)[0], 'name' => mb_substr((string) $n, 0, 120), 'port' => mb_substr((string) ($cp[$idx] ?? ''), 0, 80), 'ip' => filter_var($a, FILTER_VALIDATE_IP) ? $a : '']; } }
+  $fdb = $col('qfdb', 1024); $q = (bool) $fdb; if (!$fdb) $fdb = $col('fdb', 1024);
+  if ($fdb) { $bif = $col('bridgeIf', 256);
+    foreach ($fdb as $idx => $bp) { $m = ni_idxmac($idx); if (!$m || !(int) $bp) continue;
+      $out['fdb'][] = ['mac' => $m, 'port' => (int) ($bif[(string) (int) $bp] ?? $bp), 'vlan' => $q ? (int) explode('.', $idx)[0] : 0]; } }
+  foreach ($col('arp', 512) as $idx => $v) { $p = explode('.', $idx); if (count($p) < 5) continue; $m = ni_mac($v); if (!$m) continue;
+    $out['arp'][] = ['ip' => implode('.', array_slice($p, -4)), 'mac' => $m, 'port' => (int) $p[0]]; }
+  return $out + ['at' => time()];
 }
 
 // ---- UPnP / SSDP
@@ -265,7 +299,8 @@ function netinfo_task(): string {
           if ($sys) { $all = jread('netinfo-settings', []); $all['own'][$ip]['c'] = $c; jwrite('netinfo-settings', $all); } }
         if (!$sys) { $x['snmp']['quiet'] = ($x['snmp']['quiet'] ?? 0) + 1; continue; }
         $x['snmp']['sys'] = array_diff_key($sys[$ip], ['community' => 1]); $x['snmp']['quiet'] = 0; $x['snmp']['at'] = $now; $x['snmp']['ifs'] = ni_ifs($ip, $c, $cnt, $now, $v);
-        if (ni_is_qnap($x['snmp']['sys'])) { $qn = ni_qnap((string) $ip, $c, $v); if ($qn) $x['snmp']['qnap'] = $qn; } }
+        if (ni_is_qnap($x['snmp']['sys'])) { $qn = ni_qnap((string) $ip, $c, $v); if ($qn) $x['snmp']['qnap'] = $qn; }
+        if ($now - (int) ($x['snmp']['l2']['at'] ?? 0) >= 870) $x['snmp']['l2'] = ni_l2((string) $ip, $c, $v); }
       // routers that answer UPnP IGD: their internet counters, every 5 minutes too
       foreach ($D as $ip => &$x) if (!empty($x['upnp']['igd'])) { $g = ni_igd($x['upnp']['igd'], (string) $ip, $cnt, $now); if ($g) $x['igd'] = $g; } unset($x);
       unset($x); jwrite('netinfo-counters', $cnt); $ni['snmpAt'] = $now; if ($n) $said[] = "$n read by SNMP";

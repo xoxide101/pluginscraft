@@ -334,6 +334,37 @@ switch ($do) {
           'in' => isset($f['inBps']) ? round($f['inBps'] / 1e6, 3) : null, 'out' => isset($f['outBps']) ? round($f['outBps'] / 1e6, 3) : null, 'util' => status_port_util($f),
           'inTotal' => $f['inTotal'] ?? null, 'outTotal' => $f['outTotal'] ?? null, 'at' => (int) ($x['snmp']['at'] ?? 0)]; } }
     out(200, ['now' => time(), 'rows' => $rows]); }
+  // the layer-2 map: who is plugged in where, from each SNMP device's LLDP / CDP neighbours and its bridge (MAC) table
+  // → {links: [{a, aPort, b|null, bName, bPort, how, sure}], sources: {key: {name, lldp, cdp, fdb, arp, at}}}
+  case 'l2.map': { $dev = jread('devices', ['devices' => []])['devices'] ?? []; $ni = jread('netinfo', ['devices' => []])['devices'] ?? [];
+    $keyOf = []; $byMac = []; $byIp = []; $byName = []; $nameOf = [];
+    $mac = function ($v) { $h = strtolower(preg_replace('/[^0-9a-f]/i', '', (string) $v)); return strlen($h) === 12 ? implode(':', str_split($h, 2)) : ''; };
+    foreach ($dev as $k => $d) { $k = (string) $k; $ip = (string) ($d['ip'] ?? $k); $keyOf[$ip] = $k; $byIp[$ip] = $k; foreach ((array) ($d['also'] ?? []) as $a) $byIp[(string) $a] = $k;
+      if ($m = $mac($d['mac'] ?? '')) $byMac[$m] = $k;
+      $nm = (string) (($d['name'] ?? '') ?: ($ni[$ip]['snmp']['sys']['name'] ?? '') ?: ($d['ptr'] ?? '') ?: $ip); $nameOf[$k] = $nm;
+      foreach ([$d['name'] ?? '', $d['ptr'] ?? '', $ni[$ip]['snmp']['sys']['name'] ?? ''] as $n) if ($n !== '') { $n = strtolower((string) $n); $byName[$n] = $k; $byName[explode('.', $n)[0]] = $k; } }
+    foreach ($ni as $ip => $x) foreach ((array) ($x['snmp']['l2']['arp'] ?? []) as $r) { if (isset($byIp[$r['ip']]) && !isset($byMac[$r['mac']])) $byMac[$r['mac']] = $byIp[$r['ip']]; }
+    $find = function (string $m, string $ip, string $name) use ($byMac, $byIp, $byName) { if ($m !== '' && isset($byMac[$m])) return $byMac[$m]; if ($ip !== '' && isset($byIp[$ip])) return $byIp[$ip];
+      $n = strtolower($name); return $byName[$n] ?? $byName[explode('.', $n)[0]] ?? null; };
+    $links = []; $seen = []; $sources = []; $sw = [];
+    $add = function (array $l) use (&$links, &$seen) { $id = $l['b'] !== null ? implode('|', [min($l['a'], $l['b']), max($l['a'], $l['b'])]) : $l['a'] . '|' . strtolower($l['bName']) . '|' . $l['aPort'];
+      if (isset($seen[$id])) { $o = &$links[$seen[$id]]; if ($l['sure'] && !$o['sure']) { $o = $l; return; }
+        if ($o['bPort'] === '' && $l['b'] !== null && $o['a'] === $l['b']) $o['bPort'] = $l['aPort']; return; } $seen[$id] = count($links); $links[] = $l; };
+    foreach ($ni as $ip => $x) { $l2 = $x['snmp']['l2'] ?? null; if (!$l2) continue; $a = $keyOf[(string) $ip] ?? (string) $ip;
+      $ifn = []; foreach ((array) ($x['snmp']['ifs'] ?? []) as $f) $ifn[(int) $f['i']] = (string) (($f['alias'] ?? '') ?: ($f['name'] ?? ''));
+      $sources[$a] = ['name' => $nameOf[$a] ?? (string) $ip, 'lldp' => count($l2['lldp'] ?? []), 'cdp' => count($l2['cdp'] ?? []), 'fdb' => count($l2['fdb'] ?? []), 'arp' => count($l2['arp'] ?? []), 'at' => (int) ($l2['at'] ?? 0)];
+      foreach (['lldp' => 'LLDP', 'cdp' => 'CDP'] as $src => $how) foreach ((array) ($l2[$src] ?? []) as $n) { $b = $find((string) ($n['mac'] ?? ''), (string) ($n['ip'] ?? ''), (string) $n['name']); if ($b === $a) continue;
+        $add(['a' => $a, 'aPort' => (string) (($n['localName'] ?? '') ?: ($ifn[(int) $n['local']] ?? '') ?: ('port ' . $n['local'])), 'b' => $b, 'bName' => $b !== null ? ($nameOf[$b] ?? $b) : (string) $n['name'], 'bPort' => (string) $n['port'], 'how' => $how, 'sure' => true]); }
+      if (!empty($l2['fdb'])) { $ports = []; foreach ($l2['fdb'] as $r) $ports[(int) $r['port']][$r['mac']] = 1; $sw[$a] = ['ports' => $ports, 'ifn' => $ifn]; } }
+    // the bridge tables: a device sits on the port (of any switch) where its MAC is seen with the fewest other MACs;
+    // a port that sees another switch's MAC is an uplink (switch to switch), not a device port
+    $swMacs = []; foreach (array_keys($sw) as $s) foreach ($byMac as $m => $k) if ($k === $s) $swMacs[$m] = $s;
+    foreach ($sw as $s => $info) foreach ($info['ports'] as $p => $ms) foreach ($ms as $m => $_) if (isset($swMacs[$m]) && $swMacs[$m] !== $s) $sw[$s]['up'][$p] = $swMacs[$m];
+    foreach ($sw as $s => $info) foreach ((array) ($info['up'] ?? []) as $p => $t) $add(['a' => $s, 'aPort' => (string) (($info['ifn'][$p] ?? '') ?: "port $p"), 'b' => $t, 'bName' => $nameOf[$t] ?? $t, 'bPort' => '', 'how' => 'Bridge table', 'sure' => false]);
+    foreach ($byMac as $m => $k) { if (isset($sw[$k])) continue; $best = null;
+      foreach ($sw as $s => $info) foreach ($info['ports'] as $p => $ms) { if (!isset($ms[$m]) || isset($info['up'][$p])) continue; if (!$best || count($ms) < $best[2]) $best = [$s, $p, count($ms)]; }
+      if ($best) $add(['a' => $best[0], 'aPort' => (string) (($sw[$best[0]]['ifn'][$best[1]] ?? '') ?: "port {$best[1]}"), 'b' => $k, 'bName' => $nameOf[$k] ?? $k, 'bPort' => '', 'how' => 'Bridge table', 'sure' => $best[2] <= 2, 'macs' => $best[2]]); }
+    out(200, ['now' => time(), 'links' => $links, 'sources' => $sources]); }
   // one device's ports over time: {ip (its key), i? (one port), range} → {t, ports: {i: {in: [...], out: [...]}}} (Mbps)
   case 'ports.history': { require_once __DIR__ . '/../tasks/status.php'; $f = status_hist_file((string) ($j['ip'] ?? '') . '~ports');
     $h = is_file($f) ? (json_decode((string) file_get_contents($f), true) ?: []) : []; $r = (string) ($j['range'] ?? '1d'); $days = ['1d' => 1, '7d' => 7, '30d' => 30, '90d' => 90][$r] ?? 1;
