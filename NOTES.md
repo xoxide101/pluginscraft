@@ -25,6 +25,14 @@ Mini tools every Craft app can use (the 🧩 Tools menu, and right-click on what
 - weather (server-side collector: NWS, Open-Meteo ensembles + archive, CPC outlooks; day-by-day 30-day outlook with confidence; flags for scheduling).
 - A plugin maker: describe a tool, the AI writes it in this format, you review and switch it on.
 
+## Craft editor v2, craft-docs.js, clip-art picker (2026-12-12)
+
+The editor (craft-editor.js) now has Picture / Clip art / Document in Insert, a File group (open, save as web page / Word /
+RTF / text / Markdown, copy, make it text only), a right-click menu, drop files on the text, a `?` / F1 help card and a bar that
+gets smaller when it is narrow. craft-docs.js (new, beside the editor) reads Word, OpenDocument, RTF, web pages, Markdown,
+text, CSV and JSON. Both the editor and the clip-art picker take `into` (a modal dialog) and Esc closes only their own window.
+Hand-off for Freebuff / Syncraft, item by item: [docs/EDITOR-HANDOFF-2026-12-12.md](docs/EDITOR-HANDOFF-2026-12-12.md).
+
 ## 📡 Network scan (2026-12-08)
 Angry IP Scanner's finding + WhatsUp Gold's watching, on the parts already here (craft-tasks, craft-trace, status). Card: plugins/netscan (owner and admins; the device list is never in a public file).
 - **What to scan:** a list, one a line: CIDR (/22–/32), `a-b` ranges or single addresses; home-network addresses only (10.x, 172.16–31.x, 192.168.x), 1,024 a job. Empty = the networks the server itself is on (`ip -4 addr`, container bridges left out), found each time: a new router or range is followed.
