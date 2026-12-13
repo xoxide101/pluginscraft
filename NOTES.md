@@ -33,6 +33,16 @@ gets smaller when it is narrow. craft-docs.js (new, beside the editor) reads Wor
 text, CSV and JSON. Both the editor and the clip-art picker take `into` (a modal dialog) and Esc closes only their own window.
 Hand-off for Freebuff / Syncraft, item by item: [docs/EDITOR-HANDOFF-2026-12-12.md](docs/EDITOR-HANDOFF-2026-12-12.md).
 
+**Later on 2026-12-12:**
+- **Cleaner bar:** the editor's own bar keeps one button height and its own list widths whatever the app's CSS says, and groups wrap as whole clusters.
+- **☰ Sections:** choose which tools show (Style, Font, Paragraph, Insert, Table tools, Undo and paste, File), or pick a set (Everything, Writing, Mail, Simple). Kept per app.
+- **Tables:**
+  - ⇲ Size: fit the note, fit −10%, ¾, ½, fit the contents, even columns; place left, centred or right. A table never grows past the note.
+  - ▢ More borders.
+  - ⚙ More: padding, banded rows, header column, cell text alignment, sort by column, copy for Excel or as CSV, back to text.
+- **Colours:** `craft-color-tool.js` takes `into`, so the full colour tool opens inside modal dialogs (for example a note editor). Esc closes only it.
+- **Syncraft:** copy `craft-editor.js`, `craft-docs.js`, `clipart-picker.js` and `craft-color-tool.js` from here. Don't push older copies back over these.
+
 ## 📡 Network scan (2026-12-08)
 Angry IP Scanner's finding + WhatsUp Gold's watching, on the parts already here (craft-tasks, craft-trace, status). Card: plugins/netscan (owner and admins; the device list is never in a public file).
 - **What to scan:** a list, one a line: CIDR (/22–/32), `a-b` ranges or single addresses; home-network addresses only (10.x, 172.16–31.x, 192.168.x), 1,024 a job. Empty = the networks the server itself is on (`ip -4 addr`, container bridges left out), found each time: a new router or range is followed.
