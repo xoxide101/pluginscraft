@@ -14,7 +14,21 @@ function pc_data(): string {
 function jread(string $name, $d = []) { $f = pc_data() . "/$name.json"; $j = is_file($f) ? json_decode((string) file_get_contents($f), true) : null; return $j === null ? $d : $j; }
 function jwrite(string $name, $v): void { $f = pc_data() . "/$name.json"; file_put_contents("$f.tmp", json_encode($v, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), LOCK_EX); rename("$f.tmp", $f); }
 function pc_log(string $name, array $entry, int $keep = 300): void { $l = jread($name, []); array_unshift($l, ['at' => time()] + $entry); jwrite($name, array_slice($l, 0, $keep)); }
+// curl when there is one: its time limit covers the whole call (connect, TLS, reading). file_get_contents only times
+// each read, so a TLS handshake whose packets are never answered (a stalled IPv6 path) could hang the worker for good.
+// No answer at all over IPv6: one more go over IPv4.
 function http(string $url, bool $v4 = false, int $timeout = 12): array {
+  if (function_exists('curl_init')) {
+    foreach ($v4 ? [CURL_IPRESOLVE_V4] : [CURL_IPRESOLVE_WHATEVER, CURL_IPRESOLVE_V4] as $ip) {
+      $ch = curl_init($url);
+      curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 10,
+        CURLOPT_TIMEOUT => max(2, $timeout), CURLOPT_CONNECTTIMEOUT => min(6, max(2, $timeout)), CURLOPT_IPRESOLVE => $ip,
+        CURLOPT_USERAGENT => 'PluginsCraft/1.0', CURLOPT_HTTPHEADER => ['Accept: */*'], CURLOPT_NOSIGNAL => true]);
+      $body = curl_exec($ch); $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE); curl_close($ch);
+      if ($code > 0) return [$code, $body === false ? '' : (string) $body];
+    }
+    return [0, ''];
+  }
   $ctx = stream_context_create(['http' => ['timeout' => $timeout, 'ignore_errors' => true, 'header' => "User-Agent: PluginsCraft/1.0\r\nAccept: */*\r\n"], 'socket' => $v4 ? ['bindto' => '0.0.0.0:0'] : []]);
   $body = @file_get_contents($url, false, $ctx); $code = 0;
   foreach ($http_response_header ?? [] as $h) if (preg_match('~^HTTP/\S+\s+(\d+)~', $h, $m)) $code = (int) $m[1];
