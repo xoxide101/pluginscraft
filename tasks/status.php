@@ -28,7 +28,7 @@ function status_track(?array $s, bool $ok, int $now): array {
 // A monitor not due keeps its last result. → [key => [monitor id => {ok, said, at}]]
 //   port:  a TCP port answers (“443”, or “name:port”) · every minute
 //   value: a measured number crosses a line (“volfree < 10”: failing while a volume has under 10 % free) · every minute
-const STATUS_MON_EVERY = ['http' => 50, 'cert' => 3600, 'dns' => 290, 'port' => 50, 'value' => 0, 'process' => 0];
+const STATUS_MON_EVERY = ['http' => 50, 'cert' => 3600, 'dns' => 290, 'port' => 50, 'value' => 0, 'process' => 0, 'json' => 50];
 
 // 📏 a device's numbers now, for value monitors, the history and agents. Only what it has:
 //   ping ms (last 5 passes) · loss % (last 30 minutes) · cputemp systemp disktemp °C · cpu % · memfree % · volfree % (the fullest volume)
@@ -64,6 +64,23 @@ function status_metrics(?array $s, array $n): array {
   if (isset($n['igd']['inBps'])) { $m['netin'] = round($n['igd']['inBps'] / 1e6, 2); $m['netout'] = round(($n['igd']['outBps'] ?? 0) / 1e6, 2); }
   return $m;
 }
+// a JSON monitor: “url path” (path: dots, numbers for list places: data.items.0.temp); the line is “< 10” for a number,
+// “= text” or plain text for a word; no line = just show it
+function status_json_check($h, string $spec, string $want): array {
+  $code = (int) curl_getinfo($h, CURLINFO_RESPONSE_CODE); $body = (string) curl_multi_getcontent($h);
+  if ($code === 0) return ['ok' => false, 'said' => 'no answer']; if ($code >= 400) return ['ok' => false, 'said' => "HTTP $code"];
+  $j = json_decode($body, true); if (!is_array($j)) return ['ok' => false, 'said' => "HTTP $code, but the answer is not JSON"];
+  $path = trim(preg_split('/\s+/', trim($spec), 2)[1] ?? ''); $v = $j;
+  if ($path !== '') foreach (explode('.', $path) as $p) { if (!is_array($v) || !array_key_exists($p, $v)) return ['ok' => false, 'said' => "no “" . mb_substr($path, 0, 60) . "” in the answer"]; $v = $v[$p]; }
+  if (is_array($v)) return ['ok' => false, 'said' => "“$path” is a list or group, not one value: add more of the path"];
+  $show = is_bool($v) ? ($v ? 'true' : 'false') : (is_null($v) ? 'null' : mb_substr((string) $v, 0, 60));
+  if (trim($want) === '') return ['ok' => true, 'said' => "$path = $show"];
+  $rule = status_rule($want);
+  if ($rule && is_numeric($v)) { [$op, $n] = $rule; $x = (float) $v; $bad = ['<' => $x < $n, '<=' => $x <= $n, '>' => $x > $n, '>=' => $x >= $n, '=' => $x == $n][$op];
+    return ['ok' => !$bad, 'said' => "$path = $show" . ($bad ? " — $op $n" : ''), 'v' => $x]; }
+  $w = trim(preg_replace('/^=\s*/', '', $want)); $ok = strcasecmp($show, $w) === 0;
+  return ['ok' => $ok, 'said' => "$path = $show" . ($ok ? '' : " — wants $w")];
+}
 // “< 10”, “>= 70” → [op, number] (no op: “above”)
 function status_rule(string $w): ?array { return preg_match('/^\s*(<=|>=|<|>|=)?\s*(-?\d+(?:\.\d+)?)\s*$/', $w, $x) ? [$x[1] ?: '>', (float) $x[2]] : null; }
 function status_monitors(array $dev, array $prev, int $now): array {
@@ -74,6 +91,7 @@ function status_monitors(array $dev, array $prev, int $now): array {
       $last = $prev[$ip]['mon'][$id] ?? null; $t = (string) ($m['target'] ?? ''); $want = (string) ($m['want'] ?? '');
       if ($last && $now - (int) ($last['at'] ?? 0) < STATUS_MON_EVERY[$m['kind']] && ($last['for'] ?? '') === "$t|$want") { $out[$ip][$id] = $last; continue; }
       if ($m['kind'] === 'http') { $web[] = [$ip, $id, $t, $want]; continue; }
+      if ($m['kind'] === 'json') { $web[] = [$ip, $id, $t, $want, true]; continue; }   // “url path.to.value”: one value from a JSON answer
       if ($m['kind'] === 'value') {   // failing while the number crosses the line; no number (yet) = fine, said so
         $k = $t; $have = status_metrics($prev[$ip] ?? null, $ni[(string) ($d['ip'] ?? $ip)] ?? []); $rule = status_rule($want); $u = STATUS_METRICS[$k][1] ?? '';
         if (!isset($have[$k])) $r = ['ok' => true, 'said' => 'no value yet (' . (in_array($k, ['ping', 'loss'], true) ? 'watch it a few minutes' : 'needs it read over SNMP or UPnP') . ')'];
@@ -115,12 +133,13 @@ function status_monitors(array $dev, array $prev, int $now): array {
     } }
   if ($web && function_exists('curl_multi_init')) {   // all the web pages at once, 8 s at most, 256 KB of each read
     $mh = curl_multi_init(); $hs = [];
-    foreach ($web as $k => [$ip, $id, $url]) { $h = curl_init($url);
+    foreach ($web as $k => $wq) { [$ip, $id, $url] = $wq; if (!empty($wq[4])) $url = preg_split('/\s+/', trim($url))[0]; $h = curl_init($url);
       curl_setopt_array($h, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 4, CURLOPT_TIMEOUT => 8, CURLOPT_CONNECTTIMEOUT => 4,
         CURLOPT_SSL_VERIFYPEER => false, CURLOPT_SSL_VERIFYHOST => 0, CURLOPT_USERAGENT => 'PluginsCraft/1.0 (monitor)', CURLOPT_RANGE => '0-262143']);
       curl_multi_add_handle($mh, $h); $hs[$k] = $h; }
     do { $st = curl_multi_exec($mh, $run); if ($run) curl_multi_select($mh, 1.0); } while ($run && $st === CURLM_OK);
-    foreach ($web as $k => [$ip, $id, $url, $want]) { $h = $hs[$k]; $code = (int) curl_getinfo($h, CURLINFO_RESPONSE_CODE); $body = (string) curl_multi_getcontent($h); $ms = (int) round(1000 * (float) curl_getinfo($h, CURLINFO_TOTAL_TIME));
+    foreach ($web as $k => $wq) { [$ip, $id, $url, $want] = $wq; $h = $hs[$k];
+      if (!empty($wq[4])) { $out[$ip][$id] = status_json_check($h, $url, $want) + ['at' => $now, 'for' => "$url|$want"]; curl_multi_remove_handle($mh, $h); curl_close($h); continue; } $code = (int) curl_getinfo($h, CURLINFO_RESPONSE_CODE); $body = (string) curl_multi_getcontent($h); $ms = (int) round(1000 * (float) curl_getinfo($h, CURLINFO_TOTAL_TIME));
       $r = $code === 0 ? ['ok' => false, 'said' => 'no answer'] : ($code >= 400 ? ['ok' => false, 'said' => "HTTP $code"]
         : ($want !== '' && stripos($body, $want) === false ? ['ok' => false, 'said' => "HTTP $code, but no “" . mb_substr($want, 0, 40) . '” on the page'] : ['ok' => true, 'said' => "HTTP $code · $ms ms" . ($want !== '' ? ' · text found' : '')]));
       $out[$ip][$id] = $r + ['at' => $now, 'for' => "$url|$want"]; curl_multi_remove_handle($mh, $h); curl_close($h); }
