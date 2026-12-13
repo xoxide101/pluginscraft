@@ -193,6 +193,14 @@ const NI_ENT_CLASS = [1 => 'other', 2 => 'unknown', 3 => 'chassis', 4 => 'backpl
 const NI_HR_DEV = [3 => 'processor', 4 => 'network', 5 => 'printer', 6 => 'disk', 10 => 'video', 11 => 'audio', 12 => 'coprocessor', 13 => 'keyboard', 14 => 'modem', 16 => 'pointing', 18 => 'tape', 20 => 'memory', 21 => 'flash memory'];
 const NI_HR_STO = [2 => 'RAM', 3 => 'virtual memory', 4 => 'fixed disk', 5 => 'removable disk', 7 => 'CD / DVD', 8 => 'RAM disk', 9 => 'flash', 10 => 'network disk'];
 function ni_txt($v): string { $v = is_string($v) ? trim(preg_replace('/[\x00-\x1f]+/', ' ', $v)) : (is_numeric($v) ? (string) $v : ''); return mb_substr($v, 0, 200); }
+// HOST-RESOURCES storage (hrStorageTable): every disk, volume and memory area with its size and use, in bytes
+function ni_storage(string $ip, string $c, int $ver): array {
+  $st = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.2', 200, $ver); if (!$st) return [];
+  $sd = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.3', 200, $ver); $su = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.4', 200, $ver); $sz = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.5', 200, $ver); $us = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.6', 200, $ver); $list = [];
+  foreach ($st as $i => $t) { $u = (float) ($su[$i] ?? 0); $size = (float) ($sz[$i] ?? 0) * $u; if ($size <= 0) continue;
+    $list[] = ['kind' => NI_HR_STO[(int) substr(strrchr((string) $t, '.'), 1)] ?? 'other', 'descr' => ni_txt($sd[$i] ?? ''), 'size' => $size, 'used' => (float) ($us[$i] ?? 0) * $u]; }
+  return array_slice($list, 0, 60);
+}
 function ni_equipment(string $ip, string $c, int $ver): array {
   $out = ['at' => time()];
   $cls = ni_column($ip, $c, NI_ENT . '.5', 400, $ver);
@@ -207,8 +215,8 @@ function ni_equipment(string $ip, string $c, int $ver): array {
     foreach ($types as $i => $t) { $kind = NI_HR_DEV[(int) substr(strrchr((string) $t, '.'), 1)] ?? 'other'; $d = ni_txt($descr[$i] ?? ''); if ($kind === 'processor') $cpus[] = ['descr' => $d, 'load' => isset($load[$i]) ? (int) $load[$i] : null]; elseif ($d !== '') $devs[] = ['kind' => $kind, 'descr' => $d]; }
     $out['host'] = ['cpus' => $cpus, 'devices' => array_slice($devs, 0, 80)]; }
   $mem = ni_column($ip, $c, '1.3.6.1.2.1.25.2.2', 2, $ver); if ($mem) $out['host']['memKB'] = (float) reset($mem);
-  $st = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.2', 200, $ver);
-  if ($st) { $sd = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.3', 200, $ver); $su = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.4', 200, $ver); $sz = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.5', 200, $ver); $us = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.6', 200, $ver); $list = [];
+  $sto = ni_storage($ip, $c, $ver); if ($sto) $out['host']['storage'] = $sto;
+  if (false) { $sd = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.3', 200, $ver); $su = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.4', 200, $ver); $sz = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.5', 200, $ver); $us = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.6', 200, $ver); $list = [];
     foreach ($st as $i => $t) { $u = (float) ($su[$i] ?? 0); $size = (float) ($sz[$i] ?? 0) * $u; if ($size <= 0) continue;
       $list[] = ['kind' => NI_HR_STO[(int) substr(strrchr((string) $t, '.'), 1)] ?? 'other', 'descr' => ni_txt($sd[$i] ?? ''), 'size' => $size, 'used' => (float) ($us[$i] ?? 0) * $u]; }
     if ($list) $out['host']['storage'] = array_slice($list, 0, 60); }
@@ -336,7 +344,9 @@ function netinfo_task(): string {
         $x['snmp']['sys'] = array_diff_key($sys[$ip], ['community' => 1]); $x['snmp']['quiet'] = 0; $x['snmp']['at'] = $now; $x['snmp']['ifs'] = ni_ifs($ip, $c, $cnt, $now, $v);
         if (ni_is_qnap($x['snmp']['sys'])) { $qn = ni_qnap((string) $ip, $c, $v); if ($qn) $x['snmp']['qnap'] = $qn; }
         if ($now - (int) ($x['snmp']['l2']['at'] ?? 0) >= 870) $x['snmp']['l2'] = ni_l2((string) $ip, $c, $v);
-        if (isset($GQ[$ip]) || $now - (int) ($x['snmp']['equip']['at'] ?? 0) >= 6 * 3600) { $neq = ni_equipment((string) $ip, $c, $v); if (!empty($x['snmp']['equip'])) inv_note_changes((string) $ip, equip_sig((array) $x['snmp']['equip']), equip_sig($neq), 'snmp'); $x['snmp']['equip'] = $neq; if (isset($GQ[$ip])) $GD[$ip] = $GQ[$ip]; } }
+        if (isset($GQ[$ip]) || $now - (int) ($x['snmp']['equip']['at'] ?? 0) >= 6 * 3600) { $neq = ni_equipment((string) $ip, $c, $v); if (!empty($x['snmp']['equip'])) inv_note_changes((string) $ip, equip_sig((array) $x['snmp']['equip']), equip_sig($neq), 'snmp'); $x['snmp']['equip'] = $neq; if (isset($GQ[$ip])) $GD[$ip] = $GQ[$ip]; }
+        // the disks again every 15 minutes (a nearly full disk should not wait six hours): sizes only, cheap
+        elseif (!empty($x['snmp']['equip']['host']['storage']) && $now - (int) ($x['snmp']['equip']['host']['storageAt'] ?? $x['snmp']['equip']['at'] ?? 0) >= 870) { $sto = ni_storage((string) $ip, $c, $v); if ($sto) { $x['snmp']['equip']['host']['storage'] = $sto; $x['snmp']['equip']['host']['storageAt'] = $now; } } }
       if ($GD) { $Q2 = jread('gather-queue', []); foreach ($GD as $qi => $qt) if (($Q2[$qi] ?? null) === $qt) unset($Q2[$qi]); jwrite('gather-queue', $Q2); }   // (only the asks it answered)
       // routers that answer UPnP IGD: their internet counters, every 5 minutes too
       foreach ($D as $ip => &$x) if (!empty($x['upnp']['igd'])) { $g = ni_igd($x['upnp']['igd'], (string) $ip, $cnt, $now); if ($g) $x['igd'] = $g; } unset($x);

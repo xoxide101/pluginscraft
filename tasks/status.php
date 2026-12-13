@@ -37,6 +37,15 @@ const STATUS_METRICS = ['ping' => ['Ping', 'ms'], 'loss' => ['Packet loss', '%']
   'disktemp' => ['Hottest disk', '°C'], 'cpu' => ['CPU use', '%'], 'memfree' => ['Memory free', '%'], 'volfree' => ['Volume free (the fullest)', '%'],
   'portin' => ['Busiest port, in', 'Mbps'], 'portout' => ['Busiest port, out', 'Mbps'], 'portutil' => ['Busiest port, use', '%'], 'netin' => ['Internet, down', 'Mbps'], 'netout' => ['Internet, up', 'Mbps']];
 function status_num($v): ?float { return is_numeric($v) ? (float) $v : (is_string($v) && preg_match('/-?\d+(?:\.\d+)?/', $v, $m) ? (float) $m[0] : null); }
+// the real disks of a device from HOST-RESOURCES: fixed and network disks over 1 GB, not memory, CD or read-only system images
+function status_disks(array $n): array {
+  $out = [];
+  foreach ((array) ($n['snmp']['equip']['host']['storage'] ?? []) as $s) {
+    if (!in_array($s['kind'] ?? '', ['fixed disk', 'network disk'], true) || ($s['size'] ?? 0) < 1e9) continue;
+    $d = (string) ($s['descr'] ?? ''); if (preg_match('~^/(dev|run|sys|proc|snap|boot/efi)\b|^/mnt/(ext|hda_conf|HDA_ROOT|pool)|/(overlay|docker|containers)/|squashfs~i', $d)) continue;
+    $out[] = ['descr' => $d, 'size' => (float) $s['size'], 'free' => round(100 * max(0, $s['size'] - ($s['used'] ?? 0)) / $s['size'], 1)]; }
+  return $out;
+}
 function status_metrics(?array $s, array $n): array {
   $m = []; $lat = (array) ($s['lat'] ?? []);
   $ok = array_filter(array_slice($lat, -5), fn ($v) => is_numeric($v) && $v >= 0); if ($ok) $m['ping'] = round(array_sum($ok) / count($ok), 1);
@@ -46,7 +55,9 @@ function status_metrics(?array $s, array $n): array {
   $dt = array_filter(array_map(fn ($x) => status_num($x['temp'] ?? null) ?? 0, (array) ($q['disks'] ?? [])), fn ($v) => $v > 0); if ($dt) $m['disktemp'] = max($dt);
   if (($x = status_num($q['cpu'] ?? null)) !== null) $m['cpu'] = $x;
   $mt = status_num($q['memTotal'] ?? null); $mf = status_num($q['memAvail'] ?? ($q['memFree'] ?? null)); if ($mt && $mf !== null) $m['memfree'] = round(100 * $mf / $mt, 1);
-  $vf = []; foreach ((array) ($q['vols'] ?? []) as $v) if (($v['size'] ?? 0) > 0) $vf[] = round(100 * ($v['free'] ?? 0) / $v['size'], 1); if ($vf) $m['volfree'] = min($vf);
+  $vf = []; foreach ((array) ($q['vols'] ?? []) as $v) if (($v['size'] ?? 0) > 0) $vf[] = round(100 * ($v['free'] ?? 0) / $v['size'], 1);
+  if (!$vf) foreach (status_disks($n) as $d) $vf[] = $d['free'];   // any SNMP device: its fixed and network disks (HOST-RESOURCES)
+  if ($vf) $m['volfree'] = min($vf);
   $ifs = array_filter((array) ($n['snmp']['ifs'] ?? []), fn ($f) => isset($f['inBps']) && !preg_match('/^(lo|docker|veth|br-|virbr)/', (string) ($f['name'] ?? '')));
   if ($ifs) { $m['portin'] = round(max(array_column($ifs, 'inBps')) / 1e6, 2); $m['portout'] = round(max(array_column($ifs, 'outBps')) / 1e6, 2); }
   $u = array_filter(array_map('status_port_util', $ifs), fn ($v) => $v !== null); if ($u) $m['portutil'] = max($u);
