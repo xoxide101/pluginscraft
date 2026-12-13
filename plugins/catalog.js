@@ -45,7 +45,7 @@ window.CraftPluginCatalog = [
     about: 'The clip-art library every Craft app shares: the clip-art server, this browser and My pictures; copy or save the picture (PNG or SVG). The same picker is Insert › Clip art in the apps and in the Craft editor',
     takes: ['text'], gives: ['image'], verbs: { text: 'Find clip art for this' } },
   { id: 'text-editor', name: 'Text editor', icon: '📝', group: 'Text', example: '<p>Hello <b>there</b></p>',
-    about: 'A Word-like editor: styles, fonts, sizes, colours and highlight, alignment, spacing, shading, tables (merge, split, borders, header row), links and pictures; copy as HTML or text, save as a web page. The same editor any Craft app can use (craft-editor.js)',
+    about: 'A Word-like editor: styles, fonts, sizes, colours and highlight, alignment, spacing, shading, tables (merge, split, borders, header row), links, pictures, clip art and documents; open and save Word, RTF, web page, text and Markdown; copy with formatting or as text; a right-click menu and help for every tool. The same editor any Craft app can use (craft-editor.js)',
     takes: ['text', 'html'], gives: ['html', 'text'], verbs: { text: 'Edit this text' } },
   { id: 'text-clean', name: 'Text cleaner', icon: '🧹', group: 'Text', example: '<p>Big&nbsp;sale &amp; more</p>',
     about: 'HTML to text, quoted-printable and base64 undone, invisible characters out, spaces tidied',

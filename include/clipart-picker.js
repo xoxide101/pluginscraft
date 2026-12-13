@@ -14,7 +14,7 @@
    CraftClipartPicker.keep({ name, file, from, source }) → the kept picture (My pictures)      .mine() → the list      .forget(id)
      source: the app's own working file, to change it again later (like a PSD): { app, name, type, text }; the picture
      (file) is kept with it for looking and for other apps
-   CraftClipartPicker.keepAsk({ name, from, png: async () => Blob, svg?: async () => Blob, source?: async () => { name, type, text }, pick? })
+   CraftClipartPicker.keepAsk({ name, from, png: async () => Blob, svg?: async () => Blob, source?: async () => { name, type, text }, pick?, into? })   (into: an element to hold the window, e.g. a modal <dialog>)
      asks how to keep it: a picture (PNG), SVG (vector, every detail), or the working file (with a picture of it)
    open({ …, onSource(source) }): a kept working file made by this app gets "Open it here" */
 (function () {
@@ -73,7 +73,15 @@
     return p;
   }
   // how to keep it: a picture, SVG (vector), or the working file (to change it again in the app that made it)
-  function keepAsk({ name = 'Picture', from = '', png, svg, source, pick } = {}) {
+  // the picker's own CSS, once per page: phone sizes, and plain button looks for an app that has no .btn styles of its own
+  function clipCss() {
+    if (!document.getElementById('craft-clip-css')) { const st = document.createElement('style'); st.id = 'craft-clip-css'; st.textContent = '.craft-clip .btn{padding:7px 12px;border-radius:7px;border:1px solid var(--line,#555);background:var(--panel-2,#2a2a2a);color:inherit;font:13px system-ui,sans-serif;cursor:pointer}.craft-clip .btn.primary{background:var(--accent,#7c6cf0);border-color:transparent;color:#fff;font-weight:600}.craft-clip .btn.outline{background:transparent}.craft-clip .btn:disabled{opacity:.45;cursor:default}.craft-clip .btn:focus-visible{outline:2px solid var(--accent,#7c6cf0);outline-offset:1px}'
+      + '.craft-clip{height:100dvh!important;overscroll-behavior:contain}.craft-clip [role=dialog]{height:min(760px,calc(100dvh - 32px))!important}'
+      + '@media(max-width:700px){.craft-clip{padding:6px!important}.craft-clip [role=dialog]{height:calc(100dvh - 12px)!important;padding:10px!important;gap:8px!important}.craft-clip [data-body]{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr) auto}.craft-clip [data-side]{max-height:30vh;grid-template-columns:96px 1fr;align-items:start}.craft-clip [data-side]>div:first-child{height:96px!important}.craft-clip [data-side] img{max-height:96px!important}.craft-clip [data-grid]{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))!important}.craft-clip [data-grid] button{grid-template-rows:72px auto!important}.craft-clip input,.craft-clip select{font-size:16px!important}}'
+      + '@media(pointer:coarse){.craft-clip button,.craft-clip select,.craft-clip input{min-height:40px}}'; document.head.append(st); }
+  }
+  function keepAsk({ name = 'Picture', from = '', png, svg, source, pick, into } = {}) {
+    clipCss();
     return new Promise((done) => {
       const opts = [svg && ['svg', 'SVG: vector, every detail', 'Sharp at any size; other apps can still change its shapes and colours.'], png && ['png', 'Picture (PNG)', 'A plain picture, as it looks now.'], source && ['source', `Working file: change it again in ${from || 'the app'}`, `The ${from || 'app'} file with everything in it (like a PSD), kept with a picture of it. Open it here again later, or save it as a file.`]].filter(Boolean);
       const first = pick && opts.some((o) => o[0] === pick) ? pick : opts[0][0];
@@ -86,7 +94,7 @@
         <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" data-a="no" class="btn outline">Cancel</button><button class="btn primary">Keep</button></div></form>`;
       const shut = (r) => { back.remove(); done(r); };
       back.addEventListener('click', (e) => { if (e.target === back || e.target.closest('[data-a=no]')) shut(null); });
-      back.addEventListener('keydown', (e) => { if (e.key === 'Escape') shut(null); });
+      back.addEventListener('keydown', (e) => { if (e.key === 'Escape') { shut(null); e.preventDefault(); e.stopPropagation(); } });
       back.querySelector('form').addEventListener('submit', async (e) => {
         e.preventDefault(); const how = back.querySelector('input[name=how]:checked').value, nm = back.querySelector('[data-n]').value.trim() || name, b = back.querySelector('form button:not([type])'), msg = back.querySelector('[data-msg]');
         b.disabled = true; b.textContent = 'Keeping…';
@@ -98,13 +106,16 @@
           shut(p);
         } catch (x) { b.disabled = false; b.textContent = 'Keep'; msg.textContent = x.message || String(x); if (/^Kept in this browser/.test(msg.textContent)) { b.textContent = 'Close'; b.disabled = false; b.onclick = (ev) => { ev.preventDefault(); shut({}); }; } }
       });
-      (document.body || document.documentElement).append(back); back.querySelector('[data-n]').select();
+      (into || document.body || document.documentElement).append(back); back.querySelector('[data-n]').select();
     });
   }
   async function forget(id) { await picTx('readwrite', (s) => s.delete(id)).catch(() => {}); const A = acct(); if (A) await A.remove('pictures', id).catch(() => {}); }
 
   // ------------------------------------------------------------------ the window
-  function open({ app = 'Craft', svg: takesSvg = true, onPick, onSource, tab } = {}) {
+  // into: where the window goes (an element). Use it when the app that asks is a
+  // modal dialog: the page is inert while a modal is open, so the window must sit
+  // inside it. Without into, the window goes on the page as before.
+  function open({ app = 'Craft', svg: takesSvg = true, onPick, onSource, tab, into } = {}) {
     let source = tab === 'mine' || tab === 'local' ? tab : 'server', server = '', q = '', cat = '', items = [], total = 0, cats = [], chosen = null, localAll = null, timer = 0, minePics = null;
     const back = document.createElement('div'); back.className = 'craft-clip'; back.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;box-sizing:border-box;z-index:2147483000;display:grid;place-items:center;grid-template-rows:100%;padding:16px;background:rgba(0,0,0,.5)';
     const shut = () => back.remove();
@@ -117,9 +128,7 @@
         <div data-side style="overflow:auto;display:grid;align-content:start;gap:8px;padding:10px;border-radius:9px;background:var(--panel-2,#2a2a2a)"></div></div>
       <div style="display:flex;gap:8px;align-items:center"><span data-count style="opacity:.75;font-size:12.5px;flex:1"></span><button type="button" data-a="addfile" class="btn outline" hidden>Add a picture file…</button><button type="button" data-a="more" class="btn outline" hidden>More</button><button type="button" data-a="insert" class="btn primary" disabled>Insert</button></div></div>`;
     // phones and tablets: one column (the picture's details under the pictures), the whole screen, finger-sized buttons
-    if (!document.getElementById('craft-clip-css')) { const st = document.createElement('style'); st.id = 'craft-clip-css'; st.textContent = '.craft-clip{height:100dvh!important;overscroll-behavior:contain}.craft-clip [role=dialog]{height:min(760px,calc(100dvh - 32px))!important}'
-      + '@media(max-width:700px){.craft-clip{padding:6px!important}.craft-clip [role=dialog]{height:calc(100dvh - 12px)!important;padding:10px!important;gap:8px!important}.craft-clip [data-body]{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr) auto}.craft-clip [data-side]{max-height:30vh;grid-template-columns:96px 1fr;align-items:start}.craft-clip [data-side]>div:first-child{height:96px!important}.craft-clip [data-side] img{max-height:96px!important}.craft-clip [data-grid]{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))!important}.craft-clip [data-grid] button{grid-template-rows:72px auto!important}.craft-clip input,.craft-clip select{font-size:16px!important}}'
-      + '@media(pointer:coarse){.craft-clip button,.craft-clip select,.craft-clip input{min-height:40px}}'; document.head.append(st); }
+    clipCss();
     const $ = (s) => back.querySelector(s), check = 'repeating-conic-gradient(#d9dbe3 0 25%, #fff 0 50%) 0 0 / 12px 12px';
     const tile = (it, i) => `<button type="button" data-i="${i}" title="${esc(it.name)}${it.style ? ' · ' + esc(it.style) : ''}" style="display:grid;grid-template-rows:96px auto;gap:4px;padding:6px;border-radius:8px;border:2px solid ${chosen === it ? 'var(--accent,#7c6cf0)' : 'transparent'};background:var(--panel-2,#2a2a2a);color:inherit;cursor:pointer;font:12px system-ui,sans-serif"><span style="display:grid;place-items:center;border-radius:6px;background:${check};overflow:hidden"><img loading="lazy" src="${esc(it.thumbUrl)}" alt="" style="max-width:100%;max-height:96px"></span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(it.name)}</span></button>`;
     function drawGrid() { $('[data-grid]').innerHTML = items.length ? items.map(tile).join('') : `<p style="opacity:.75;grid-column:1/-1">${source === 'mine' ? 'No pictures kept yet. <b>Add a picture file…</b> keeps one here; on the clip-art server, <b>Keep in My pictures</b> keeps the one chosen.' : source === 'server' && !server ? 'No clip-art server answers: connect one in ClipArtCraft (Server › Connect…), or choose This browser.' : 'Nothing found.'}</p>`; $('[data-count]').textContent = items.length ? `${items.length} of ${total} picture${total === 1 ? '' : 's'} · double-click one to insert it` : ''; $('[data-a=more]').hidden = !(source === 'server' && items.length < total); $('[data-a=addfile]').hidden = source !== 'mine'; }
@@ -190,8 +199,8 @@
     back.addEventListener('dblclick', (e) => { const t = e.target.closest('[data-grid] [data-i]'); if (t) { chosen = items[+t.dataset.i]; insert(); } });
     back.addEventListener('input', (e) => { if (e.target.matches('[data-q]')) { q = e.target.value; clearTimeout(timer); timer = setTimeout(() => load(), 250); } });
     back.addEventListener('change', (e) => { if (e.target.matches('[data-cat]')) { cat = e.target.value; load(); } });
-    back.addEventListener('keydown', (e) => { if (e.key === 'Escape') shut(); if (e.key === 'Enter' && chosen && !e.target.matches('[data-q]')) insert(); });
-    (document.body || document.documentElement).append(back); $('[data-q]').focus();
+    back.addEventListener('keydown', (e) => { if (e.key === 'Escape') { shut(); e.preventDefault(); e.stopPropagation(); } if (e.key === 'Enter' && chosen && !e.target.matches('[data-q]')) insert(); });
+    (into || document.body || document.documentElement).append(back); $('[data-q]').focus();
     (async () => { $('[data-count]').textContent = 'Looking for the clip-art server…'; server = await findServer(); if (server) cats = await serverCats(server); else if (source === 'server') source = 'local'; await drawTabs(); await load(); })().catch((e) => { console.error(e); $('[data-count]').textContent = 'The clip art could not be read: ' + (e.message || e); });
   }
   // an SVG drawn as a PNG (for an app that takes pictures only)
