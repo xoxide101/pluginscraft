@@ -130,6 +130,14 @@
   const TD_CSS = 'border:1px solid #999;padding:4px 8px;vertical-align:top;min-width:24px';
   // clean paste: the meaning stays (bold, italic, underline, lists, headings, links, tables, alignment), the clutter goes
   const KEEP = { P: 'p', DIV: 'p', H1: 'h1', H2: 'h2', H3: 'h3', H4: 'h3', H5: 'h3', H6: 'h3', BLOCKQUOTE: 'blockquote', PRE: 'pre', UL: 'ul', OL: 'ol', LI: 'li', TABLE: 'table', THEAD: 'tbody', TBODY: 'tbody', TFOOT: 'tbody', TR: 'tr', TD: 'td', TH: 'th', B: 'b', STRONG: 'b', I: 'i', EM: 'i', U: 'u', S: 's', STRIKE: 's', DEL: 's', SUB: 'sub', SUP: 'sup', A: 'a', BR: 'br', HR: 'hr', IMG: 'img', CODE: 'code' };
+  // safe: stored or shared HTML going into the box keeps all its formatting, but nothing that runs (scripts, frames,
+  // forms, on… handlers, javascript: links, srcdoc): a note synced from elsewhere cannot run code in this page
+  function safeHtml(src) {
+    if (src == null || src === '') return src; const doc = new DOMParser().parseFromString('<body>' + String(src) + '</body>', 'text/html');
+    doc.body.querySelectorAll('script,iframe,frame,frameset,object,embed,applet,link,meta,base,form,input,button,select,textarea,noscript,template,portal').forEach((x) => x.remove());
+    for (const e of doc.body.querySelectorAll('*')) for (const a of [...e.attributes]) { const n = a.name.toLowerCase(), v = a.value.replace(/[\u0000- ]/g, '').toLowerCase();
+      if (n.startsWith('on') || n === 'srcdoc' || n === 'formaction' || ((n === 'href' || n === 'src' || n === 'xlink:href' || n === 'action' || n === 'background' || n === 'poster') && /^(javascript|vbscript|data:text\/html)/.test(v)) || (n === 'style' && /expression\(|javascript:|behavior\s*:/i.test(a.value))) e.removeAttribute(a.name); }
+    return doc.body.innerHTML; }
   function cleanHtml(src) {
     const doc = new DOMParser().parseFromString(src, 'text/html'), out = document.createElement('div');
     const walk = (n, into) => {
@@ -362,7 +370,7 @@
         html += `<a href="${await readUrl(f)}" download="${attrEsc(f.name)}" title="${attrEsc(f.name)}">📎 ${attrEsc(f.name)} (${sizeText(f.size)})</a>&nbsp;`; said.push(f.name + ' (as a 📎 file link)');
       } catch (e) { toast(f.name + ': ' + e.message); } }
       if (!html) return;
-      if (replace) { ed.innerHTML = html; setPage(null, true); changed(); ed.focus(); } else { backSel(); document.execCommand('insertHTML', false, html); changed(); }
+      html = safeHtml(html); if (replace) { ed.innerHTML = html; setPage(null, true); changed(); ed.focus(); } else { backSel(); document.execCommand('insertHTML', false, html); changed(); }
       toast((replace ? 'Opened ' : 'Put in ') + said.join(', ') + (replace ? ' · Undo (Ctrl+Z) brings the old text back' : ''));
     }
     const DOC_OPEN = '.docx,.odt,.rtf,.html,.htm,.md,.markdown,.txt,.csv,.tsv,.json,.log,.ini,.xml,.doc,image/*';
@@ -424,7 +432,7 @@
     const DKEY = LS_PREFIX + 'craft-editor-draft-' + (opts.app || 'editor') + (opts.draftKey ? '-' + opts.draftKey : '');
     let draftT = 0; const keepDraft = () => { if (opts.drafts === false) return; clearTimeout(draftT); draftT = setTimeout(() => { try { localStorage.setItem(DKEY, JSON.stringify({ at: Date.now(), html: html() })); } catch (e) { /* full */ } }, 1500); };
     function recoverDraft() { let d0 = null; try { d0 = JSON.parse(localStorage.getItem(DKEY) || 'null'); } catch (e) { /* */ } if (!d0 || !d0.html) return toast('No kept draft yet (it is kept as you type)');
-      flush(); ed.innerHTML = d0.html; setPage(null, true); unwrapPage(); changed(); toast('The draft from ' + new Date(d0.at).toLocaleString() + ' is back · Undo (Ctrl+Z) brings this one back'); }
+      flush(); ed.innerHTML = safeHtml(d0.html); setPage(null, true); unwrapPage(); changed(); toast('The draft from ' + new Date(d0.at).toLocaleString() + ' is back · Undo (Ctrl+Z) brings this one back'); }
     function findPanel(replace) { flush(); saveSel(); const sel0 = document.getSelection().toString();
       const fi = h('input', { type: 'search', placeholder: 'Find', value: sel0 && sel0.length < 80 ? sel0 : '', style: { width: '100%', boxSizing: 'border-box' } }), ri = h('input', { type: 'text', placeholder: 'Replace with', style: { width: '100%', boxSizing: 'border-box' } }), mc = h('input', { type: 'checkbox', style: { width: 'auto' } }), info = h('div', { style: { fontSize: '12px', opacity: '.75', minHeight: '16px' } });
       const texts = () => { const out = [], w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) out.push(n); return out; };
@@ -719,7 +727,7 @@
     ed.addEventListener('keydown', key); ed.addEventListener('input', onInput); ed.addEventListener('beforeinput', onBefore); ed.addEventListener('paste', onPaste);
     ed.addEventListener('contextmenu', menu); ed.addEventListener('dragover', onDragOver); ed.addEventListener('drop', onDrop); ed.addEventListener('keydown', onKeyHelp);
     unwrapPage(); record();
-    return { ed, bar, tableBar, menubar, tools, cmd, insert: insertKind, newDoc, print: printIt, saveIt, mail: mailIt, share: shareIt, properties, find: findPanel, recoverDraft, onSave: (fn) => { opts.onSave = fn; }, rows: setRows, select: objShow, focus: () => ed.focus(), html, open: (files, replace) => insertFiles([...files], !!replace), save: saveAs, copy: copyAs, help, setHtml: (x) => { flush(); ed.innerHTML = x; setPage(null, true); unwrapPage(); changed(); }, text: () => ed.innerText,
+    return { ed, bar, tableBar, menubar, tools, cmd, insert: insertKind, newDoc, print: printIt, saveIt, mail: mailIt, share: shareIt, properties, find: findPanel, recoverDraft, onSave: (fn) => { opts.onSave = fn; }, rows: setRows, select: objShow, focus: () => ed.focus(), html, open: (files, replace) => insertFiles([...files], !!replace), save: saveAs, copy: copyAs, help, setHtml: (x) => { flush(); ed.innerHTML = safeHtml(x); setPage(null, true); unwrapPage(); changed(); }, text: () => ed.innerText,
       undo: () => go(-1), redo: () => go(1), page: () => page, setPage,
       destroy() { ed.removeEventListener('keydown', key); ed.removeEventListener('input', onInput); ed.removeEventListener('beforeinput', onBefore); ed.removeEventListener('paste', onPaste);
         ed.removeEventListener('contextmenu', menu); ed.removeEventListener('dragover', onDragOver); ed.removeEventListener('drop', onDrop); ed.removeEventListener('keydown', onKeyHelp);
@@ -728,7 +736,7 @@
   }
   function mount(el, opts) {
     opts = Object.assign({ own: true, groups: ['style', 'font', 'paragraph', 'insert', 'table', 'history', 'file'] }, opts || {}); css();
-    const ed = h('div', { class: 'cre-box', contenteditable: 'true', spellcheck: 'true', style: { height: opts.height || '' }, html: opts.html != null ? opts.html : '<p><br></p>' });
+    const ed = h('div', { class: 'cre-box', contenteditable: 'true', spellcheck: 'true', style: { height: opts.height || '' }, html: opts.html != null && opts.html !== '' ? safeHtml(opts.html) : '<p><br></p>' });
     const api = attach(ed, opts), top = h('div', { class: 'cre-wrap' }, opts.menubar === false ? null : api.menubar, api.bar, h('div', { class: 'cre-bar cre-own cre-tbar' }, api.tableBar), ed);
     el.append(top); const d = api.destroy; api.destroy = () => { d(); top.remove(); }; api.el = top; return api;
   }
@@ -909,5 +917,5 @@
     return { insertBtn, tools, here, insert, merge, split, addRow, addCol, del, chosen, focusCell, destroy, size, more, borders, lastCell: () => (last && last.isConnected ? last : null) };
   }
   const register = (id, d) => { const i = EXTRA.findIndex((x) => x.id === id); const v = Object.assign({ id, group: 'insert' }, d); if (i >= 0) EXTRA[i] = v; else EXTRA.push(v); };
-  window.CraftEditor = { v: 2, attach, mount, register, stationery: (id) => (id ? stationery(id) : STATIONERY.map((s) => ({ id: s.id, name: s.name }))), fonts: FONTS.map(([v, n]) => ({ value: v, name: n })) };
+  window.CraftEditor = { v: 2, attach, mount, register, safe: safeHtml, stationery: (id) => (id ? stationery(id) : STATIONERY.map((s) => ({ id: s.id, name: s.name }))), fonts: FONTS.map(([v, n]) => ({ value: v, name: n })) };
 })();

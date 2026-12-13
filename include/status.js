@@ -1,6 +1,6 @@
 /* written by craft-deploy/sync-includes.py: the shared parts and where every app stands */
 window.CraftIncludes = {
- "at": "2026-12-12 19:45",
+ "at": "2026-12-12 19:52",
  "parts": {
   "craft-account.js": {
    "sha256": "9533a6f123e9059e3db86dd9374beaa90f28087f7557519dbc1e1f85fa98141f",
@@ -123,7 +123,7 @@ window.CraftIncludes = {
    "bytes": 10461
   },
   "craft-editor.js": {
-   "sha256": "4ca0004b4814ec367c21e9774faf301a05e5fb1cbf3ed7b47ac29ed86ac03e4e",
+   "sha256": "e838a3d6328109a367ec53e92c74f00cdba93bdeeff360fc4394c6355dea3434",
    "history": [
     "e4276e21f5e0d1e401c91a31e2d24013b0a443d339a3df104c51d9fed33b5f71",
     "36f3e126ebf71f5e9a8be95b6aa63917748c0da6f3aff52be86c55332e923b36",
@@ -131,11 +131,12 @@ window.CraftIncludes = {
     "8036e43026650c359c3d98d76221fd8912a6539487517b558240d3ae11995c6e",
     "219f2adcdc73db6b8a8f2e5206e394d7b49757534972b455be5cd8d369e81f82",
     "f7e2555909d7136a4aa0ad2fe0f71054e57c7dece5d5b3771e706e84a51c6662",
-    "3af457fd6c91ae7a2f2be6f1f5fc1ce71922bcf23c88bfee4168a5c0b8b9fd26"
+    "3af457fd6c91ae7a2f2be6f1f5fc1ce71922bcf23c88bfee4168a5c0b8b9fd26",
+    "4ca0004b4814ec367c21e9774faf301a05e5fb1cbf3ed7b47ac29ed86ac03e4e"
    ],
-   "updated": "2026-12-12 19:45",
+   "updated": "2026-12-12 19:52",
    "about": "the Craft editor: Word-like rich text with tables, colours and paragraphs",
-   "bytes": 149476
+   "bytes": 150700
   },
   "craft-barcode.js": {
    "sha256": "17d596dc2d259b9a6b9c2126cc00b1ed3e7b1c31ebc6b3d4b2eb245c85e3dc76",
@@ -841,7 +842,7 @@ window.CraftIncludes = {
    "craft-editor.js": {
     "state": "updated",
     "where": "js/craft-editor.js",
-    "sha256": "3af457fd6c91"
+    "sha256": "4ca0004b4814"
    },
    "craft-files.js": {
     "state": "same",
@@ -1543,7 +1544,7 @@ window.CraftIncludes = {
    "craft-editor.js": {
     "state": "updated",
     "where": "js/craft-editor.js",
-    "sha256": "3af457fd6c91"
+    "sha256": "4ca0004b4814"
    },
    "craft-symbols.js": {
     "state": "same",
@@ -1594,6 +1595,11 @@ window.CraftIncludes = {
    }
   },
   "netcraft": {
+   "clipart-picker.js": {
+    "state": "same",
+    "where": "js/clipart-picker.js",
+    "sha256": "d7a016b714e3"
+   },
    "craft-account.js": {
     "state": "same",
     "where": "js/craft-account.js",
@@ -1614,10 +1620,20 @@ window.CraftIncludes = {
     "where": "js/craft-crypto.js",
     "sha256": "e94f0f5c2c2b"
    },
+   "craft-docs.js": {
+    "state": "same",
+    "where": "js/craft-docs.js",
+    "sha256": "5552baf2a210"
+   },
    "craft-edge.js": {
     "state": "same",
     "where": "js/craft-edge.js",
     "sha256": "5bab76bfcd1c"
+   },
+   "craft-editor.js": {
+    "state": "same",
+    "where": "js/craft-editor.js",
+    "sha256": "e838a3d63281"
    },
    "craft-files.js": {
     "state": "same",
@@ -1768,7 +1784,7 @@ window.CraftIncludes = {
    "craft-editor.js": {
     "state": "same",
     "where": "craft-editor.js",
-    "sha256": "4ca0004b4814"
+    "sha256": "e838a3d63281"
    },
    "craft-plugins.js": {
     "state": "same",

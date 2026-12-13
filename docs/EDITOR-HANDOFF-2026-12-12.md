@@ -166,3 +166,7 @@ a picture: the strip shows; ◧ wraps text; ½ halves it; drag the corner; click
   `api.recoverDraft()`, `api.onSave(fn)`.
 - **For Syncraft:** no need to limit `groups` any more: pass none (all sections) and the person chooses with ☰; use
   `opts.show` for the first choice. Pass `onSave` (the note's save), `draftKey` (the note id) and `app: 'syncraft'`.
+- **Safe HTML on load (later):** `mount({ html })`, `api.setHtml()`, opening a web-page file and the kept draft now go
+  through `CraftEditor.safe(html)`: all formatting stays, but scripts, frames, forms, `on…` handlers, `javascript:`
+  links and `srcdoc` go. A note synced from another device cannot run code in the page. Apps may call
+  `CraftEditor.safe()` themselves before showing stored HTML anywhere else.
