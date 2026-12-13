@@ -80,6 +80,25 @@ switch ($do) {
     if ($l['on'] && (($l['t'] ?? '') === '' || !empty($j['fresh']))) { $l['t'] = rtrim(strtr(base64_encode(random_bytes(18)), '+/', '-_'), '='); $l['at'] = time(); }
     $all[$id]['link'] = $l; jwrite('reports', $all); out(200, ['ok' => true, 'on' => $l['on'], 't' => $l['on'] ? $l['t'] : '']); }
   // 🔌 Gear: front and back drawings — your own models, which model and cards each device has, and the cables between ports
+  // 🌊 flows (daemon/flows.php): the collector's state, the switch (it opens a UDP port on this server), and the biggest talkers
+  case 'flows.state': { $b = jread('flows-beat', []); $s = jread('flows-settings', []); $hours = array_map(fn ($f) => basename($f, '.json'), glob(pc_data() . '/flows/*.json') ?: []); rsort($hours);
+    out(200, ['on' => !empty($s['on']), 'port' => (int) ($s['port'] ?? 2055), 'beat' => $b, 'alive' => time() - (int) ($b['at'] ?? 0) < 90, 'hours' => array_slice($hours, 0, 72)]); }
+  case 'flows.set': { if (($who['role'] ?? '') === 'link') out(403, ['error' => 'Not with a report link']);
+    $s = jread('flows-settings', []); if (array_key_exists('on', $j)) $s['on'] = (bool) $j['on'];
+    if (isset($j['port'])) { $p = (int) $j['port']; if ($p < 1024 || $p > 65535) out(400, ['error' => 'A port from 1024 to 65535 (2055 is the usual one)']); $s['port'] = $p; }
+    jwrite('flows-settings', $s); pc_log('flows-log', ['did' => !empty($s['on']) ? 'on' : 'off', 'port' => (int) ($s['port'] ?? 2055), 'by' => (string) ($who['name'] ?? '')], 100);
+    out(200, ['on' => !empty($s['on']), 'port' => (int) ($s['port'] ?? 2055)]); }
+  case 'flows.top': { $hours = max(1, min(72, (int) ($j['hours'] ?? 1))); $by = (string) ($j['by'] ?? 'pairs'); $ip = (string) ($j['ip'] ?? ''); $all = [];
+    for ($h = 0; $h < $hours; $h++) { $f = pc_data() . '/flows/' . gmdate('Y-m-d-H', time() - $h * 3600) . '.json'; if (!is_file($f)) continue;
+      foreach ((array) json_decode((string) file_get_contents($f), true) as $k => $a) { [$src, $dst, $proto, $svc] = array_pad(explode('|', (string) $k), 4, '');
+        if ($ip !== '' && $src !== $ip && $dst !== $ip) continue;
+        $keys = $by === 'talkers' ? [$src, $dst] : ($by === 'ports' ? ["$proto|$svc"] : ($by === 'protocols' ? [$proto] : ["$src|$dst|$proto|$svc"]));
+        foreach ($keys as $kk) { $o = &$all[$kk]; $o = [($o[0] ?? 0) + $a[0], ($o[1] ?? 0) + $a[1], ($o[2] ?? 0) + $a[2]]; unset($o); } } }
+    uasort($all, fn ($x, $y) => $y[0] <=> $x[0]); $total = array_sum(array_column($all, 0));
+    $rows = []; foreach (array_slice($all, 0, 200, true) as $k => $a) { $p = explode('|', (string) $k);
+      $rows[] = ['key' => (string) $k, 'bytes' => $a[0], 'packets' => $a[1], 'flows' => $a[2]] + ($by === 'pairs' ? ['src' => $p[0], 'dst' => $p[1] ?? '', 'proto' => (int) ($p[2] ?? 0), 'port' => (int) ($p[3] ?? 0)]
+        : ($by === 'ports' ? ['proto' => (int) $p[0], 'port' => (int) ($p[1] ?? 0)] : ($by === 'protocols' ? ['proto' => (int) $p[0]] : ['ip' => $p[0]]))); }
+    out(200, ['hours' => $hours, 'by' => $by, 'total' => $total, 'rows' => $rows]); }
   // 📜 syslog: what craft-net's syslog part kept (data/syslog/<day>.jsonl), newest first, filtered
   case 'syslog.state': { $b = jread('syslog-beat', []); $days = [];
     foreach (glob(__DIR__ . '/../data/syslog/*.jsonl') ?: [] as $f) if (preg_match('/(\d{4}-\d\d-\d\d)\.jsonl$/', $f, $m)) $days[] = ['day' => $m[1], 'size' => filesize($f)];
