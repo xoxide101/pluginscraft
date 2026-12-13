@@ -157,7 +157,18 @@ function ident_proxmox(array $hosts): array {
     try {
       $st = pve_get($h, '/cluster/status'); $cl = '';   // a cluster names itself in the same list (type cluster); a lone node has none
       foreach ($st as $n) if (($n['type'] ?? '') === 'cluster' && !empty($n['name'])) $cl = (string) $n['name'];
-      foreach ($st as $n) if (($n['type'] ?? '') === 'node' && !empty($n['ip'])) $nodes[(string) $n['ip']] = ['name' => (string) $n['name'], 'online' => !empty($n['online']), 'via' => $where, 'cluster' => $cl];
+      foreach ($st as $n) if (($n['type'] ?? '') === 'node' && !empty($n['ip']) && !isset($nodes[(string) $n['ip']])) {
+        $node = ['name' => (string) $n['name'], 'online' => !empty($n['online']), 'via' => $where, 'cluster' => $cl];
+        // the node itself (PVEAuditor may read it): version, CPU, memory, load, uptime
+        if ($node['online']) try { $ns = pve_get($h, '/nodes/' . rawurlencode($node['name']) . '/status');
+          $ci = (array) ($ns['cpuinfo'] ?? []); $mem = (array) ($ns['memory'] ?? []); $rfs = (array) ($ns['rootfs'] ?? []);
+          $node['pve'] = ['version' => preg_replace('~^pve-manager/([\d.]+).*$~', '$1', (string) ($ns['pveversion'] ?? '')), 'kernel' => preg_replace('~^Linux (\S+).*$~', '$1', (string) ($ns['kversion'] ?? '')),
+            'cpuModel' => trim((string) ($ci['model'] ?? '')), 'cores' => (int) ($ci['cpus'] ?? 0), 'sockets' => (int) ($ci['sockets'] ?? 0), 'cpuPct' => round(100 * (float) ($ns['cpu'] ?? 0), 1),
+            'ramTotal' => (int) ($mem['total'] ?? 0), 'ramUsed' => (int) ($mem['used'] ?? 0), 'rootTotal' => (int) ($rfs['total'] ?? 0), 'rootUsed' => (int) ($rfs['used'] ?? 0),
+            'load' => implode(' ', array_slice((array) ($ns['loadavg'] ?? []), 0, 3)), 'uptime' => (int) ($ns['uptime'] ?? 0)];
+        } catch (Throwable $e) { /* the list still has the node */ }
+        $nodes[(string) $n['ip']] = $node;
+      }
       foreach (pve_get($h, '/cluster/resources?type=vm') as $v) {
         $type = (string) ($v['type'] ?? ''); if (!in_array($type, ['qemu', 'lxc'], true)) continue;
         $vmid = (int) $v['vmid']; $node = (string) $v['node'];
@@ -168,7 +179,8 @@ function ident_proxmox(array $hosts): array {
           if (!preg_match('/([0-9A-F]{2}(?::[0-9A-F]{2}){5})/i', (string) $val, $m)) continue;
           $ipc = preg_match('/(?:^|,)ip=([\d.]+)/', (string) $val, $mm) ? $mm[1] : '';
           $vms[strtolower($m[1])] = ['name' => (string) ($v['name'] ?? "VM $vmid"), 'vmid' => $vmid, 'kind' => $type === 'lxc' ? 'container' : 'vm', 'node' => $node,
-            'status' => (string) ($v['status'] ?? ''), 'os' => PVE_OS[$os] ?? $os, 'nic' => (string) $k, 'ip' => $ipc, 'tags' => (string) ($v['tags'] ?? ''), 'via' => $where];
+            'status' => (string) ($v['status'] ?? ''), 'os' => PVE_OS[$os] ?? $os, 'nic' => (string) $k, 'ip' => $ipc, 'tags' => (string) ($v['tags'] ?? ''), 'via' => $where,
+            'cpus' => (int) ($v['maxcpu'] ?? 0), 'ram' => (int) ($v['maxmem'] ?? 0), 'ramUsed' => (int) ($v['mem'] ?? 0), 'disk' => (int) ($v['maxdisk'] ?? 0), 'cpuPct' => round(100 * (float) ($v['cpu'] ?? 0), 1), 'uptime' => (int) ($v['uptime'] ?? 0)];
         }
       }
     } catch (Throwable $e) { $errors[] = "$where: " . $e->getMessage(); }
@@ -304,11 +316,13 @@ function ident_for(array $d, ?array $id = null, ?array $dhcp = null): ?array {
   $mac = strtolower((string) ($d['mac'] ?? '')); $ip = (string) ($d['ip'] ?? ''); $o = ['how' => []];
   $vm = $mac !== '' ? ($id['proxmox']['vms'][$mac] ?? null) : null;
   if ($vm) { $o['name'] = $vm['name']; $o['kind'] = $vm['kind']; $o['node'] = $vm['node']; $o['vmid'] = $vm['vmid']; $o['running'] = $vm['status'] === 'running'; if ($vm['os'] !== '') $o['os'] = $vm['os'];
+    $o['vm'] = array_intersect_key($vm, array_flip(['cpus', 'ram', 'ramUsed', 'disk', 'cpuPct', 'uptime', 'status', 'tags']));
     $o['how'][] = ['Proxmox', ($vm['kind'] === 'container' ? 'container' : 'VM') . " {$vm['vmid']} “{$vm['name']}” on {$vm['node']}" . ($vm['status'] ? " ({$vm['status']})" : '') . ($vm['os'] !== '' ? ", {$vm['os']}" : '')]; }
   $node = $id['proxmox']['nodes'][$ip] ?? null;
   if ($node) { $o['name'] = $o['name'] ?? $node['name']; $o['kind'] = 'hypervisor'; $o['node'] = $node['name']; if (!empty($node['cluster'])) $o['cluster'] = $node['cluster'];
+    if (!empty($node['pve'])) $o['pve'] = $node['pve'];
     // its guests: every VM and container Proxmox runs on this node (running or not)
-    $g = []; foreach ((array) ($id['proxmox']['vms'] ?? []) as $mac => $v) if (($v['node'] ?? '') === $node['name']) $g[$v['vmid']] = ['name' => $v['name'], 'vmid' => $v['vmid'], 'kind' => $v['kind'], 'status' => $v['status'], 'mac' => $mac, 'os' => $v['os']];
+    $g = []; foreach ((array) ($id['proxmox']['vms'] ?? []) as $mac => $v) if (($v['node'] ?? '') === $node['name']) $g[$v['vmid']] = ['name' => $v['name'], 'vmid' => $v['vmid'], 'kind' => $v['kind'], 'status' => $v['status'], 'mac' => $mac, 'os' => $v['os'], 'ip' => $v['ip'] ?? '', 'cpus' => $v['cpus'] ?? 0, 'ram' => $v['ram'] ?? 0, 'disk' => $v['disk'] ?? 0, 'uptime' => $v['uptime'] ?? 0];
     ksort($g); $o['guests'] = array_values($g);
     $o['how'][] = ['Proxmox', "the Proxmox host “{$node['name']}”: " . count(array_filter($g, fn ($x) => $x['kind'] === 'vm')) . ' VMs, ' . count(array_filter($g, fn ($x) => $x['kind'] === 'container')) . ' containers']; }
   $md = $id['mdns'][$ip] ?? null;
