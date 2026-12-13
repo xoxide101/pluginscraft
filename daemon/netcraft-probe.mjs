@@ -23,7 +23,7 @@ import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const VERSION = '0.6';
+const VERSION = '0.7';
 const PORT = Number(process.env.PORT) || 7077;
 const HOST_RE = /^[a-z0-9._:-]{1,253}$/i;
 const MAC_RE = /^[0-9a-f]{2}(?:[:-]?[0-9a-f]{2}){5}$/i;
@@ -636,6 +636,8 @@ const SSH_SCRIPT = [
   "echo @@dt; [ -r /proc/device-tree/model ] && { tr -d '\\000' < /proc/device-tree/model; echo; tr -d '\\000' < /proc/device-tree/serial-number 2>/dev/null; echo; }",
   'echo @@virt; systemd-detect-virt 2>/dev/null; [ -f /proc/1/cgroup ] && grep -qa -e docker -e lxc /proc/1/cgroup && echo container',
   'echo @@pve; pveversion 2>/dev/null',
+  // the containers (read-only list): Docker in the PATH, else QNAP Container Station's or Synology Container Manager's own copy
+  'echo @@docker; D=$(command -v docker 2>/dev/null); for p in /share/*/.qpkg/container-station/bin/docker /var/packages/ContainerManager/target/usr/bin/docker /var/packages/Docker/target/usr/bin/docker /usr/local/bin/docker; do [ -z "$D" ] && [ -x "$p" ] && D=$p; done; if [ -n "$D" ]; then $D ps -a --format "{{json .}}" 2>/dev/null || sudo -n $D ps -a --format "{{json .}}" 2>/dev/null || echo "@@nodocker"; fi | head -300',
   'echo @@dmidecode; if [ "$(id -u)" = 0 ]; then dmidecode -t 0,1,2,3,4,17 2>/dev/null | head -600; else sudo -n dmidecode -t 0,1,2,3,4,17 2>/dev/null | head -600; fi',
   'echo @@end',
 ].join('\n');

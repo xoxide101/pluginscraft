@@ -97,8 +97,13 @@ function ssh_read(array $e): array {
     'os' => array_filter(['name' => $os['PRETTY_NAME'] ?? '', 'kernel' => trim((string) ($x['uname'] ?? '')), 'proxmox' => trim((string) ($x['pve'] ?? '')),
       'virtual' => trim(str_replace("\n", ' ', (string) ($x['virt'] ?? ''))), 'uptimeS' => $up]), 'filesystems' => array_slice($fs, 0, 40),
     'rootOnly' => ($sys['SerialNumber'] ?? '') === '' && $dmi === ''];
+  $ct = []; $dockerNo = array_key_exists('nodocker', $x);   // the containers (docker ps -a, one JSON line each); a "@@nodocker" section = Docker is there, this user may not ask it
+  foreach (preg_split('/\r?\n/', trim((string) ($x['docker'] ?? ''))) as $l) { $c = json_decode($l, true); if (!is_array($c) || empty($c['Names'])) continue;
+    $ct[] = ['name' => mb_substr((string) $c['Names'], 0, 80), 'image' => mb_substr((string) ($c['Image'] ?? ''), 0, 120), 'state' => mb_substr((string) ($c['State'] ?? ''), 0, 20),
+      'status' => mb_substr((string) ($c['Status'] ?? ''), 0, 60), 'ports' => mb_substr((string) ($c['Ports'] ?? ''), 0, 200), 'id' => substr((string) ($c['ID'] ?? ''), 0, 12)]; }
+  if ($ct || $dockerNo) { $inv['containers'] = array_slice($ct, 0, 200); $inv['containersAt'] = time(); if ($dockerNo) $inv['containersNote'] = 'Docker is there, but this login may not list its containers (needs the docker group, root, or sudo without a password)'; }
   $inv['said'] = trim(implode(' ', array_filter([$sys['Manufacturer'] ?? '', $sys['Model'] ?? '']))) ?: 'read';
-  $inv['said'] .= ' · ' . ($inv['os']['name'] ?? 'Linux') . (count($disks) ? ' · ' . count($disks) . ' disk(s)' : '') . ($inv['rootOnly'] ? ' · serials need root (or sudo for dmidecode)' : '');
+  $inv['said'] .= ' · ' . ($inv['os']['name'] ?? 'Linux') . (count($disks) ? ' · ' . count($disks) . ' disk(s)' : '') . ($ct ? ' · ' . count($ct) . ' container(s)' : ($dockerNo ? ' · Docker: no rights' : '')) . ($inv['rootOnly'] ? ' · serials need root (or sudo for dmidecode)' : '');
   return $inv;
 }
 
