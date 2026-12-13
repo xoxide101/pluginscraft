@@ -48,19 +48,32 @@
   function css() {
     if (cssDone) return; cssDone = true; const s = document.createElement('style');
     s.textContent = `.cre-bar{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.cre-bar.cre-own button{cursor:pointer}
 .cre-g{display:inline-flex;flex-wrap:wrap;gap:3px;align-items:center}
-.cre-own button,.cre-own select{font:12.5px system-ui,sans-serif;color:inherit;background:rgba(127,127,127,.12);border:1px solid rgba(127,127,127,.4);border-radius:6px;padding:3px 7px;cursor:pointer;min-height:26px}
-.cre-own button:hover{background:rgba(127,127,127,.25)}
 .cre-box{min-height:220px;padding:10px 12px;border:1px solid rgba(127,127,127,.45);border-radius:8px;outline:none;background:#fff;color:#111;font:14px Arial,Helvetica,sans-serif;line-height:1.4;overflow:auto}
-.cre-box table td,.cre-box table th{min-width:24px}
+.cre-box table td,.cre-box table th{min-width:24px;overflow-wrap:anywhere}
+.cre-box table{max-width:100%}
 .cre-pop{position:fixed;z-index:2147483000;background:#1d1f26;color:#e8e8ea;border:1px solid rgba(127,127,127,.5);border-radius:10px;padding:8px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .cre-pop button{font:12.5px system-ui,sans-serif;color:inherit;background:rgba(127,127,127,.15);border:1px solid rgba(127,127,127,.45);border-radius:6px;padding:4px 9px;cursor:pointer}
 .cre-pop input{font:13px system-ui,sans-serif;width:100%;box-sizing:border-box;padding:5px 7px;border-radius:6px;border:1px solid rgba(127,127,127,.5);background:rgba(127,127,127,.12);color:inherit}
 .cre-lbl{margin-left:3px}
+.cre-bar.cre-own{gap:4px;padding:4px;border:1px solid rgba(127,127,127,.28);border-radius:10px;background:rgba(127,127,127,.05)}
+.cre-own .cre-g{gap:2px;padding:2px;border-radius:8px;background:rgba(127,127,127,.09);flex-wrap:nowrap}
+.cre-own.cre-tiny .cre-g,.cre-own .cre-table,.cre-own .cre-insert{flex-wrap:wrap}
+.cre-bar{min-width:0;max-width:100%}.cre-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0}
+.cre-bar.cre-own button,.cre-bar.cre-own select{box-sizing:border-box!important;width:auto!important;flex:0 0 auto!important;height:26px!important;min-height:0!important;margin:0!important;padding:0 7px!important;line-height:1!important;font:12.5px system-ui,sans-serif!important;color:inherit!important;border-radius:6px!important;box-shadow:none!important}
+.cre-bar.cre-own button{background:transparent!important;border:1px solid transparent!important;display:inline-flex!important;align-items:center;justify-content:center;gap:0;min-width:26px!important}
+.cre-bar.cre-own button:hover:not(:disabled){background:rgba(127,127,127,.22)!important;border-color:rgba(127,127,127,.4)!important}
+.cre-bar.cre-own button:focus-visible,.cre-bar.cre-own select:focus-visible{outline:2px solid #22d3ee!important;outline-offset:0}
+.cre-bar.cre-own select{background:rgba(127,127,127,.12)!important;border:1px solid rgba(127,127,127,.38)!important;max-width:132px!important;padding:0 4px!important}
+.cre-bar.cre-own.cre-narrow button,.cre-bar.cre-own.cre-narrow select{height:24px!important;padding:0 5px!important;font-size:12px!important}
+.cre-bar.cre-own.cre-narrow select{max-width:96px!important}
+.cre-bar.cre-own.cre-tiny button,.cre-bar.cre-own.cre-tiny select{height:22px!important;padding:0 3px!important;font-size:11.5px!important;min-width:22px!important}
+.cre-bar.cre-own.cre-tiny select{max-width:68px!important}
+.cre-own .cre-table b{padding:0 4px}
+.cre-bar.cre-own.cre-tbar{border:0!important;padding:0!important;background:none!important}
 .cre-bar.cre-narrow .cre-lbl{display:none}
 .cre-bar.cre-narrow{gap:3px 5px}.cre-bar.cre-narrow .cre-g{gap:2px}
-.cre-own.cre-narrow button,.cre-own.cre-narrow select{padding:2px 5px;min-height:24px;font-size:12px}
-.cre-own.cre-tiny button,.cre-own.cre-tiny select{padding:1px 3px;min-height:22px;font-size:11.5px;border-radius:5px}
 .cre-bar.cre-narrow select{max-width:96px}.cre-bar.cre-tiny select{max-width:68px}
 .cre-box img{max-width:100%}
 .cre-menu{position:fixed;z-index:2147483001;min-width:230px;max-width:300px;max-height:calc(100vh - 16px);overflow:auto;padding:4px;font:13px system-ui,sans-serif}
@@ -216,7 +229,7 @@
       if (!window.CraftColorTool) { const i = h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(value) ? value : '#000000', title: o.title || 'Colour', style: { width: '34px', padding: '0' }, onmousedown: saveSel }); i.onchange = () => onPick(i.value, { hex: i.value }); return i; }
       const sw = h('i', { style: { display: 'inline-block', width: '14px', height: '14px', borderRadius: '3px', border: '1px solid rgba(127,127,127,.6)', background: value, verticalAlign: 'middle' } });
       const b = h('button', { type: 'button', title: o.title || 'Colour', onmousedown: (e) => { e.preventDefault(); flush(); saveSel(); },
-        onclick: async () => { const c = await window.CraftColorTool.open(Object.assign({ anchor: b, value: /^#/.test(cur) ? cur : '#000000', alpha: false, toast }, o.tool || {})); if (!c) return; cur = c.auto ? (o.auto || '#000000') : c.extra ? (c.back || cur) : c.hex; sw.style.background = cur; onPick(cur, c); } },
+        onclick: async () => { const c = await window.CraftColorTool.open(Object.assign({ anchor: b, value: /^#/.test(cur) ? cur : '#000000', alpha: false, toast, into: opts.into && opts.into.isConnected ? opts.into : undefined }, o.tool || {})); if (!c) return; cur = c.auto ? (o.auto || '#000000') : c.extra ? (c.back || cur) : c.hex; sw.style.background = cur; onPick(cur, c); } },
         o.label ? h('span', { style: { marginRight: '3px' } }, o.label) : null, sw, h('span', { style: { fontSize: '9px', opacity: '.7', marginLeft: '3px' } }, '▼'));
       Object.defineProperty(b, 'value', { get: () => cur, set: (v) => { cur = v; sw.style.background = v; } });
       return b;
@@ -282,7 +295,7 @@
         backSel(); document.execCommand('insertHTML', false, `<img src="${src}" width="${w}" height="${hh}" alt="${String(made.value || '').replace(/[<>"&]/g, ' ').slice(0, 120)}" style="width:${w}px;height:${hh}px">`); changed();
       } catch (e) { toast('The barcode could not be put in: ' + e.message); } } });
     }
-    const tools = { ed, host, escKey, cmd, clipart, barcode, styleSel, changeCase, saveSel, backSel, blocks, eachBlock, changed, flush, undo: () => go(-1), redo: () => go(1), ask, toast, btn, list, colour, sep, h, cleanHtml, paintBg };
+    const tools = { tableWidth: opts.tableWidth, ed, host, escKey, cmd, clipart, barcode, styleSel, changeCase, saveSel, backSel, blocks, eachBlock, changed, flush, undo: () => go(-1), redo: () => go(1), ask, toast, btn, list, colour, sep, h, cleanHtml, paintBg };
     const tk = tableKit(ed, tools), G = (id, ...kids) => { const g = h('span', { class: (opts.groupClass || 'cre-g') + ' cre-' + id }, ...kids); for (const x of EXTRA.filter((x) => x.group === id)) { try { const el = x.make(tools); if (el) g.append(el); } catch (e) { console.warn('CraftEditor tool ' + x.id, e); } } return g; };
     const bar = h('div', { class: 'cre-bar' + (opts.own ? ' cre-own' : '') });
     if (has('style')) bar.append(G('style',
@@ -370,7 +383,27 @@
       list('Save as: download the text as a file. Web page, Word (.doc), rich text (.rtf for WordPad and older programs), text only, Markdown', '💾 Save as', SAVE, (v) => saveAs(v)),
       list('Copy all of it: with its formatting (for Word or a mail), as text only, as HTML code or as RTF code', '⧉ Copy', [['rich', 'With formatting (Word, mail)'], ['text', 'Text only'], ['html', 'HTML code'], ['rtf', 'RTF code']], copyAs),
       list('Change all of it: make it text only (every format goes), or clean it (fonts and clutter go; bold, lists, tables, links stay)', '⇄ Change', [['text', 'Make it text only'], ['clean', 'Clean it']], change)));
-    bar.append(btn('?', 'Help: what every button does and how to use it (F1)', () => help()));
+    // ---- ☰ sections: every part of the bar can be switched on and off by the person (remembered for this app), with ready-made sets
+    const SECTIONS = [['style', 'Style', 'Paragraph style, font, size, case, letter spacing'], ['font', 'Font', 'Bold, italic, underline, strike, raised and lowered, text colour, highlight'], ['paragraph', 'Paragraph', 'Alignment, indent, line spacing, shading, bullets, numbering, quote'],
+      ['insert', 'Insert', 'Line, link, picture, clip art, document, table, symbols, emoji, barcode, date, background'], ['table', 'Table tools', 'Rows, columns, merge, split, borders, header (while the cursor is in a table)'], ['history', 'Undo and paste', 'Clear formatting, undo, redo, how pasting works'], ['file', 'File', 'Open, save as (web page, Word, RTF, text, Markdown), copy, make it text only']].filter(([k]) => has(k));
+    const PRESETS = [['all', 'Everything', SECTIONS.map(([k]) => k)], ['writing', 'Writing', ['style', 'font', 'paragraph', 'history']], ['mail', 'Mail', ['style', 'font', 'paragraph', 'insert', 'table', 'history']], ['simple', 'Simple', ['font', 'paragraph', 'history']]];
+    const SKEY = LS_PREFIX + 'craft-editor-sections'; let shown = null; try { shown = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch (e) { /* */ }
+    if (!Array.isArray(shown)) shown = opts.show ? (typeof opts.show === 'string' ? opts.show.split(',').map((x) => x.trim()) : opts.show) : SECTIONS.map(([k]) => k);
+    const groupEl = (k) => bar.querySelector(':scope > .cre-' + k);
+    function showSections(list, keep) { shown = list.filter((k) => SECTIONS.some(([x]) => x === k)); for (const [k] of SECTIONS) { const on = shown.includes(k); if (k === 'table') { tableBar.dataset.off = on ? '' : '1'; if (!on) tableBar.style.display = 'none'; } else { const g = groupEl(k); if (g) g.style.display = on ? '' : 'none'; } }
+      if (keep !== false) { try { localStorage.setItem(SKEY, JSON.stringify(shown)); } catch (e) { /* */ } } }
+    function sectionsPanel(anchor) {
+      let unEsc = () => {}; const pop = h('div', { class: 'cre-pop', style: { display: 'grid', gap: '6px', width: '300px', font: '13px system-ui,sans-serif' } }), close = () => { pop.remove(); unEsc(); document.removeEventListener('pointerdown', out, true); }, out = (e) => { if (!pop.contains(e.target)) close(); };
+      const boxes = SECTIONS.map(([k, n, tip]) => { const c = h('input', { type: 'checkbox', style: { width: 'auto', height: 'auto', flex: '0 0 auto', margin: '3px 0 0', padding: '0' } }); c.checked = shown.includes(k); c.onchange = () => showSections(SECTIONS.map(([x]) => x).filter((x) => (x === k ? c.checked : shown.includes(x)))); return h('label', { title: tip, style: { display: 'flex', gap: '8px', alignItems: 'flex-start', cursor: 'pointer', textAlign: 'left', width: '100%', margin: '0', padding: '2px 0' } }, c, h('span', { style: { flex: '1', minWidth: '0' } }, h('b', { style: { fontWeight: '600' } }, n), h('div', { style: { fontSize: '11.5px', opacity: '.7' } }, tip))); });
+      const sets = h('div', { style: { display: 'flex', gap: '4px', flexWrap: 'wrap' } }, ...PRESETS.map(([id, n, list]) => h('button', { type: 'button', title: 'Show: ' + list.map((k) => (SECTIONS.find(([x]) => x === k) || [, k])[1]).join(', '), onclick: () => { showSections(list); boxes.forEach((l, i) => { l.querySelector('input').checked = shown.includes(SECTIONS[i][0]); }); } }, n)));
+      pop.append(h('b', null, '☰ Which tools show'), h('div', { style: { fontSize: '11.5px', opacity: '.75' } }, 'Tick the sections you want on the bar. Kept for this app in this browser. The right-click menu and the keys always work.'), sets, ...boxes,
+        h('div', { style: { display: 'flex', justifyContent: 'flex-end' } }, h('button', { type: 'button', onclick: close }, 'Close')));
+      host().append(pop); unEsc = escKey(close); const r0 = anchor.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(innerWidth - 310, r0.right - 300)) + 'px'; pop.style.top = Math.min(innerHeight - pop.offsetHeight - 8, r0.bottom + 4) + 'px';
+      setTimeout(() => document.addEventListener('pointerdown', out, true));
+    }
+    const tail = h('span', { class: (opts.groupClass || 'cre-g') + ' cre-tail' });
+    if (opts.sections !== false && SECTIONS.length > 1) { const sb = btn('☰', 'Sections: choose which tools show on the bar (Everything, Writing, Mail, Simple, or your own mix)', () => sectionsPanel(sb)); tail.append(sb); }
+    tail.append(btn('?', 'Help: what every button does and how to use it (F1)', () => help())); bar.append(tail);
     // ---- 🎨 the background panel: the page, the table or the chosen cells; a colour or a picture
     function bgPanel() {
       saveSel(); const inNow = tk.here(), cell = inNow || tk.lastCell(), tb = cell && cell.closest('table'), cells = tb ? tk.chosen(tb) : [];
@@ -401,6 +434,7 @@
     }
     for (const g of new Set(EXTRA.map((x) => x.group))) if (!['style', 'font', 'paragraph', 'insert', 'table', 'history'].includes(g) && (has(g) || opts.allExtra !== false)) bar.append(G(g));   // (an app's own group)
     const tableBar = has('table') ? tk.tools : h('span');
+    setTimeout(() => showSections(shown, false));   // (the sections chosen before: after the bar is built)
     let shiftV = false;
     const key = (e) => { if (!(e.ctrlKey || e.metaKey) || e.altKey) return; const k = e.key.toLowerCase();
       if (k === 'z' && !e.shiftKey) { e.preventDefault(); return go(-1); } if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); return go(1); }
@@ -454,6 +488,7 @@
         strip(['AB', 'UPPERCASE', () => changeCase('upper')], ['ab', 'lowercase', () => changeCase('lower')], ['Ab', 'Title Case', () => changeCase('title')], ['A.', 'Sentence case', () => changeCase('sentence')], ['🔗', 'Link…', link]));
       if (inTable && has('table')) { tk.focusCell(cell); const many = tk.chosen(cell.closest('table')).length > 1;
         add(line(), head('Table'), strip(['⬆+', 'Insert a row above', () => tk.addRow(false)], ['⬇+', 'Insert a row below', () => tk.addRow(true)], ['⬅+', 'Insert a column left', () => tk.addCol(false)], ['➡+', 'Insert a column right', () => tk.addCol(true)], many ? ['⧉', 'Merge the chosen cells', () => tk.merge()] : ['⊟', 'Split the cell', () => tk.split()]),
+          strip(['100%', 'Fit the note', () => tk.size('fit')], ['−10%', 'Fit less 10%, centred', () => tk.size('fit90')], ['↔', 'Fit the contents', () => tk.size('contents')], ['║', 'Even column widths', () => tk.size('even')], ['A→Z', 'Sort by this column', () => tk.more('sortup')], ['▤▤', 'Banded rows on / off', () => tk.more('band')]),
           strip(['✕ row', 'Delete the row(s)', () => tk.del('row')], ['✕ col', 'Delete the column(s)', () => tk.del('col')], ['✕ ▦', 'Delete the whole table', () => tk.del('table')])); }
       if (has('insert')) add(line(), head('Insert'), strip(['🖼', 'Picture from your computer', () => chooseFiles('image/*', true, insertPics)], ['❀', 'Clip art', clipIn], ['📄', 'Document: a file’s contents (Word, RTF, text…)', () => chooseFiles('', true, (f) => insertFiles(f, false))], has('table') ? ['⊞', 'A table (3 × 3)', () => tk.insert(3, 3)] : null, ['―', 'A line across', () => cmd('insertHorizontalRule')], ['Ω', 'Symbols', () => symbols('dingbat')], ['😊', 'Emoji', () => symbols('emoji')], ['📅', 'Today’s date', () => { document.execCommand('insertText', false, DATES()[0][0]); changed(); }]));
       add(line(), item('?', 'Help: every tool, how to use it', () => help(), 'F1'), h('div', { class: 'cre-mh', style: { textTransform: 'none', letterSpacing: '0' } }, 'Shift+right-click: the browser’s own menu (spelling)'));
@@ -474,7 +509,7 @@
       ['Paragraph', [['Align', 'Left (Ctrl+L), centre (Ctrl+E), right (Ctrl+R), justify (Ctrl+J).'], ['⇤ ⇥', 'Move the paragraph in or out.'], ['↕ Lines', 'Line spacing, and space after paragraphs.'], ['▦', 'Shading: a colour behind the whole paragraph or cell.'], ['•• 1. ❝', 'Bullets, numbering, a quote.']]],
       ['Insert', [['― 🔗', 'A line across; a link (choose words first, then give the web address).'], ['🖼 Picture', 'Pictures from your computer. Big ones are made smaller to fit. Or drop them on the text, or paste them (Ctrl+V). Right-click a picture: size (S M L, page wide), wrap (text beside it, centred), description, delete.'], ['❀ Clip art', 'The clip-art library: the clip-art server, this browser, My pictures.'], ['📄 Document', 'A file’s contents at the cursor: Word (.docx), OpenDocument (.odt), rich text (.rtf), web page, Markdown, text, CSV / TSV (as a table), JSON. Any other file goes in as a 📎 link someone can click to save. Or drop files on the text.'], ['⊞ Table', 'Point at the size and click; “any size” for bigger ones.'], ['Ω 😊', 'Symbols and emoji.'], ['▥ Barcode', 'A barcode or QR code, put in as a picture (only where BarcodeCraft’s engine is).'], ['📅 Date', 'Today’s date or the time, as text.'], ['🎨 Background', 'A colour, a picture or stationery behind the page, a table or the chosen cells.']]],
       ['File', [['📂 Open', 'Replace the text with a file (the same kinds as Document). Undo (Ctrl+Z) brings the old text back.'], ['💾 Save as', 'Download it as a web page, Word (.doc), rich text (.rtf: WordPad and older programs), text only or Markdown.'], ['⧉ Copy', 'All of it with its formatting (paste it into Word or a mail), as text only, as HTML code or as RTF code.'], ['⇄ Change', 'Make it all text only (every format goes), or clean it (fonts and clutter go; bold, lists, tables and links stay).']]],
-      ['Table (the cursor in a table)', [['⬆+ ⬇+ ⬅+ ➡+', 'A row above or below, a column left or right.'], ['⧉ ⊟', 'Merge the cells you dragged across; split a cell.'], ['▢ ▤ ↕', 'Borders and width; a header row; where the text sits in the cell. Drag a cell’s right edge for the column width. Tab: the next cell (adds a row at the end).']]],
+      ['Table (the cursor in a table)', [['⬆+ ⬇+ ⬅+ ➡+', 'A row above or below, a column left or right.'], ['⧉ ⊟', 'Merge the cells you dragged across; split a cell.'], ['⇲ Size', 'Fit the note (100%), fit less 10% (90%, centred), three quarters, half, fit the contents, even column widths; place it left, centred or right. A table never grows past the note, and long words wrap. New tables take the width chosen under the size grid.'], ['▢ ▤ ↕', 'Borders (all, thick, dashed, outside, box, rows, none); a header row; where the text sits in the cell. Drag a cell’s right edge for the column width. Tab: the next cell (adds a row at the end).'], ['⚙ More', 'Cell padding, banded rows, a header column, cell text left / centred / right, sort by the column the cursor is in, copy for Excel or as CSV, turn the table back into text.']]],
       ['Undo and pasting', [['↶ ↷', 'Undo (Ctrl+Z) and redo (Ctrl+Y): typing, tables, shading, backgrounds.'], ['📋 Paste', 'Clean (bold, lists, tables and links stay; fonts and clutter go), keep everything, or text only. Ctrl+Shift+V is always text only. Rich text (RTF) from WordPad and the like is kept as formatting.'], ['⌫', 'Clear formatting on the chosen words.']]],
       ['Right-click', [['Menu', 'Right-click the text for cut, copy, paste, paste as text only, the chosen words’ formatting and case, a link (open, change, remove), a picture (size, wrap, delete), table rows and columns, and insert. Shift+right-click: the browser’s own menu with spelling suggestions.'], ['Keys', 'In the menu: ↑ ↓ to move, Enter to choose, Esc to close.']]],
     ];
@@ -502,9 +537,9 @@
         closeMenu(); if (helpEl) helpEl.remove(); if (ro) ro.disconnect(); tk.destroy(); bar.remove(); tableBar.remove(); } };
   }
   function mount(el, opts) {
-    opts = Object.assign({ own: true }, opts || {}); css();
+    opts = Object.assign({ own: true, groups: ['style', 'font', 'paragraph', 'insert', 'table', 'history', 'file'] }, opts || {}); css();
     const ed = h('div', { class: 'cre-box', contenteditable: 'true', spellcheck: 'true', style: { height: opts.height || '' }, html: opts.html != null ? opts.html : '<p><br></p>' });
-    const api = attach(ed, opts), top = h('div', { style: { display: 'grid', gap: '6px' } }, api.bar, h('div', { class: 'cre-bar cre-own' }, api.tableBar), ed);
+    const api = attach(ed, opts), top = h('div', { class: 'cre-wrap' }, api.bar, h('div', { class: 'cre-bar cre-own cre-tbar' }, api.tableBar), ed);
     el.append(top); const d = api.destroy; api.destroy = () => { d(); top.remove(); }; api.el = top; return api;
   }
 
@@ -546,7 +581,7 @@
     }
     function insert(rows, cols) {
       const tds = Array.from({ length: cols }, () => `<td style="${TD_CSS}"><br></td>`).join(''), id = 'cre' + Date.now();
-      ed.focus(); document.execCommand('insertHTML', false, `<table data-new="${id}" style="border-collapse:collapse;width:100%;margin:6px 0"><tbody>${Array.from({ length: rows }, () => '<tr>' + tds + '</tr>').join('')}</tbody></table><p><br></p>`);
+      ed.focus(); document.execCommand('insertHTML', false, `<table data-new="${id}" style="border-collapse:collapse;max-width:100%;${SIZES[newWidth()] || SIZES.fit}"><tbody>${Array.from({ length: rows }, () => '<tr>' + tds + '</tr>').join('')}</tbody></table><p><br></p>`);
       const tb = ed.querySelector(`table[data-new="${id}"]`); if (tb) { tb.removeAttribute('data-new'); caret(tb.rows[0].cells[0]); } changed();
     }
     function addRow(below) { const el = cur(); if (!el) return; const m = model(tableOf(el)), x = at(m, el), k = below ? x.r + x.rs : x.r, cover = [];
@@ -581,11 +616,38 @@
       if (nc > 1) { for (const y of m.cells) { if (y === x) continue; if (y.c > x.c) y.c += nc - 1; else if (y.c + y.cs > x.c) y.cs += nc - 1; } for (let j = 1; j < nc; j++) { const p = { el: newCell(el), r: x.r, c: x.c + j, rs: 1, cs: 1 }; m.cells.push(p); pieces.push(p); } m.C += nc - 1; }
       if (nr > 1) { for (const y of m.cells) { if (pieces.includes(y)) continue; if (y.r > x.r) y.r += nr - 1; else if (y.r + y.rs > x.r) y.rs += nr - 1; } for (const p of pieces) for (let i = 1; i < nr; i++) m.cells.push({ el: newCell(el), r: x.r + i, c: p.c, rs: 1, cs: 1 }); m.R += nr - 1; }
       render(m, el); }
-    function borders(kind) { const el = cur(); if (!el) return; const tb = tableOf(el), tds = [...tb.querySelectorAll('td,th')].filter((td) => td.closest('table') === tb);
-      if (kind === 'wide') { tb.style.width = '100%'; return changed(); } if (kind === 'fit') { tb.style.width = 'auto'; return changed(); }
-      tb.style.border = kind === 'outside' ? '1px solid #999' : '';
-      for (const td of tds) { td.style.border = ''; td.style.borderBottom = ''; if (kind === 'all') td.style.border = '1px solid #999'; else if (kind === 'rows') td.style.borderBottom = '1px solid #bbb'; else td.style.border = 'none'; }
+    const cellsOf = (tb) => [...tb.querySelectorAll('td,th')].filter((td) => td.closest('table') === tb);
+    function borders(kind) { const el = cur(); if (!el) return; const tb = tableOf(el), tds = cellsOf(tb);
+      if (kind === 'wide' || kind === 'fit') return size(kind === 'wide' ? 'fit' : 'contents');
+      tb.style.border = kind === 'outside' ? '1px solid #999' : kind === 'box' ? '2px solid #666' : '';
+      const B = { all: '1px solid #999', thick: '2px solid #666', dashed: '1px dashed #999', box: '1px solid #ccc' }[kind];
+      for (const td of tds) { td.style.border = ''; td.style.borderBottom = ''; if (B) td.style.border = B; else if (kind === 'rows') td.style.borderBottom = '1px solid #bbb'; else td.style.border = 'none'; }
       changed(); }
+    // ⇲ size: most notes want "fit" or "fit less 10%"; small notes keep the table inside (max-width 100%, long words wrap)
+    function size(kind) { const el = cur(); if (!el) return; const tb = tableOf(el);
+      if (/^(left|centre|right)$/.test(kind)) { tb.style.marginLeft = kind === 'left' ? '0' : 'auto'; tb.style.marginRight = kind === 'right' ? '0' : 'auto'; return changed(); }
+      if (kind === 'even') { const n = Math.max(...[...tb.rows].map((r) => [...r.cells].reduce((a, c) => a + (c.colSpan || 1), 0))); tb.style.tableLayout = 'fixed'; for (const td of cellsOf(tb)) td.style.width = (100 * (td.colSpan || 1) / n).toFixed(2) + '%'; if (!tb.style.width || tb.style.width === 'auto') tb.style.width = '100%'; return changed(); }
+      tb.style.cssText = tb.style.cssText.replace(/(^|;)\s*(width|margin[a-z-]*|table-layout)\s*:[^;]*/g, ''); tb.style.borderCollapse = 'collapse'; tb.style.maxWidth = '100%';
+      tb.setAttribute('style', tb.getAttribute('style') + ';' + (SIZES[kind] || SIZES.fit)); if (kind === 'contents') for (const td of cellsOf(tb)) td.style.width = '';
+      changed(); }
+    function more(kind) { const el = cur(); if (!el) return; const tb = tableOf(el), tds = cellsOf(tb), sel = chosen(tb);
+      const PAD = { compact: '2px 5px', normal: '4px 8px', roomy: '8px 12px' };
+      if (PAD[kind]) { for (const td of tds) td.style.padding = PAD[kind]; return changed(); }
+      if (kind === 'band') { const on = !tb.dataset.band; [...tb.rows].forEach((r, i) => { if (i === 0 && tb.dataset.head) return; for (const c of r.cells) c.style.backgroundColor = on && i % 2 === (tb.dataset.head ? 0 : 1) ? '#f5f6f8' : ''; }); if (on) tb.dataset.band = '1'; else delete tb.dataset.band; return changed(); }
+      if (kind === 'headcol') { const on = !tb.dataset.headcol; for (const r of tb.rows) if (r.cells[0]) { r.cells[0].style.fontWeight = on ? '700' : ''; r.cells[0].style.backgroundColor = on ? '#f2f2f2' : ''; } if (on) tb.dataset.headcol = '1'; else delete tb.dataset.headcol; return changed(); }
+      if (/^text-(left|center|right)$/.test(kind)) { for (const td of sel.length ? sel : [el]) td.style.textAlign = kind.slice(5) === 'left' ? '' : kind.slice(5); return changed(); }
+      if (kind === 'sortup' || kind === 'sortdown') { if (tds.some((td) => td.rowSpan > 1 || td.colSpan > 1)) return toast('Sorting needs a table without merged cells: split them first');
+        const col = el.cellIndex, rows = [...tb.rows], r0 = rows[0], isHead = tb.dataset.head || [...r0.cells].every((c) => c.tagName === 'TH' || +getComputedStyle(c).fontWeight >= 600 || (c.firstElementChild && c.innerText.trim() && +getComputedStyle(c.firstElementChild).fontWeight >= 600)), head = isHead ? rows.shift() : null;
+        if (!head) toast('Sorted every row. To keep a first row of headings at the top, turn ▤ Header on first');
+        const _x = 0, key = (r) => (r.cells[col] ? r.cells[col].innerText.trim() : ''), num = (v) => { const n = parseFloat(v.replace(/[^\d.,-]/g, '').replace(',', '.')); return isNaN(n) ? null : n; };
+        rows.sort((a, b) => { const x = key(a), y = key(b), nx = num(x), ny = num(y); const c = nx != null && ny != null ? nx - ny : x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' }); return kind === 'sortup' ? c : -c; });
+        const body = tb.tBodies[0] || tb; if (head) body.append(head); rows.forEach((r) => body.append(r)); if (head) body.prepend(head); if (tb.dataset.band) { delete tb.dataset.band; more('band'); } return changed(); }
+      if (kind === 'csv' || kind === 'tabs') { const q = (v) => (/[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v); const t = [...tb.rows].map((r) => [...r.cells].map((c) => (kind === 'csv' ? q(c.innerText.trim()) : c.innerText.trim().replace(/\s*\n\s*/g, ' '))).join(kind === 'csv' ? ',' : '\t')).join('\n');
+        return navigator.clipboard.writeText(t).then(() => toast(kind === 'csv' ? 'Copied as CSV' : 'Copied: paste it into Excel or a spreadsheet'), () => toast('The browser did not allow copying here')); }
+      if (kind === 'totext') { flush(); const p = document.createElement('div'); p.innerHTML = [...tb.rows].map((r) => '<p>' + [...r.cells].map((c) => c.innerHTML.replace(/<\/?(p|div)[^>]*>/gi, ' ').trim()).join(' &emsp; ') + '</p>').join(''); tb.replaceWith(...p.childNodes); return changed(); }
+    }
+    const SIZES = { fit: 'width:100%;margin:6px 0', fit90: 'width:90%;margin:6px auto', fit75: 'width:75%;margin:6px auto', fit50: 'width:50%;margin:6px auto', contents: 'width:auto;margin:6px 0' };
+    const WKEY = LS_PREFIX + 'craft-editor-tablewidth', newWidth = () => { try { return localStorage.getItem(WKEY) || T.tableWidth || 'fit'; } catch (e) { return T.tableWidth || 'fit'; } };
     function header() { const el = cur(); if (!el) return; const tb = tableOf(el), on = !tb.dataset.head;
       for (const td of tb.rows[0].cells) { td.style.fontWeight = on ? '700' : ''; td.style.backgroundColor = on ? '#f2f2f2' : ''; }
       if (on) tb.dataset.head = '1'; else delete tb.dataset.head; changed(); }
@@ -609,7 +671,8 @@
       const go = (r, c) => { close(); ed.focus(); if (keep) { const s2 = document.getSelection(); s2.removeAllRanges(); s2.addRange(keep); } insert(r, c); };
       grid.addEventListener('click', (e) => { const d = e.target.dataset; if (d.r) go(+d.r, +d.c); });
       more.onclick = async () => { close(); const v = await ask('Insert table', 'Columns × rows:', { input: { value: '4 x 3' } }); const n = v && String(v).match(/(\d+)\D+(\d+)/); if (n) go(Math.max(1, Math.min(100, +n[2])), Math.max(1, Math.min(30, +n[1]))); };
-      pop.append(label, grid, more); where().append(pop); unEsc = T.escKey ? T.escKey(close) : () => {}; const r = insertBtn.getBoundingClientRect();
+      const wsel = hh('select', { title: 'How wide new tables are (kept for next time). Change one later with ⇲ Size', style: { marginTop: '6px', width: '100%' }, onchange: () => { try { localStorage.setItem(WKEY, wsel.value); } catch (e) { /* */ } } }, [['fit', 'Width: fit the note'], ['fit90', 'Width: fit − 10% (centred)'], ['fit75', 'Width: three quarters'], ['fit50', 'Width: half'], ['contents', 'Width: fit the contents']].map(([v, t]) => hh('option', { value: v }, t))); wsel.value = newWidth();
+      pop.append(label, grid, wsel, more); where().append(pop); unEsc = T.escKey ? T.escKey(close) : () => {}; const r = insertBtn.getBoundingClientRect();
       pop.style.left = Math.max(8, Math.min(innerWidth - 220, r.left)) + 'px'; pop.style.top = (r.bottom + 4 + 230 > innerHeight ? Math.max(8, r.top - 234) : r.bottom + 4) + 'px';
       setTimeout(() => document.addEventListener('pointerdown', out, true));
     });
@@ -619,9 +682,11 @@
       B('⬅+', 'Insert a column left', () => addCol(false)), B('➡+', 'Insert a column right', () => addCol(true)),
       L('Delete', '✕ Delete', [['row', 'Delete the row(s)'], ['col', 'Delete the column(s)'], ['clear', 'Clear the chosen cells'], ['table', 'Delete the table']], del),
       B(['⧉', lbl('Merge')], 'Merge the chosen cells (drag across them first)', merge), B(['⊟', lbl('Split')], 'Split the cell: a merged cell back to its pieces, or into columns × rows', split),
-      L('Borders and width', '▢ Borders', [['all', 'All borders'], ['outside', 'Outside only'], ['rows', 'Lines between rows'], ['none', 'No borders'], ['wide', 'Width: page wide'], ['fit', 'Width: fit the contents']], borders),
+      L('Size and place: fit the note, fit less 10%, three quarters, half, fit the contents, even columns; left, centred or right', '⇲ Size', [['fit', 'Fit the note (100%)'], ['fit90', 'Fit − 10% (90%, centred)'], ['fit75', 'Three quarters (75%)'], ['fit50', 'Half (50%)'], ['contents', 'Fit the contents'], ['even', 'Columns: even widths'], ['left', 'Place: left'], ['centre', 'Place: centred'], ['right', 'Place: right']], size),
+      L('Borders', '▢ Borders', [['all', 'All borders'], ['thick', 'Thick borders'], ['dashed', 'Dashed borders'], ['outside', 'Outside only'], ['box', 'Box: thick outside, light inside'], ['rows', 'Lines between rows'], ['none', 'No borders']], borders),
       B(['▤', lbl('Header')], 'Header row on / off (the first row bold, light grey)', header),
-      L('Vertical alignment in the cells', '↕ Cell', [['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']], valign));
+      L('Vertical alignment in the cells', '↕ Cell', [['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']], valign),
+      L('More table tools: cell padding, banded rows, header column, text alignment in cells, sort by this column, copy for a spreadsheet, back to text', '⚙ More', [['compact', 'Padding: compact'], ['normal', 'Padding: normal'], ['roomy', 'Padding: roomy'], ['band', 'Banded rows on / off'], ['headcol', 'Header column on / off'], ['text-left', 'Cell text: left'], ['text-center', 'Cell text: centred'], ['text-right', 'Cell text: right'], ['sortup', 'Sort by this column A → Z, 1 → 9'], ['sortdown', 'Sort by this column Z → A, 9 → 1'], ['tabs', 'Copy for Excel / a spreadsheet'], ['csv', 'Copy as CSV'], ['totext', 'Turn the table into text']], more));
     for (const x of EXTRA.filter((x) => x.group === 'table')) { try { const el = x.make(T); if (el) tools.append(el); } catch (e) { console.warn('CraftEditor tool ' + x.id, e); } }
     // the chosen cells, marked while you drag across them (marks over the page, never in the text)
     const marks = []; const clearMarks = () => { while (marks.length) marks.pop().remove(); };
@@ -647,11 +712,11 @@
       const up = () => { sizing = false; edge = null; ed.style.cursor = ''; removeEventListener('mousemove', mv); removeEventListener('mouseup', up); changed(); };
       addEventListener('mousemove', mv); addEventListener('mouseup', up);
     });
-    const sync = () => { if (!ed.isConnected) { clearMarks(); return; } const td = here(); if (td) last = td; tools.style.display = td || (last && last.isConnected && document.activeElement !== ed) ? '' : 'none'; showMarks(); };
+    const sync = () => { if (!ed.isConnected) { clearMarks(); return; } const td = here(); if (td) last = td; tools.style.display = tools.dataset.off ? 'none' : td || (last && last.isConnected && document.activeElement !== ed) ? '' : 'none'; showMarks(); };
     document.addEventListener('selectionchange', sync);
     const focusCell = (td) => { last = td; };   // (the right-click menu: the cell clicked is the one its table tools work on)
     const destroy = () => { document.removeEventListener('selectionchange', sync); removeEventListener('scroll', clearMarks, true); removeEventListener('resize', clearMarks); clearMarks(); };
-    return { insertBtn, tools, here, insert, merge, split, addRow, addCol, del, chosen, focusCell, destroy, lastCell: () => (last && last.isConnected ? last : null) };
+    return { insertBtn, tools, here, insert, merge, split, addRow, addCol, del, chosen, focusCell, destroy, size, more, borders, lastCell: () => (last && last.isConnected ? last : null) };
   }
   const register = (id, d) => { const i = EXTRA.findIndex((x) => x.id === id); const v = Object.assign({ id, group: 'insert' }, d); if (i >= 0) EXTRA[i] = v; else EXTRA.push(v); };
   window.CraftEditor = { v: 2, attach, mount, register, stationery: (id) => (id ? stationery(id) : STATIONERY.map((s) => ({ id: s.id, name: s.name }))), fonts: FONTS.map(([v, n]) => ({ value: v, name: n })) };

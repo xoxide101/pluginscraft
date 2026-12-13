@@ -4,12 +4,19 @@ This answers **"Plugins — work for Claude"** (the notes from Syncraft `v1 · 3
 has to copy now. Every file named here is a master in PluginsCraft (root and `include/`); `craft-deploy/sync-includes.py`
 copies it into every app that already has it.
 
+
+> **⚠ Before you push anything to PluginsCraft:** the masters already have everything your `.pc-master/` scratch copy was
+> going to add (the `into` option and Esc fix in `craft-editor.js`, `clipart-picker.js` **and** `craft-color-tool.js`, the
+> fallback button CSS), and much more. **Do not push the scratch copies over them**, or this work is lost. Pull PluginsCraft
+> first and copy *from* it into Syncraft; delete `.pc-master/`.
+
 ## What Syncraft should copy (from PluginsCraft into `js/vendor/`)
 
 | File | Why |
 |---|---|
 | `clipart-picker.js` | Syncraft's `into` change is now the master, plus a shared `clipCss()` and fallback button CSS |
 | `craft-editor.js` | v2: `opts.into`, your store prefix, Picture / Clip art / Document, File group, right-click menu, help |
+| `craft-color-tool.js` | `open({ into })`: the full colour tool (rings, wheels, Office menu, honeycomb, harmonies, schemes, My swatches, recent, slots, from a picture) inside the note dialog; Esc closes only it |
 | `craft-docs.js` | **new**, must sit **beside** `craft-editor.js`: it reads and writes the document formats (loaded only when first used) |
 
 Keep `data-store-prefix="syncraft."` on the editor's script tag: it still works the same (`LS_PREFIX`).
@@ -82,3 +89,29 @@ Old binary Word (`.doc` before 2007) is refused with a plain message (save it as
 a merged row), an `.rtf` (centred bold, a colour, `\'e9`), a `.md` and a `.csv` with a quoted comma on the text: all came in
 right. HTML → RTF → HTML keeps headings (as bold large text), alignment, bold, colour, underline, accents, tables and links;
 lists come back as “•” lines (RTF has no list a simple reader can keep).
+
+## Later the same day: cleaner bar, sections, tables, colours
+
+- **Cleaner bar** (`own` bars, i.e. `mount()`): every group is a rounded cluster that wraps as a whole; buttons and selects keep
+  one height (26 px; 24 narrow; 22 tiny) and their own widths even when the app's CSS says `select { width: 100% }` or pads
+  buttons (that is why Syncraft's "Lines", "Date", "Paste", "Delete" and "Borders" were stretched). The editor never grows
+  wider than its box (`.cre-wrap`: `minmax(0, 1fr)`); the empty table-tools frame no longer shows.
+- **☰ Sections** (end of the bar, beside `?`): the person ticks which sections show — Style, Font, Paragraph, Insert,
+  Table tools, Undo and paste, File — or picks a set: **Everything**, **Writing**, **Mail**, **Simple**. Kept per app
+  (`<prefix>craft-editor-sections`). `mount()` now offers all seven by default (`opts.groups` still limits them;
+  `opts.show` sets the first choice; `opts.sections: false` hides ☰). For Syncraft's note: the top section of the dialog is
+  the **object** (title, stage, tags, colour, its own Insert); the editor below is only the text, so leave them apart.
+- **Colours:** the editor's text colour, highlight, shading and background buttons open the full Craft colour tool inside
+  the note dialog (`into` is passed on). Copy `craft-color-tool.js` too.
+- **Tables** (the table tools and the right-click menu):
+  - **⇲ Size:** fit the note (100%), **fit − 10%** (90%, centred), three quarters, half, fit the contents, even columns;
+    place left / centred / right. Every table has `max-width: 100%` and cells wrap long words, so small notes keep it inside.
+    New tables take the width picked under the size grid (remembered; `opts.tableWidth` sets the app's default).
+  - **▢ Borders:** all, thick, dashed, outside, box, rows, none.
+  - **⚙ More:** padding compact / normal / roomy, banded rows, header column, cell text left / centred / right, **sort by
+    this column** (numbers as numbers; a header row — ▤ Header, `th` or bold — stays on top), copy for Excel / as CSV,
+    turn the table into text.
+  - Right-click in a table: 100%, −10%, ↔, even columns, A→Z, banded, plus rows / columns / merge / split / delete.
+  *Checked:* in a modal dialog with hostile app CSS at 1200 px: sort kept the heading and gave 3, 12, 100; −10% gave a
+  centred 90% table; no sideways scroll; the Simple set left font, paragraph and undo; the colour tool opened inside the
+  dialog and its pick applied.

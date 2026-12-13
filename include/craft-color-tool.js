@@ -10,7 +10,7 @@
    swatches) lays the palette out.
      CraftColorTool.mount(el, { visual, palette, bits, visuals, palettes, bitsList, lock, value, alpha, auto, theme, colours,
                                 more, remember, onChange(c), onPick(c) }) → { get, set, setVisual, setPalette, setBits, destroy }
-     CraftColorTool.open(opts) → Promise of the picked colour ({ rgb, hex, a, css, hsv, hsl, cmyk, name } or { auto: true }), or null
+     CraftColorTool.open(opts) (opts.into: an element the window goes in, e.g. a modal <dialog>; Esc closes only this window) → Promise of the picked colour ({ rgb, hex, a, css, hsv, hsl, cmyk, name } or { auto: true }), or null
      CraftColorTool.visuals, .palettes(), .bits, .snap(rgb, paletteId, bitsId), .register(id, { name, group, kind, make(area, T) })
    extras: true (White on black, Black on white) or [{ id, label, text, back }]: pairs that set the text and its background together
    (cells, highlights, labels); the pick then carries { extra, text, back }.
@@ -603,10 +603,10 @@
   function open(opts) {
     opts = opts || {};
     return new Promise((done) => {
-      css(); const back = mk('div', 'cct-dlg'), card = mk('div', 'cct-card'); back.append(card); document.body.append(back);
+      css(); const back = mk('div', 'cct-dlg'), card = mk('div', 'cct-card'); back.append(card); (opts.into && opts.into.isConnected ? opts.into : document.body).append(back);   // into: a modal dialog that asks (the page behind it is inert)
       if (opts.anchor && opts.anchor.getBoundingClientRect) { const r = opts.anchor.getBoundingClientRect(); back.style.background = 'transparent'; back.style.display = 'block'; card.style.position = 'fixed'; card.style.left = Math.max(8, Math.min(innerWidth - 300, r.left)) + 'px'; card.style.top = Math.min(innerHeight - 200, r.bottom + 4) + 'px'; card.style.width = 'auto'; card.style.maxWidth = 'min(560px,94vw)'; }
       let last = null, fin = false; const end = (v) => { if (fin) return; fin = true; if (v && t && !v.auto && !v.extra) t.used(v.hex); back.remove(); removeEventListener('keydown', key, true); done(v); };
-      const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); end(null); return; }
+      const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(null); return; }
         const m = /^Digit(\d)$/.exec(e.code); if (m && t && !e.ctrlKey && !e.altKey && !e.metaKey && !(e.target.closest && e.target.closest('input,textarea,select,[contenteditable]'))) { e.preventDefault(); e.stopPropagation(); t.slot(+m[1], e.shiftKey); } };
       addEventListener('keydown', key, true);
       back.addEventListener('pointerdown', (e) => { if (e.target === back) end(null); });
