@@ -58,6 +58,7 @@ switch ($do) {
       if (!preg_match('~^https?://[\w.\-\[\]:]+$~', $url)) out(400, ['error' => "“$url” is not a Proxmox address (like https://192.168.1.20:8006)."]);
       if (!preg_match('/^[\w.\-]+@[\w.\-]+![\w.\-]+$/', $id)) out(400, ['error' => "“$id” is not a token ID (like root@pam!netcraft)."]);
       if ($sec === '') $sec = $old["$url|$id"] ?? '';
+      if ($sec === '') { $same = array_values(array_filter($old, fn ($v, $k) => str_ends_with($k, "|$id") && $v !== '', ARRAY_FILTER_USE_BOTH)); if (count($same) === 1) $sec = $same[0]; }   // only the address changed: the token's secret stays
       if ($sec !== '' && !preg_match('/^[0-9a-f-]{36}$/i', $sec)) out(400, ['error' => 'A Proxmox token secret looks like 8-4-4-4-12 letters and digits (a UUID).']);
       $hosts[] = ['url' => $url, 'id' => $id, 'secret' => $sec];
     }
