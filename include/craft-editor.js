@@ -224,7 +224,7 @@
     const flush = () => { if (H.t) record(); };
     const soon = () => { clearTimeout(H.t); H.t = setTimeout(record, 600); };
     function go(d) { flush(); const j = H.i + d; if (j < 0 || j >= H.list.length) return toast(d < 0 ? 'Nothing more to undo' : 'Nothing more to redo'); H.i = j; const s = H.list[j]; ed.innerHTML = s.html; let b = null; try { b = s.page ? JSON.parse(s.page) : null; } catch (e) { /* */ } setPage(b, true); ed.focus(); caretTo(s.caret); if (opts.changed) opts.changed(); }
-    const changed = () => { record(); if (opts.changed) opts.changed(); };
+    const changed = () => { record(); if (opts.changed) opts.changed(); if (typeof keepDraft === 'function') keepDraft(); };
     const cssOn = () => { try { document.execCommand('styleWithCSS', false, true); } catch (e) { /* (an older browser: tags instead) */ } };
     const cmd = (c, v) => { flush(); ed.focus(); cssOn(); document.execCommand(c, false, v); changed(); };
     let keepSel = null;   // (the text you chose stays chosen while a list, a pop-up or the colour tool is open)
@@ -396,8 +396,69 @@
     async function change(how) { flush(); if (how === 'text') { let D; try { D = await docs(); } catch (e) { return toast(e.message); } ed.innerHTML = D.textToHtml(ed.innerText); setPage(null, true); changed(); toast('Text only now: Undo (Ctrl+Z) brings the formatting back'); }
       else if (how === 'clean') { ed.innerHTML = cleanHtml(ed.innerHTML); changed(); toast('Cleaned: fonts and clutter gone, bold, lists, tables and links kept'); } }
     const SAVE = [['html', 'Web page (.html)'], ['doc', 'Word (.doc)'], ['rtf', 'Rich text (.rtf)'], ['txt', 'Text only (.txt)'], ['md', 'Markdown (.md)']];
+    // ---- 🗋 the basics: new, save (the app's own, else My files, else a download), My files (the Craft account), print / PDF
+    const MYF = () => window.CraftFiles, FOLDER = () => opts.folder || opts.app || 'Documents';
+    function newDoc() { flush(); ed.innerHTML = '<p><br></p>'; setPage(null, true); changed(); ed.focus(); toast('A new, empty text: Undo (Ctrl+Z) brings the old one back'); }
+    function printIt() { flush(); const f = h('iframe', { title: 'print', style: { position: 'fixed', right: '0', bottom: '0', width: '0', height: '0', border: '0' } }); document.body.append(f);
+      const d0 = f.contentDocument; d0.open(); d0.write('<!doctype html><html><head><meta charset="utf-8"><title>' + attrEsc(opts.fileName || 'document') + '</title><style>body{font:12pt/1.45 Calibri,"Segoe UI",system-ui,sans-serif;color:#000;background:#fff;margin:0}img{max-width:100%}table{border-collapse:collapse;max-width:100%}td,th{vertical-align:top}@page{margin:18mm}</style></head><body>' + html() + '</body></html>'); d0.close();
+      setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { toast('Print: ' + e.message); } setTimeout(() => f.remove(), 60000); }, 300); toast('Print: pick “Save as PDF” as the printer for a PDF'); }
+    async function fromMyFiles() { if (!MYF()) return toast('My files is not on this page (craft-files.js)');
+      try { const got = await MYF().pick({ app: opts.app || 'editor', folder: FOLDER(), accept: /\.(docx|odt|rtf|html?|md|markdown|txt|csv|tsv|json)$/i, title: 'Open a document' }); if (got && got.blob) insertFiles([new File([got.blob], got.name, { type: got.blob.type || '' })], true); } catch (e) { toast('My files: ' + (e.message || e)); } }
+    async function toMyFiles(fmt) { if (!MYF()) return toast('My files is not on this page (craft-files.js)'); let D; try { D = await docs(); } catch (e) { return toast(e.message); } flush();
+      const n = await ask('Save to My files › ' + FOLDER(), 'The file name:', { input: { value: opts.fileName || 'document' } }); if (!n) return; const w = D.write(html(), fmt || 'html', n);
+      try { await MYF().saveFile({ folder: FOLDER(), name: w.name, blob: w.blob }); toast('Saved in My files › ' + FOLDER() + ' › ' + w.name); } catch (e) { toast('Not saved: ' + (e.message || e)); } }
+    async function saveIt() { flush(); if (typeof opts.onSave === 'function') { try { await opts.onSave(html(), { text: ed.innerText }); toast(opts.savedText || 'Saved'); } catch (e) { toast('Not saved: ' + (e.message || e)); } return; }
+      return MYF() ? toMyFiles('html') : saveAs('html'); }
+    const saveWhat = () => (typeof opts.onSave === 'function' ? (opts.saveText || 'Save') : MYF() ? 'Save to My files' : 'Save (download a web page)');
+    // ---- more of File: mail it, share, properties, the kept draft; Edit: find and replace
+    function mailIt() { flush(); const t = ed.innerText.trim(), sub = encodeURIComponent(opts.fileName || (t.split('\n')[0] || 'Note').slice(0, 80));
+      if (t.length > 1800) { copyAs('rich'); location.href = 'mailto:?subject=' + sub + '&body=' + encodeURIComponent('(Paste here: the text is on the clipboard, with its formatting)'); return toast('Long text: it is on the clipboard; paste it into the mail'); }
+      location.href = 'mailto:?subject=' + sub + '&body=' + encodeURIComponent(t); }
+    async function shareIt() { flush(); const t = ed.innerText.trim(); if (!navigator.share) { await copyAs('text'); return toast('This browser cannot share: the text is copied instead'); } try { await navigator.share({ title: opts.fileName || 'Text', text: t }); } catch (e) { /* closed */ } }
+    function card(title, rows, foot) { let unEsc = () => {}; const pop = h('div', { class: 'cre-pop', role: 'dialog', 'aria-label': title, style: { width: '300px', font: '13px system-ui,sans-serif', display: 'grid', gap: '6px' } }), close = () => { pop.remove(); unEsc(); document.removeEventListener('pointerdown', out, true); }, out = (e) => { if (!pop.contains(e.target)) close(); };
+      pop.append(h('b', null, title), ...rows, h('div', { style: { display: 'flex', gap: '6px', justifyContent: 'flex-end' } }, ...(foot || []), h('button', { type: 'button', onclick: close }, 'Close')));
+      host().append(pop); unEsc = escKey(close); const r0 = ed.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(innerWidth - 310, r0.right - 310)) + 'px'; pop.style.top = Math.max(8, r0.top + 8) + 'px'; setTimeout(() => document.addEventListener('pointerdown', out, true)); return { pop, close }; }
+    function properties() { flush(); const t = ed.innerText, words = (t.match(/\S+/g) || []).length, Q = (q) => ed.querySelectorAll(q).length;
+      const row = (k, v) => h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '10px' } }, h('span', { style: { opacity: '.75' } }, k), h('b', { style: { fontWeight: '600' } }, String(v)));
+      card('ⓘ Properties', [row('Words', words.toLocaleString()), row('Characters', t.replace(/\n/g, '').length.toLocaleString()), row('Characters, no spaces', t.replace(/\s/g, '').length.toLocaleString()), row('Paragraphs', Q('p,li,h1,h2,h3,h4,blockquote,pre')), row('Pictures', Q('img')), row('Tables', Q('table')), row('Links', Q('a[href]')), row('Reading time', words < 230 ? 'under a minute' : Math.round(words / 230) + ' min'), row('Size', sizeText(new Blob([html()]).size))]); }
+    const DKEY = LS_PREFIX + 'craft-editor-draft-' + (opts.app || 'editor') + (opts.draftKey ? '-' + opts.draftKey : '');
+    let draftT = 0; const keepDraft = () => { if (opts.drafts === false) return; clearTimeout(draftT); draftT = setTimeout(() => { try { localStorage.setItem(DKEY, JSON.stringify({ at: Date.now(), html: html() })); } catch (e) { /* full */ } }, 1500); };
+    function recoverDraft() { let d0 = null; try { d0 = JSON.parse(localStorage.getItem(DKEY) || 'null'); } catch (e) { /* */ } if (!d0 || !d0.html) return toast('No kept draft yet (it is kept as you type)');
+      flush(); ed.innerHTML = d0.html; setPage(null, true); unwrapPage(); changed(); toast('The draft from ' + new Date(d0.at).toLocaleString() + ' is back · Undo (Ctrl+Z) brings this one back'); }
+    function findPanel(replace) { flush(); saveSel(); const sel0 = document.getSelection().toString();
+      const fi = h('input', { type: 'search', placeholder: 'Find', value: sel0 && sel0.length < 80 ? sel0 : '', style: { width: '100%', boxSizing: 'border-box' } }), ri = h('input', { type: 'text', placeholder: 'Replace with', style: { width: '100%', boxSizing: 'border-box' } }), mc = h('input', { type: 'checkbox', style: { width: 'auto' } }), info = h('div', { style: { fontSize: '12px', opacity: '.75', minHeight: '16px' } });
+      const texts = () => { const out = [], w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) out.push(n); return out; };
+      const norm = (x) => (mc.checked ? x : x.toLowerCase());
+      function next() { const q = fi.value; if (!q) return; const s0 = document.getSelection(), all = texts(); let startNode = s0.rangeCount && ed.contains(s0.focusNode) ? s0.focusNode : null, startOff = startNode ? s0.focusOffset : 0, passed = !startNode;
+        for (let round = 0; round < 2; round++) for (const n of all) { if (!passed) { if (n !== startNode) continue; passed = true; } const from = n === startNode && round === 0 ? startOff : 0, i = norm(n.data).indexOf(norm(q), from); if (i >= 0) { const rg = document.createRange(); rg.setStart(n, i); rg.setEnd(n, i + q.length); s0.removeAllRanges(); s0.addRange(rg); (n.parentElement || ed).scrollIntoView({ block: 'nearest' }); info.textContent = ''; return true; } if (round === 0 && n === all[all.length - 1]) { passed = true; startNode = null; } }
+        info.textContent = 'Not found'; return false; }
+      function one() { const s0 = document.getSelection(); if (s0.rangeCount && ed.contains(s0.anchorNode) && norm(s0.toString()) === norm(fi.value) && fi.value) { ed.focus(); document.execCommand('insertText', false, ri.value); changed(); } next(); }
+      function all() { const q = fi.value; if (!q) return; flush(); let k = 0; const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), mc.checked ? 'g' : 'gi'); for (const n of texts()) { const t = n.data.replace(re, () => { k++; return ri.value; }); if (t !== n.data) n.data = t; } changed(); info.textContent = k ? k + ' replaced (Undo, Ctrl+Z, brings them back)' : 'Not found'; }
+      fi.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); next(); } });
+      const c = card(replace ? '⌕ Find and replace' : '⌕ Find', [fi, replace ? ri : null, h('label', { style: { display: 'flex', gap: '6px', alignItems: 'center', margin: '0' } }, mc, 'Match case'), info].filter(Boolean),
+        [h('button', { type: 'button', title: 'The next one (Enter)', onclick: next }, 'Find next'), replace ? h('button', { type: 'button', title: 'Replace this one and find the next', onclick: one }, 'Replace') : null, replace ? h('button', { type: 'button', title: 'Replace every one at once', onclick: all }, 'All') : null].filter(Boolean));
+      setTimeout(() => fi.focus()); return c; }
+    function fileLines() { const sub = (name, tip, items) => ({ sub: name, tip, items });
+      return [{ icon: '🗋', text: 'New', tip: 'Start again with an empty text (Undo brings the old one back)', run: newDoc },
+        { icon: '📂', text: 'Open… (this computer)', tip: 'Replace the text with a file: Word, OpenDocument, RTF, web page, Markdown, text, CSV, JSON', run: () => chooseFiles(DOC_OPEN, false, (f) => insertFiles(f, true)) },
+        MYF() ? { icon: '☁', text: 'Open from My files…', tip: 'Your Craft account files (this browser when not logged in)', run: fromMyFiles } : null,
+        { head: 'Save' }, { icon: '💾', text: saveWhat() + ' (Ctrl+S)', tip: typeof opts.onSave === 'function' ? 'Save it where this app keeps it' : 'Keep it', run: saveIt },
+        sub('Save as (a download)', 'A copy on this computer, in your Downloads', SAVE.map(([v, t]) => ({ text: t, run: () => saveAs(v) }))),
+        MYF() ? sub('Save to My files as', 'A copy in your Craft account files', SAVE.map(([v, t]) => ({ text: t, run: () => toMyFiles(v) }))) : null,
+        sub('Export', 'PDF, Word, RTF, Markdown, text, web page', [{ text: 'PDF (print → Save as PDF)', run: printIt }, ...SAVE.map(([v, t]) => ({ text: t, run: () => saveAs(v) }))]),
+        { head: 'Send' }, { icon: '🖨', text: 'Print… or PDF (Ctrl+P)', tip: 'Prints only the text. For a PDF pick “Save as PDF” as the printer', run: printIt },
+        { icon: '✉', text: 'Mail it…', tip: 'Opens your mail program with the text (long texts go on the clipboard to paste)', run: mailIt },
+        { icon: '⇪', text: 'Share…', tip: 'The share sheet of a phone or tablet (copies the text where there is none)', run: shareIt },
+        { head: 'More' }, { icon: 'ⓘ', text: 'Properties: words, characters, reading time', run: properties },
+        opts.drafts === false ? null : { icon: '⟲', text: 'Recover the last draft', tip: 'The text is kept in this browser as you type; bring the last kept copy back (Undo returns this one)', run: recoverDraft },
+        sub('Copy all', 'Copy the whole text', [['rich', 'With formatting (Word, mail)'], ['text', 'Text only'], ['html', 'HTML code'], ['rtf', 'RTF code']].map(([v, t]) => ({ text: t, run: () => copyAs(v) }))),
+        sub('Change all', 'Change the whole text', [['text', 'Make it text only'], ['clean', 'Clean it (fonts and clutter go)']].map(([v, t]) => ({ text: t, run: () => change(v) })))].filter(Boolean); }
     if (has('file')) bar.append(G('file',
+      btn('🗋', 'New: start again with an empty text (Undo, Ctrl+Z, brings the old one back)', newDoc, null, 'New'),
       btn('📂', 'Open: replace the text with a file. Word (.docx), OpenDocument (.odt), rich text (.rtf), web page, Markdown, text, CSV (as a table), JSON. Undo (Ctrl+Z) brings the old text back', () => chooseFiles(DOC_OPEN, false, (f) => insertFiles(f, true)), null, 'Open'),
+      btn('💾', 'Save (Ctrl+S): where this app keeps it; else into My files (your Craft account), else a download', saveIt, null, 'Save'),
+      MYF() ? list('My files (your Craft account; this browser when not logged in): open a document from it, or save a copy into it', '☁ My files', [['open', 'Open from My files…'], ...SAVE.map(([v, t]) => ['save-' + v, 'Save to My files as ' + t])], (v) => (v === 'open' ? fromMyFiles() : toMyFiles(v.slice(5)))) : null,
+      btn('🖨', 'Print (Ctrl+P): only the text. For a PDF pick “Save as PDF” as the printer', printIt, null, 'Print'),
       list('Save as: download the text as a file. Web page, Word (.doc), rich text (.rtf for WordPad and older programs), text only, Markdown', '💾 Save as', SAVE, (v) => saveAs(v)),
       list('Copy all of it: with its formatting (for Word or a mail), as text only, as HTML code or as RTF code', '⧉ Copy', [['rich', 'With formatting (Word, mail)'], ['text', 'Text only'], ['html', 'HTML code'], ['rtf', 'RTF code']], copyAs),
       list('Change all of it: make it text only (every format goes), or clean it (fonts and clutter go; bold, lists, tables, links stay)', '⇄ Change', [['text', 'Make it text only'], ['clean', 'Clean it']], change)));
@@ -461,7 +522,7 @@
       if (k === 'v') { shiftV = e.shiftKey; return; }
       if (e.shiftKey && (e.key === '>' || e.key === '.' || e.key === '<' || e.key === ',')) { e.preventDefault(); return stepSize(e.key === '>' || e.key === '.'); }
       if (e.shiftKey) return; const c = { l: 'justifyLeft', e: 'justifyCenter', r: 'justifyRight', j: 'justifyFull' }[e.key.toLowerCase()]; if (c && has('paragraph')) { e.preventDefault(); cmd(c); } };
-    const onInput = () => { soon(); if (opts.changed) opts.changed(); };
+    const onInput = () => { soon(); if (opts.changed) opts.changed(); keepDraft(); };
     const onBefore = (e) => { if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') { e.preventDefault(); go(e.inputType === 'historyUndo' ? -1 : 1); } };
     const onPaste = (e) => {
       const cd = e.clipboardData; if (!cd) return; const htm = cd.getData('text/html'), text = cd.getData('text/plain'), mode = shiftV ? 'text' : pasteMode; shiftV = false;
@@ -524,6 +585,7 @@
       const pics = fs.filter((f) => /^image\//.test(f.type)), rest = fs.filter((f) => !/^image\//.test(f.type)); if (pics.length && !rest.length) insertPics(pics); else insertFiles(fs, false); };
     // ---- ? help: every tool and how to use it
     const HELP = [
+      ['File', [['🗋 📂 💾', 'New (Undo brings the old text back); Open a file from this computer; Save (Ctrl+S): where the app keeps it, else My files, else a download.'], ['☁ 🖨', 'My files: open from, or save a copy into, your Craft account files. Print (Ctrl+P): only the text; pick “Save as PDF” for a PDF.'], ['Export, mail, share', 'Export: PDF, Word, RTF, Markdown, text, web page. Mail it opens your mail program with the text. Share: a phone’s share sheet.'], ['ⓘ ⟲ ⌕', 'Properties: words, characters, reading time. Recover the last draft (kept in this browser as you type). Find (Ctrl+F) and Find and replace (Ctrl+H) in the Edit menu.']]],
       ['Layout', [['Menu row', 'File, Edit, View, Insert, Format, Table, Help: every tool by name, even the ones switched off on the bar.'], ['☰', 'Sections: which tools show (Everything, Writing, Mail, Simple, or your own mix); Rows: Auto, or 2 to 6 even rows that line up at both edges; the menu row on or off.']]],
       ['Objects', [['Click it', 'Click a picture, clip art, a table or a 📎 file: one strip for all of them. ⇤ ↔ ⇥ on its own line left, centred, right; ◧ ◨ text flows round it; ≡ in the line of text.'], ['Size', 'Fit (100%), fit − 10%, ¾, ½, ⅓, ¼, its own size, your own %; − and + in 10% steps; or drag the corner. Sizes are % of the page or of the cell, so they scale with the note.']]],
       ['Style', [['Style', 'The kind of paragraph the cursor is in: Normal, Heading 1–3, Quote or Code.'], ['Font, Size', 'Choose words first, then a font or a size in points. A+ and A− (Ctrl+Shift+> and <) step the size.'], ['Aa', 'UPPERCASE, lowercase, Title Case or Sentence case for the chosen words (their formatting stays).'], ['↔ Spacing', 'More or less room between the letters of the chosen words.']]],
@@ -545,7 +607,7 @@
         ...HELP.filter(([g]) => !(g === 'File' && !has('file'))).map(([g, rows]) => [h('h4', null, g), h('dl', null, ...rows.flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)]))]));
       back.addEventListener('pointerdown', (e) => { if (e.target === back) close(); }); back.append(card); host().append(back); helpEl = back; unH = escKey(close);
     }
-    const onKeyHelp = (e) => { if (e.key === 'F1') { e.preventDefault(); help(); } };
+    const onKeyHelp = (e) => { if (e.key === 'F1') { e.preventDefault(); help(); } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && /^[spfh]$/i.test(e.key)) { e.preventDefault(); e.stopPropagation(); const k = e.key.toLowerCase(); if (k === 's') saveIt(); else if (k === 'p') printIt(); else findPanel(k === 'h'); } };
     // ---- a narrow bar gets smaller: the words beside the icons go (the tips stay), then smaller buttons
     const fit = () => { const w = bar.clientWidth || 9999; if (rowsN === 'auto' || !opts.own) { bar.classList.toggle('cre-narrow', !!opts.compact || w < 760); bar.classList.toggle('cre-tiny', w < 480); } layout(); };
     // ---- ▤ rows: Auto, or 2–6 even rows that line up at both edges (the groups keep their order; the widest row is as narrow as it can be)
@@ -583,8 +645,8 @@
       return out; }
     const gOf = (k) => (bar.querySelector('.cre-' + k) || h('span'));
     const MENUS = [
-      ['File', 'Open, save as, copy, change the text', () => linesFrom(gOf('file'))],
-      ['Edit', 'Undo, redo, clear formatting, paste, select all', () => [...linesFrom(gOf('history')), { head: 'Text' }, { icon: '✂', text: 'Cut (Ctrl+X)', run: () => { ed.focus(); document.execCommand('cut'); } }, { icon: '⧉', text: 'Copy (Ctrl+C)', run: () => { ed.focus(); document.execCommand('copy'); } }, { icon: '▣', text: 'Select all (Ctrl+A)', run: () => { ed.focus(); document.execCommand('selectAll'); } }]],
+      ['File', 'New, open, save, My files, print, copy, change', fileLines],
+      ['Edit', 'Undo, redo, clear formatting, paste, select all', () => [...linesFrom(gOf('history')), { head: 'Find' }, { icon: '⌕', text: 'Find… (Ctrl+F)', run: () => findPanel(false) }, { icon: '⇄', text: 'Find and replace… (Ctrl+H)', run: () => findPanel(true) }, { head: 'Text' }, { icon: '✂', text: 'Cut (Ctrl+X)', run: () => { ed.focus(); document.execCommand('cut'); } }, { icon: '⧉', text: 'Copy (Ctrl+C)', run: () => { ed.focus(); document.execCommand('copy'); } }, { icon: '▣', text: 'Select all (Ctrl+A)', run: () => { ed.focus(); document.execCommand('selectAll'); } }]],
       ['View', 'Which tools show, how many rows, this menu row', () => [{ icon: '☰', text: 'Sections: which tools show…', run: () => sectionsPanel(menubar) }, { sub: 'Rows: ' + (rowsN === 'auto' ? 'Auto' : rowsN), tip: 'Even rows that line up at both edges', items: ['auto', '2', '3', '4', '5', '6'].map((v) => ({ text: (v === rowsN ? '✓ ' : '') + (v === 'auto' ? 'Auto (wrap as the width allows)' : v + ' rows'), run: () => setRows(v) })) }, { icon: '⊟', text: 'Hide this menu row (☰ brings it back)', run: () => setMenubar(false) }]],
       ['Insert', 'Pictures, clip art, documents, tables, links, symbols', () => linesFrom(gOf('insert'))],
       ['Format', 'Style, font, size, colours, paragraph', () => [{ head: 'Style' }, ...linesFrom(gOf('style')), { head: 'Font' }, ...linesFrom(gOf('font')), { head: 'Paragraph' }, ...linesFrom(gOf('paragraph'))]],
@@ -599,7 +661,7 @@
       host().append(pop); mbPop = pop; mbBtn = b; b.classList.add('on'); pop.style.maxHeight = (innerHeight - 16) + 'px';
       const r0 = b.getBoundingClientRect(); pop.style.left = Math.max(4, Math.min(innerWidth - pop.offsetWidth - 4, r0.left)) + 'px'; pop.style.top = Math.max(4, Math.min(r0.bottom + 2, innerHeight - pop.offsetHeight - 4)) + 'px';
       unMB = escKey(closeMB); setTimeout(() => document.addEventListener('pointerdown', outMB, true)); }
-    for (const [name, tip, make] of MENUS) { if (name === 'Table' && !has('table')) continue; const b = h('button', { type: 'button', role: 'menuitem', title: tip, onmousedown: (e) => { e.preventDefault(); flush(); }, onclick: () => (mbBtn === b ? closeMB() : openMB(b, make)), onmouseenter: () => { if (mbPop && mbBtn !== b) openMB(b, make); } }, name); menubar.append(b); }
+    for (const [name, tip, make] of MENUS) { if (name === 'Table' && !has('table')) continue; if (['Insert', 'Format'].includes(name) && !make().some((x) => x.run || x.sub)) continue; const b = h('button', { type: 'button', role: 'menuitem', title: tip, onmousedown: (e) => { e.preventDefault(); flush(); }, onclick: () => (mbBtn === b ? closeMB() : openMB(b, make)), onmouseenter: () => { if (mbPop && mbBtn !== b) openMB(b, make); } }, name); menubar.append(b); }
     // ---- inserting, the same from anywhere: the bar, the menu row, the right-click menu, or an app's own Insert buttons (api.insert('picture'))
     function insertKind(kind) { const s0 = document.getSelection(); if (!(s0.rangeCount && ed.contains(s0.anchorNode))) { ed.focus(); const rg = document.createRange(); rg.selectNodeContents(ed); rg.collapse(false); s0.removeAllRanges(); s0.addRange(rg); } saveSel();
       const K = { picture: () => chooseFiles('image/*', true, insertPics), clipart: clipIn, document: () => chooseFiles('', true, (f) => insertFiles(f, false)), file: () => chooseFiles('', true, (f) => insertFiles(f, false)), link, line: () => cmd('insertHorizontalRule'), symbol: () => symbols('dingbat'), emoji: () => symbols('emoji'),
@@ -657,7 +719,7 @@
     ed.addEventListener('keydown', key); ed.addEventListener('input', onInput); ed.addEventListener('beforeinput', onBefore); ed.addEventListener('paste', onPaste);
     ed.addEventListener('contextmenu', menu); ed.addEventListener('dragover', onDragOver); ed.addEventListener('drop', onDrop); ed.addEventListener('keydown', onKeyHelp);
     unwrapPage(); record();
-    return { ed, bar, tableBar, menubar, tools, cmd, insert: insertKind, rows: setRows, select: objShow, focus: () => ed.focus(), html, open: (files, replace) => insertFiles([...files], !!replace), save: saveAs, copy: copyAs, help, setHtml: (x) => { flush(); ed.innerHTML = x; setPage(null, true); unwrapPage(); changed(); }, text: () => ed.innerText,
+    return { ed, bar, tableBar, menubar, tools, cmd, insert: insertKind, newDoc, print: printIt, saveIt, mail: mailIt, share: shareIt, properties, find: findPanel, recoverDraft, onSave: (fn) => { opts.onSave = fn; }, rows: setRows, select: objShow, focus: () => ed.focus(), html, open: (files, replace) => insertFiles([...files], !!replace), save: saveAs, copy: copyAs, help, setHtml: (x) => { flush(); ed.innerHTML = x; setPage(null, true); unwrapPage(); changed(); }, text: () => ed.innerText,
       undo: () => go(-1), redo: () => go(1), page: () => page, setPage,
       destroy() { ed.removeEventListener('keydown', key); ed.removeEventListener('input', onInput); ed.removeEventListener('beforeinput', onBefore); ed.removeEventListener('paste', onPaste);
         ed.removeEventListener('contextmenu', menu); ed.removeEventListener('dragover', onDragOver); ed.removeEventListener('drop', onDrop); ed.removeEventListener('keydown', onKeyHelp);

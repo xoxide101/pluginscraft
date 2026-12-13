@@ -146,3 +146,23 @@ Pull these into `apps/syncraft/js/vendor/` and keep your two local edits (the co
 
 **Checks:** `node --check` on the vendored files; open a note: the menu row shows, ☰ › Rows 3 gives three straight rows; click
 a picture: the strip shows; ◧ wraps text; ½ halves it; drag the corner; click a table: the same strip; Fit − 10% centres it.
+
+### Later still: the File menu and the basics (craft-editor.js only)
+
+- **The File menu works in every app now**, even when the bar has no File section (Syncraft's showed blank: it passes
+  its own `groups`). Menus whose section is missing (Insert, Format) hide themselves.
+- **File:** 🗋 New · 📂 Open (this computer) · ☁ Open from My files (when `craft-files.js` is on the page) · 💾 Save (Ctrl+S)
+  · Save as (download) · Save to My files as… · Export (PDF via print, Word, RTF, Markdown, text, web page) · 🖨 Print / PDF
+  (Ctrl+P, only the text) · ✉ Mail it · ⇪ Share · ⓘ Properties (words, characters, paragraphs, pictures, tables, links,
+  reading time, size) · ⟲ Recover the last draft · Copy all · Change all.
+- **Edit:** ⌕ Find (Ctrl+F), Find and replace (Ctrl+H) with Match case, Replace, All (one Undo).
+- **Save, for an app:** pass `opts.onSave(html, { text })` (may return a Promise) or call `api.onSave(fn)`; Ctrl+S and 💾 then
+  save the note itself. `opts.saveText` names the button's menu line ("Save the note"), `opts.savedText` the toast. Without
+  it, Save goes to My files (logged in or this browser), else downloads a web page.
+- **My files:** `opts.folder` (default `opts.app`, else "Documents") is the My files folder.
+- **Drafts:** kept in this browser as you type, per app (`opts.app`) and `opts.draftKey` (give each note its own key, e.g.
+  its id); `opts.drafts: false` turns them off.
+- New API: `api.newDoc()`, `api.print()`, `api.saveIt()`, `api.mail()`, `api.share()`, `api.properties()`, `api.find(replace)`,
+  `api.recoverDraft()`, `api.onSave(fn)`.
+- **For Syncraft:** no need to limit `groups` any more: pass none (all sections) and the person chooses with ☰; use
+  `opts.show` for the first choice. Pass `onSave` (the note's save), `draftKey` (the note id) and `app: 'syncraft'`.
