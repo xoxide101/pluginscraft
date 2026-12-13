@@ -201,6 +201,12 @@ function ni_storage(string $ip, string $c, int $ver): array {
     $list[] = ['kind' => NI_HR_STO[(int) substr(strrchr((string) $t, '.'), 1)] ?? 'other', 'descr' => ni_txt($sd[$i] ?? ''), 'size' => $size, 'used' => (float) ($us[$i] ?? 0) * $u]; }
   return array_slice($list, 0, 60);
 }
+// the running programs (HOST-RESOURCES hrSWRunName): name => how many copies run; for Process monitors
+function ni_procs(string $ip, string $c, int $ver): array {
+  $names = ni_column($ip, $c, '1.3.6.1.2.1.25.4.2.1.2', 800, $ver); if (!$names) return [];
+  $n = []; foreach ($names as $v) { $k = strtolower(ni_txt($v)); if ($k !== '' && strlen($k) <= 80) $n[$k] = ($n[$k] ?? 0) + 1; }
+  arsort($n); return array_slice($n, 0, 400, true);
+}
 function ni_equipment(string $ip, string $c, int $ver): array {
   $out = ['at' => time()];
   $cls = ni_column($ip, $c, NI_ENT . '.5', 400, $ver);
@@ -216,10 +222,7 @@ function ni_equipment(string $ip, string $c, int $ver): array {
     $out['host'] = ['cpus' => $cpus, 'devices' => array_slice($devs, 0, 80)]; }
   $mem = ni_column($ip, $c, '1.3.6.1.2.1.25.2.2', 2, $ver); if ($mem) $out['host']['memKB'] = (float) reset($mem);
   $sto = ni_storage($ip, $c, $ver); if ($sto) $out['host']['storage'] = $sto;
-  if (false) { $sd = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.3', 200, $ver); $su = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.4', 200, $ver); $sz = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.5', 200, $ver); $us = ni_column($ip, $c, '1.3.6.1.2.1.25.2.3.1.6', 200, $ver); $list = [];
-    foreach ($st as $i => $t) { $u = (float) ($su[$i] ?? 0); $size = (float) ($sz[$i] ?? 0) * $u; if ($size <= 0) continue;
-      $list[] = ['kind' => NI_HR_STO[(int) substr(strrchr((string) $t, '.'), 1)] ?? 'other', 'descr' => ni_txt($sd[$i] ?? ''), 'size' => $size, 'used' => (float) ($us[$i] ?? 0) * $u]; }
-    if ($list) $out['host']['storage'] = array_slice($list, 0, 60); }
+  $pr = ni_procs($ip, $c, $ver); if ($pr) { $out['host']['procs'] = $pr; $out['host']['procsAt'] = time(); }
   $sw = ni_column($ip, $c, '1.3.6.1.2.1.25.6.3.1.2', 2000, $ver);
   if ($sw) { $names = array_values(array_unique(array_filter(array_map('ni_txt', $sw)))); sort($names, SORT_NATURAL | SORT_FLAG_CASE); $out['host']['software'] = ['count' => count($names), 'names' => array_slice($names, 0, 1500)]; }
   $pr = ni_column($ip, $c, '1.3.6.1.2.1.43.5.1.1.17', 4, $ver); if ($pr && ($t = ni_txt(reset($pr))) !== '') $out['printer'] = ['serial' => $t];
@@ -346,7 +349,8 @@ function netinfo_task(): string {
         if ($now - (int) ($x['snmp']['l2']['at'] ?? 0) >= 870) $x['snmp']['l2'] = ni_l2((string) $ip, $c, $v);
         if (isset($GQ[$ip]) || $now - (int) ($x['snmp']['equip']['at'] ?? 0) >= 6 * 3600) { $neq = ni_equipment((string) $ip, $c, $v); if (!empty($x['snmp']['equip'])) inv_note_changes((string) $ip, equip_sig((array) $x['snmp']['equip']), equip_sig($neq), 'snmp'); $x['snmp']['equip'] = $neq; if (isset($GQ[$ip])) $GD[$ip] = $GQ[$ip]; }
         // the disks again every 15 minutes (a nearly full disk should not wait six hours): sizes only, cheap
-        elseif (!empty($x['snmp']['equip']['host']['storage']) && $now - (int) ($x['snmp']['equip']['host']['storageAt'] ?? $x['snmp']['equip']['at'] ?? 0) >= 870) { $sto = ni_storage((string) $ip, $c, $v); if ($sto) { $x['snmp']['equip']['host']['storage'] = $sto; $x['snmp']['equip']['host']['storageAt'] = $now; } } }
+        elseif (!empty($x['snmp']['equip']['host']['storage']) && $now - (int) ($x['snmp']['equip']['host']['storageAt'] ?? $x['snmp']['equip']['at'] ?? 0) >= 870) { $sto = ni_storage((string) $ip, $c, $v); if ($sto) { $x['snmp']['equip']['host']['storage'] = $sto; $x['snmp']['equip']['host']['storageAt'] = $now; }
+          $pr = ni_procs((string) $ip, $c, $v); if ($pr) { $x['snmp']['equip']['host']['procs'] = $pr; $x['snmp']['equip']['host']['procsAt'] = $now; } } }
       if ($GD) { $Q2 = jread('gather-queue', []); foreach ($GD as $qi => $qt) if (($Q2[$qi] ?? null) === $qt) unset($Q2[$qi]); jwrite('gather-queue', $Q2); }   // (only the asks it answered)
       // routers that answer UPnP IGD: their internet counters, every 5 minutes too
       foreach ($D as $ip => &$x) if (!empty($x['upnp']['igd'])) { $g = ni_igd($x['upnp']['igd'], (string) $ip, $cnt, $now); if ($g) $x['igd'] = $g; } unset($x);

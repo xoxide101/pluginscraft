@@ -28,7 +28,7 @@ function status_track(?array $s, bool $ok, int $now): array {
 // A monitor not due keeps its last result. → [key => [monitor id => {ok, said, at}]]
 //   port:  a TCP port answers (“443”, or “name:port”) · every minute
 //   value: a measured number crosses a line (“volfree < 10”: failing while a volume has under 10 % free) · every minute
-const STATUS_MON_EVERY = ['http' => 50, 'cert' => 3600, 'dns' => 290, 'port' => 50, 'value' => 0];
+const STATUS_MON_EVERY = ['http' => 50, 'cert' => 3600, 'dns' => 290, 'port' => 50, 'value' => 0, 'process' => 0];
 
 // 📏 a device's numbers now, for value monitors, the history and agents. Only what it has:
 //   ping ms (last 5 passes) · loss % (last 30 minutes) · cputemp systemp disktemp °C · cpu % · memfree % · volfree % (the fullest volume)
@@ -80,6 +80,15 @@ function status_monitors(array $dev, array $prev, int $now): array {
         elseif (!$rule) $r = ['ok' => true, 'said' => "{$have[$k]} $u (no line set)"];
         else { [$op, $n] = $rule; $v = $have[$k]; $bad = ['<' => $v < $n, '<=' => $v <= $n, '>' => $v > $n, '>=' => $v >= $n, '=' => $v == $n][$op];
           $r = ['ok' => !$bad, 'said' => "$v $u" . ($bad ? " — $op $n" : ''), 'v' => $v]; }
+        $out[$ip][$id] = $r + ['at' => $now, 'for' => "$t|$want"]; continue;
+      }
+      if ($m['kind'] === 'process') {   // a program must be running (read over SNMP every 15 minutes); “nginx” or “nginx >= 4” copies
+        $procs = (array) (($ni[(string) ($d['ip'] ?? $ip)] ?? [])['snmp']['equip']['host']['procs'] ?? []); $name = strtolower(trim($t)); $rule = status_rule($want) ?? ['>=', 1];
+        if ($name === '') $r = ['ok' => false, 'said' => 'no program name given (e.g. nginx)'];
+        elseif (!$procs) $r = ['ok' => true, 'said' => 'no program list yet (needs SNMP with HOST-RESOURCES on the device)'];
+        else { $hits = 0; foreach ($procs as $pn => $cnt) if ($pn === $name || str_starts_with((string) $pn, $name)) $hits += (int) $cnt;
+          [$op, $n] = $rule; $good = ['<' => $hits < $n, '<=' => $hits <= $n, '>' => $hits > $n, '>=' => $hits >= $n, '=' => $hits == $n][$op];
+          $r = ['ok' => $good, 'said' => $hits ? "$name: $hits running" . ($good ? '' : " — wants $op $n") : "$name is not running"]; }
         $out[$ip][$id] = $r + ['at' => $now, 'for' => "$t|$want"]; continue;
       }
       if ($m['kind'] === 'port') {   // “443” = this device; “name:443” or “[v6]:443” = there

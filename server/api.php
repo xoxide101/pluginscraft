@@ -505,7 +505,7 @@ switch ($do) {
     $dev = jread('devices', ['at' => 0, 'devices' => []]); $ip = (string) ($j['ip'] ?? ''); if (!isset($dev['devices'][$ip])) out(404, ['error' => 'No such device: ' . $ip]);
     $k = substr($do, 7); if ($k === 'sharedok') $k = 'sharedOk';   // (a shared address that is meant: no warning)
     if ($k === 'monitors') {   // the checks beyond "does it answer": [{id, kind http|cert|dns, target, want}], 8 at most; any monitor makes it watched
-      $ms = []; foreach (array_slice((array) ($j['value'] ?? []), 0, 8) as $m) { if (!is_array($m) || !in_array($m['kind'] ?? '', ['http', 'cert', 'dns', 'port', 'value'], true)) continue;
+      $ms = []; foreach (array_slice((array) ($j['value'] ?? []), 0, 8) as $m) { if (!is_array($m) || !in_array($m['kind'] ?? '', ['http', 'cert', 'dns', 'port', 'value', 'process'], true)) continue;
         $t = trim(mb_substr((string) ($m['target'] ?? ''), 0, 300)); if ($t === '') continue;
         if ($m['kind'] === 'http' && !preg_match('~^https?://~i', $t)) out(400, ['error' => 'A web page check needs an address that starts with http:// or https://']);
         if ($m['kind'] === 'value') { require_once __DIR__ . '/../tasks/status.php'; if (!isset(STATUS_METRICS[$t])) out(400, ['error' => 'Not a measured value: ' . $t . ' (one of ' . implode(', ', array_keys(STATUS_METRICS)) . ')']);
