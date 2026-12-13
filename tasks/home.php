@@ -6,8 +6,10 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../server/common.php';
 
-const HOME_DASHY = 'http://192.168.43.132:4000/conf.yml';
-const HOME_NET = '/^192\.168\.43\.\d{1,3}$/';
+// This server's own addresses live in tasks/home.local.php (never in git): HOME_DASHY_URL and HOME_NET_RE.
+if (is_file(__DIR__ . '/home.local.php')) require __DIR__ . '/home.local.php';
+define('HOME_DASHY', defined('HOME_DASHY_URL') ? HOME_DASHY_URL : '');
+define('HOME_NET', defined('HOME_NET_RE') ? HOME_NET_RE : '/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/');   // any private address until set
 
 // Dashy's YAML, only as far as we need it: sections (name) → items (title, url, localUrl)
 function home_parse(string $yml): array {
@@ -27,6 +29,7 @@ function home_parse(string $yml): array {
 function home_conf(): array {
   $c = jread('home-dashy', ['at' => 0, 'yml' => '']);
   if (time() - (int) $c['at'] >= 600 || $c['yml'] === '') {
+    if (HOME_DASHY === '') { $c['stale'] = 'No Dashy address for this server yet (tasks/home.local.php)'; return [$c, home_parse((string) $c['yml'])]; }
     [$code, $body] = http(HOME_DASHY, true, 6);
     if ($code === 200 && strpos($body, 'sections:') !== false) { $c = ['at' => time(), 'yml' => $body, 'from' => HOME_DASHY]; jwrite('home-dashy', $c); }
     else $c['stale'] = "Dashy did not answer ($code): the last copy is used";

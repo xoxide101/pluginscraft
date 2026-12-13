@@ -64,8 +64,8 @@ function scan_expand6(string $r, ?string &$why): ?array {
   $out = []; for ($i = $from; $i <= $to; $i++) $out[] = inet_ntop(substr($b, 0, 14) . pack('n', $i)); return $out;
 }
 
-// "192.168.43.0/24", "192.168.43.10-60", "192.168.43.10-192.168.43.60" or one address → the addresses (null: not allowed / too many).
-// A line may name its own ports after the range ("192.168.43.50 8006 9443"): those go in $lp (address → ports) for that line's addresses.
+// "192.168.1.0/24", "192.168.1.10-60", "192.168.1.10-192.168.1.60" or one address → the addresses (null: not allowed / too many).
+// A line may name its own ports after the range ("192.168.1.50 8006 9443"): those go in $lp (address → ports) for that line's addresses.
 function scan_line_ports(string $line, ?string &$range = null): array {
   // (192.168.1.50:8006 works too; an IPv6 line's colons are its own, so there only spaces, commas and ; split)
   $t = preg_split(preg_match('/^[0-9.\/-]+(:|\s|$)/', trim($line)) ? '/[\s,;:]+/' : '/[\s,;]+/', trim($line)); $range = (string) array_shift($t);
@@ -84,7 +84,7 @@ function scan_expand(array $ranges, ?string &$why = null, ?array &$lp = null): ?
     elseif (strpos($r, ':') !== false) { $l6 = scan_expand6($r, $why); if ($l6 === null) return null;
       foreach ($l6 as $x) { $out[$x] = true; if ($own) $lp[$x] = array_values(array_unique(array_merge($lp[$x] ?? [], $own))); }
       if (count($out) > SCAN_MAX) { $why = 'more than ' . SCAN_MAX . ' addresses: scan a smaller range'; return null; } continue; }
-    else { $why = "$r: not a range (192.168.43.0/24, 192.168.43.10-60, one address, or IPv6: fd00::10 or fd00::10-ff)"; return null; }
+    else { $why = "$r: not a range (192.168.1.0/24, 192.168.1.10-60, one address, or IPv6: fd00::10 or fd00::10-ff)"; return null; }
     if ($a === false || $b === false || $b < $a) { $why = "$r: not a range"; return null; }
     if (!scan_private(long2ip($a)) || !scan_private(long2ip($b))) { $why = "$r: home-network addresses only (10.x, 172.16–31.x, 192.168.x)"; return null; }
     for ($i = $a; $i <= $b; $i++) { $out[long2ip($i)] = true; if ($own) $lp[long2ip($i)] = array_values(array_unique(array_merge($lp[long2ip($i)] ?? [], $own))); if (count($out) > SCAN_MAX) { $why = 'more than ' . SCAN_MAX . ' addresses: scan a smaller range'; return null; } }

@@ -1,3 +1,4 @@
 data/
 *.log
 *.local.js
+*.local.php
