@@ -71,6 +71,24 @@
 .cre-bar.cre-own.cre-tiny button,.cre-bar.cre-own.cre-tiny select{height:22px!important;padding:0 3px!important;font-size:11.5px!important;min-width:22px!important}
 .cre-bar.cre-own.cre-tiny select{max-width:68px!important}
 .cre-own .cre-table b{padding:0 4px}
+.cre-bar.cre-rows{flex-direction:column;align-items:stretch;flex-wrap:nowrap}
+.cre-row{display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap;min-width:0}
+.cre-row>*{flex:0 1 auto;min-width:0}
+.cre-bar.cre-measure .cre-g{flex-wrap:nowrap!important}
+.cre-menubar{display:flex;gap:1px;flex-wrap:wrap;align-items:center;padding:0 2px}
+.cre-menubar>button{background:none!important;border:0!important;color:inherit!important;padding:3px 9px!important;border-radius:6px!important;cursor:pointer;font:13px system-ui,sans-serif!important;width:auto!important;height:auto!important;min-height:0!important;margin:0!important;box-shadow:none!important}
+.cre-menubar>button:hover,.cre-menubar>button.on{background:rgba(127,127,127,.2)!important}
+.cre-mbpop{min-width:230px;max-width:360px;padding:4px!important;display:grid;gap:1px;overflow:auto}
+.cre-mbpop .cre-mi{display:flex!important;align-items:center;gap:8px;width:100%!important;text-align:left!important;background:none!important;border:0!important;color:inherit!important;padding:5px 8px!important;border-radius:6px!important;font:13px system-ui,sans-serif!important;cursor:pointer;height:auto!important;min-height:0!important;margin:0!important;box-shadow:none!important}
+.cre-mbpop .cre-mi:hover:not(:disabled){background:rgba(127,127,127,.2)!important}.cre-mbpop .cre-mi:disabled{opacity:.45}
+.cre-mii{flex:0 0 22px;text-align:center}.cre-mbh{font:600 10.5px system-ui,sans-serif;opacity:.6;padding:7px 8px 2px;text-transform:uppercase;letter-spacing:.06em}.cre-mbsub{padding-left:16px}
+.cre-pop button.on{outline:2px solid #22d3ee;outline-offset:0}
+.cre-obj{position:fixed;z-index:2147482990;display:flex;gap:3px;align-items:center;flex-wrap:wrap;max-width:min(600px,96vw);background:#1d1f26;color:#e8e8ea;border:1px solid rgba(127,127,127,.5);border-radius:9px;padding:3px 5px;box-shadow:0 6px 18px rgba(0,0,0,.35);font:12px system-ui,sans-serif}
+.cre-obj button,.cre-obj select{box-sizing:border-box!important;width:auto!important;height:24px!important;min-height:0!important;margin:0!important;padding:0 6px!important;font:12px system-ui,sans-serif!important;line-height:1!important;color:inherit!important;background:rgba(127,127,127,.14)!important;border:1px solid rgba(127,127,127,.35)!important;border-radius:5px!important;cursor:pointer;box-shadow:none!important}
+.cre-obj button:hover{background:rgba(127,127,127,.3)!important}.cre-obj button.on{border-color:#22d3ee!important;background:rgba(34,211,238,.18)!important}.cre-obj select{max-width:120px!important}
+.cre-obj b{padding:0 4px;font-weight:600;white-space:nowrap}.cre-obj i{width:1px;height:18px;background:rgba(127,127,127,.4)}
+.cre-frame{position:fixed;z-index:2147482980;pointer-events:none;outline:2px solid #22d3ee;outline-offset:1px;border-radius:2px}
+.cre-handle{position:fixed;z-index:2147482991;width:12px;height:12px;background:#22d3ee;border:2px solid #fff;border-radius:3px;cursor:nwse-resize;touch-action:none;box-sizing:border-box}
 .cre-bar.cre-own.cre-tbar{border:0!important;padding:0!important;background:none!important}
 .cre-bar.cre-narrow .cre-lbl{display:none}
 .cre-bar.cre-narrow{gap:3px 5px}.cre-bar.cre-narrow .cre-g{gap:2px}
@@ -88,7 +106,7 @@
 .cre-help{width:min(620px,94vw);max-height:min(80vh,720px);overflow:auto;display:grid;gap:6px;font:13px system-ui,sans-serif}
 .cre-help h4{margin:8px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;opacity:.7}
 .cre-help dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 12px;margin:0}.cre-help dt{font-weight:600;white-space:nowrap}.cre-help dd{margin:0;opacity:.9}
-@media (prefers-color-scheme: light){.cre-pop{background:#fbfbf8;color:#1d1f26}}`;
+@media (prefers-color-scheme: light){.cre-pop,.cre-obj{background:#fbfbf8;color:#1d1f26}}`;
     document.head.append(s);
   }
   function h(tag, attrs, ...kids) {
@@ -353,7 +371,7 @@
       const u = await ask('Link', 'The web address (or mailto:someone@example.com):', { input: { value: a0 ? a0.getAttribute('href') : 'https://' } }); if (!u) return; backSel(); if (a0 && ed.contains(a0)) a0.setAttribute('href', u); else if (document.getSelection().isCollapsed) document.execCommand('insertHTML', false, `<a href="${attrEsc(u)}">${attrEsc(u)}</a>`); else document.execCommand('createLink', false, u); changed(); };
     const clipIn = () => clipart((src, pic) => { backSel(); document.execCommand('insertHTML', false, `<img src="${src}" alt="${String(pic.name || 'clip art').replace(/["<>&]/g, '')}" style="max-width:100%">`); changed(); });
     if (has('insert')) bar.append(G('insert',
-      btn('―', 'A line across the page, under the cursor', () => cmd('insertHorizontalRule')),
+      btn('―', 'Line: a line across the page, under the cursor', () => cmd('insertHorizontalRule')),
       btn('🔗', 'Link: choose words first, then give the web address. Right-click a link to open, change or remove it', link),
       btn('🖼', 'Picture: one or more pictures from your computer into the text (big ones are made smaller to fit). You can also drop pictures on the text, or paste them (Ctrl+V). Right-click a picture for its size and wrap', () => chooseFiles('image/*', true, insertPics), null, 'Picture'),
       btn('❀', 'Clip art: a picture from the clip-art library (the clip-art server, this browser, My pictures)', clipIn, null, 'Clip art'),
@@ -391,12 +409,14 @@
     if (!Array.isArray(shown)) shown = opts.show ? (typeof opts.show === 'string' ? opts.show.split(',').map((x) => x.trim()) : opts.show) : SECTIONS.map(([k]) => k);
     const groupEl = (k) => bar.querySelector(':scope > .cre-' + k);
     function showSections(list, keep) { shown = list.filter((k) => SECTIONS.some(([x]) => x === k)); for (const [k] of SECTIONS) { const on = shown.includes(k); if (k === 'table') { tableBar.dataset.off = on ? '' : '1'; if (!on) tableBar.style.display = 'none'; } else { const g = groupEl(k); if (g) g.style.display = on ? '' : 'none'; } }
-      if (keep !== false) { try { localStorage.setItem(SKEY, JSON.stringify(shown)); } catch (e) { /* */ } } }
+      if (keep !== false) { try { localStorage.setItem(SKEY, JSON.stringify(shown)); } catch (e) { /* */ } } layout(true); }
     function sectionsPanel(anchor) {
       let unEsc = () => {}; const pop = h('div', { class: 'cre-pop', style: { display: 'grid', gap: '6px', width: '300px', font: '13px system-ui,sans-serif' } }), close = () => { pop.remove(); unEsc(); document.removeEventListener('pointerdown', out, true); }, out = (e) => { if (!pop.contains(e.target)) close(); };
       const boxes = SECTIONS.map(([k, n, tip]) => { const c = h('input', { type: 'checkbox', style: { width: 'auto', height: 'auto', flex: '0 0 auto', margin: '3px 0 0', padding: '0' } }); c.checked = shown.includes(k); c.onchange = () => showSections(SECTIONS.map(([x]) => x).filter((x) => (x === k ? c.checked : shown.includes(x)))); return h('label', { title: tip, style: { display: 'flex', gap: '8px', alignItems: 'flex-start', cursor: 'pointer', textAlign: 'left', width: '100%', margin: '0', padding: '2px 0' } }, c, h('span', { style: { flex: '1', minWidth: '0' } }, h('b', { style: { fontWeight: '600' } }, n), h('div', { style: { fontSize: '11.5px', opacity: '.7' } }, tip))); });
       const sets = h('div', { style: { display: 'flex', gap: '4px', flexWrap: 'wrap' } }, ...PRESETS.map(([id, n, list]) => h('button', { type: 'button', title: 'Show: ' + list.map((k) => (SECTIONS.find(([x]) => x === k) || [, k])[1]).join(', '), onclick: () => { showSections(list); boxes.forEach((l, i) => { l.querySelector('input').checked = shown.includes(SECTIONS[i][0]); }); } }, n)));
-      pop.append(h('b', null, '☰ Which tools show'), h('div', { style: { fontSize: '11.5px', opacity: '.75' } }, 'Tick the sections you want on the bar. Kept for this app in this browser. The right-click menu and the keys always work.'), sets, ...boxes,
+      const rowsBox = h('div', { style: { display: 'flex', gap: '4px', alignItems: 'center', flexWrap: 'wrap' } }, h('span', { style: { fontSize: '12px', opacity: '.8', marginRight: '2px' } }, 'Rows:'), ...['auto', '2', '3', '4', '5', '6'].map((v) => { const b = h('button', { type: 'button', class: v === rowsN ? 'on' : null, title: v === 'auto' ? 'Auto: the tools wrap as the width allows' : v + ' even rows that line up at both edges (a neat block, like Word or CKEditor)', onclick: () => { setRows(v); rowsBox.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); } }, v === 'auto' ? 'Auto' : v); return b; }));
+      const mbBox = h('input', { type: 'checkbox', style: { width: 'auto', height: 'auto', margin: '0' } }); mbBox.checked = mbOn; mbBox.onchange = () => setMenubar(mbBox.checked);
+      pop.append(h('b', null, '☰ Which tools show'), h('div', { style: { fontSize: '11.5px', opacity: '.75' } }, 'Tick the sections you want on the bar. Kept for this app in this browser. The right-click menu and the keys always work.'), sets, rowsBox, h('label', { title: 'The menu row above the tools: File, Edit, View, Insert, Format, Table, Help', style: { display: 'flex', gap: '8px', alignItems: 'center', cursor: 'pointer', margin: '0' } }, mbBox, 'Menu row (File, Edit, View, Insert, Format, Table, Help)'), ...boxes,
         h('div', { style: { display: 'flex', justifyContent: 'flex-end' } }, h('button', { type: 'button', onclick: close }, 'Close')));
       host().append(pop); unEsc = escKey(close); const r0 = anchor.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(innerWidth - 310, r0.right - 300)) + 'px'; pop.style.top = Math.min(innerHeight - pop.offsetHeight - 8, r0.bottom + 4) + 'px';
       setTimeout(() => document.addEventListener('pointerdown', out, true));
@@ -504,6 +524,8 @@
       const pics = fs.filter((f) => /^image\//.test(f.type)), rest = fs.filter((f) => !/^image\//.test(f.type)); if (pics.length && !rest.length) insertPics(pics); else insertFiles(fs, false); };
     // ---- ? help: every tool and how to use it
     const HELP = [
+      ['Layout', [['Menu row', 'File, Edit, View, Insert, Format, Table, Help: every tool by name, even the ones switched off on the bar.'], ['☰', 'Sections: which tools show (Everything, Writing, Mail, Simple, or your own mix); Rows: Auto, or 2 to 6 even rows that line up at both edges; the menu row on or off.']]],
+      ['Objects', [['Click it', 'Click a picture, clip art, a table or a 📎 file: one strip for all of them. ⇤ ↔ ⇥ on its own line left, centred, right; ◧ ◨ text flows round it; ≡ in the line of text.'], ['Size', 'Fit (100%), fit − 10%, ¾, ½, ⅓, ¼, its own size, your own %; − and + in 10% steps; or drag the corner. Sizes are % of the page or of the cell, so they scale with the note.']]],
       ['Style', [['Style', 'The kind of paragraph the cursor is in: Normal, Heading 1–3, Quote or Code.'], ['Font, Size', 'Choose words first, then a font or a size in points. A+ and A− (Ctrl+Shift+> and <) step the size.'], ['Aa', 'UPPERCASE, lowercase, Title Case or Sentence case for the chosen words (their formatting stays).'], ['↔ Spacing', 'More or less room between the letters of the chosen words.']]],
       ['Font', [['B I U S', 'Bold (Ctrl+B), italic (Ctrl+I), underline (Ctrl+U), strike through.'], ['x² x₂', 'Raised or lowered small text: powers, footnote marks, chemistry.'], ['A ▼', 'Text colour. 🖍 Highlight: the colour behind the words (or White on black, Black on white).']]],
       ['Paragraph', [['Align', 'Left (Ctrl+L), centre (Ctrl+E), right (Ctrl+R), justify (Ctrl+J).'], ['⇤ ⇥', 'Move the paragraph in or out.'], ['↕ Lines', 'Line spacing, and space after paragraphs.'], ['▦', 'Shading: a colour behind the whole paragraph or cell.'], ['•• 1. ❝', 'Bullets, numbering, a quote.']]],
@@ -525,21 +547,127 @@
     }
     const onKeyHelp = (e) => { if (e.key === 'F1') { e.preventDefault(); help(); } };
     // ---- a narrow bar gets smaller: the words beside the icons go (the tips stay), then smaller buttons
-    const fit = () => { const w = bar.clientWidth || 9999; bar.classList.toggle('cre-narrow', !!opts.compact || w < 760); bar.classList.toggle('cre-tiny', w < 480); };
+    const fit = () => { const w = bar.clientWidth || 9999; if (rowsN === 'auto' || !opts.own) { bar.classList.toggle('cre-narrow', !!opts.compact || w < 760); bar.classList.toggle('cre-tiny', w < 480); } layout(); };
+    // ---- ▤ rows: Auto, or 2–6 even rows that line up at both edges (the groups keep their order; the widest row is as narrow as it can be)
+    const RKEY = LS_PREFIX + 'craft-editor-rows'; let rowsN = String(opts.rows || 'auto'); try { rowsN = localStorage.getItem(RKEY) || rowsN; } catch (e) { /* */ }
+    let ORDER = null, lastW = -1;
+    function layout(force) { const w = bar.clientWidth, key = w + '|' + rowsN; if (!w || (!force && key === lastW)) return; lastW = key; if (!ORDER) ORDER = [...bar.children].filter((x) => !x.classList.contains('cre-row'));
+      for (const r0 of [...bar.querySelectorAll(':scope > .cre-row')]) r0.remove(); for (const g of ORDER) bar.append(g);
+      const plain = !!opts.compact || w < 760; bar.classList.toggle('cre-narrow', plain); bar.classList.toggle('cre-tiny', w < 480); bar.classList.remove('cre-rows'); bar.title = '';
+      if (rowsN === 'auto' || !opts.own) return;
+      const items = ORDER.filter((g) => g.style.display !== 'none' && g !== tail); if (tail.isConnected) items.push(tail);
+      const m = items.length, want = Math.max(1, Math.min(+rowsN, m));
+      const solve = () => { bar.classList.add('cre-measure'); const ws = items.map((g) => g.getBoundingClientRect().width + 8); bar.classList.remove('cre-measure'); const pre = [0]; ws.forEach((x, i) => pre.push(pre[i] + x));
+        const D = Array.from({ length: m + 1 }, () => Array(m + 1).fill(Infinity)), P = Array.from({ length: m + 1 }, () => Array(m + 1).fill(0)); D[0][0] = 0;
+        for (let k = 1; k <= m; k++) for (let j = k; j <= m; j++) for (let i = k - 1; i < j; i++) { const c = Math.max(D[k - 1][i], pre[j] - pre[i]); if (c < D[k][j]) { D[k][j] = c; P[k][j] = i; } }
+        let n = want; while (n < m && D[n][m] > w) n++; return { n, P }; };
+      let { n, P } = solve();
+      if (n > want && !plain) { bar.classList.add('cre-narrow'); ({ n, P } = solve()); }   // too wide: icons only first (the tips stay), then more rows
+      if (n > want) bar.title = `${want} rows do not fit this width: ${n} rows`;
+      const cuts = []; for (let k = n, j = m; k > 0; k--) { const i = P[k][j]; cuts.unshift([i, j]); j = i; }
+      bar.classList.add('cre-rows'); for (const [i, j] of cuts) bar.append(h('div', { class: 'cre-row' }, ...items.slice(i, j)));
+    }
+    function setRows(v) { rowsN = String(v); try { localStorage.setItem(RKEY, rowsN); } catch (e) { /* */ } layout(true); }
+    // ---- the menu row (File, Edit, View, Insert, Format, Table, Help): made from the bar's own controls, so each line does just what its button does
+    const MKEY = LS_PREFIX + 'craft-editor-menubar'; let mbOn = opts.menubar !== false; try { const v = localStorage.getItem(MKEY); if (v) mbOn = v === '1'; } catch (e) { /* */ }
+    const menubar = h('div', { class: 'cre-menubar', role: 'menubar', style: { display: mbOn ? '' : 'none' } });
+    function setMenubar(on) { mbOn = !!on; menubar.style.display = on ? '' : 'none'; try { localStorage.setItem(MKEY, on ? '1' : '0'); } catch (e) { /* */ } }
+    let mbPop = null, mbBtn = null, unMB = () => {}; const outMB = (e) => { if (mbPop && !mbPop.contains(e.target) && !menubar.contains(e.target)) closeMB(); };
+    function closeMB() { if (!mbPop) return; mbPop.remove(); mbPop = null; if (mbBtn) mbBtn.classList.remove('on'); mbBtn = null; unMB(); document.removeEventListener('pointerdown', outMB, true); }
+    const nameOf = (el) => (el.getAttribute('aria-label') || el.title || '').split(/[:(]/)[0].trim();
+    function linesFrom(root) { const out = [];
+      for (const el of root.querySelectorAll('button, select')) { if (el.closest('.cre-tail')) continue;
+        if (el.tagName === 'SELECT') { const os = [...el.options].filter((o) => o.value !== ''); if (os.length) out.push({ sub: (el.options[0].textContent || nameOf(el)).trim(), tip: el.title, items: os.map((o) => ({ text: o.textContent, run: () => { flush(); saveSel(); el.value = o.value; el.dispatchEvent(new Event('change', { bubbles: true })); } })) }); continue; }
+        const t0 = el.firstChild && el.firstChild.nodeType === 3 ? el.firstChild.textContent : (el.querySelector('.cre-lbl') ? '' : el.textContent);
+        out.push({ icon: (t0 || '').trim().slice(0, 4), text: nameOf(el) || el.textContent.trim(), tip: el.title, off: el.disabled, run: () => el.click() }); }
+      return out; }
+    const gOf = (k) => (bar.querySelector('.cre-' + k) || h('span'));
+    const MENUS = [
+      ['File', 'Open, save as, copy, change the text', () => linesFrom(gOf('file'))],
+      ['Edit', 'Undo, redo, clear formatting, paste, select all', () => [...linesFrom(gOf('history')), { head: 'Text' }, { icon: '✂', text: 'Cut (Ctrl+X)', run: () => { ed.focus(); document.execCommand('cut'); } }, { icon: '⧉', text: 'Copy (Ctrl+C)', run: () => { ed.focus(); document.execCommand('copy'); } }, { icon: '▣', text: 'Select all (Ctrl+A)', run: () => { ed.focus(); document.execCommand('selectAll'); } }]],
+      ['View', 'Which tools show, how many rows, this menu row', () => [{ icon: '☰', text: 'Sections: which tools show…', run: () => sectionsPanel(menubar) }, { sub: 'Rows: ' + (rowsN === 'auto' ? 'Auto' : rowsN), tip: 'Even rows that line up at both edges', items: ['auto', '2', '3', '4', '5', '6'].map((v) => ({ text: (v === rowsN ? '✓ ' : '') + (v === 'auto' ? 'Auto (wrap as the width allows)' : v + ' rows'), run: () => setRows(v) })) }, { icon: '⊟', text: 'Hide this menu row (☰ brings it back)', run: () => setMenubar(false) }]],
+      ['Insert', 'Pictures, clip art, documents, tables, links, symbols', () => linesFrom(gOf('insert'))],
+      ['Format', 'Style, font, size, colours, paragraph', () => [{ head: 'Style' }, ...linesFrom(gOf('style')), { head: 'Font' }, ...linesFrom(gOf('font')), { head: 'Paragraph' }, ...linesFrom(gOf('paragraph'))]],
+      ['Table', 'Rows, columns, merge, size, borders (the cursor in a table)', () => [{ icon: '⊞', text: 'Insert a table…', run: () => insertKind('table') }, { head: here0() ? 'This table' : 'Put the cursor in a table first' }, ...linesFrom(tableBar).map((x) => Object.assign(x, { off: x.off || !here0() }))]],
+      ['Help', 'What every tool does', () => [{ icon: '?', text: 'Help: every tool, how to use it (F1)', run: () => help() }]]];
+    const here0 = () => { const s0 = document.getSelection(), n0 = s0 && s0.anchorNode; const e0 = n0 && (n0.nodeType === 1 ? n0 : n0.parentNode); return !!(e0 && ed.contains(e0) && e0.closest('td,th')); };
+    function openMB(b, make) { closeMB(); saveSel(); const pop = h('div', { class: 'cre-pop cre-mbpop', role: 'menu' });
+      const line = (it) => h('button', { type: 'button', class: 'cre-mi', role: 'menuitem', title: it.tip || null, disabled: it.off || null, onmousedown: (e) => e.preventDefault(), onclick: () => { closeMB(); backSel(); it.run(); } }, h('span', { class: 'cre-mii' }, it.icon || ''), it.text);
+      for (const it of make()) { if (it.head) { pop.append(h('div', { class: 'cre-mbh' }, it.head)); continue; }
+        if (it.sub) { const box = h('div', { class: 'cre-mbsub', style: { display: 'none' } }, ...it.items.map(line)); pop.append(h('button', { type: 'button', class: 'cre-mi', title: it.tip || null, onmousedown: (e) => e.preventDefault(), onclick: (e) => { box.style.display = box.style.display ? '' : 'none'; e.currentTarget.firstChild.textContent = box.style.display ? '▸' : '▾'; } }, h('span', { class: 'cre-mii' }, '▸'), it.sub), box); continue; }
+        pop.append(line(it)); }
+      host().append(pop); mbPop = pop; mbBtn = b; b.classList.add('on'); pop.style.maxHeight = (innerHeight - 16) + 'px';
+      const r0 = b.getBoundingClientRect(); pop.style.left = Math.max(4, Math.min(innerWidth - pop.offsetWidth - 4, r0.left)) + 'px'; pop.style.top = Math.max(4, Math.min(r0.bottom + 2, innerHeight - pop.offsetHeight - 4)) + 'px';
+      unMB = escKey(closeMB); setTimeout(() => document.addEventListener('pointerdown', outMB, true)); }
+    for (const [name, tip, make] of MENUS) { if (name === 'Table' && !has('table')) continue; const b = h('button', { type: 'button', role: 'menuitem', title: tip, onmousedown: (e) => { e.preventDefault(); flush(); }, onclick: () => (mbBtn === b ? closeMB() : openMB(b, make)), onmouseenter: () => { if (mbPop && mbBtn !== b) openMB(b, make); } }, name); menubar.append(b); }
+    // ---- inserting, the same from anywhere: the bar, the menu row, the right-click menu, or an app's own Insert buttons (api.insert('picture'))
+    function insertKind(kind) { const s0 = document.getSelection(); if (!(s0.rangeCount && ed.contains(s0.anchorNode))) { ed.focus(); const rg = document.createRange(); rg.selectNodeContents(ed); rg.collapse(false); s0.removeAllRanges(); s0.addRange(rg); } saveSel();
+      const K = { picture: () => chooseFiles('image/*', true, insertPics), clipart: clipIn, document: () => chooseFiles('', true, (f) => insertFiles(f, false)), file: () => chooseFiles('', true, (f) => insertFiles(f, false)), link, line: () => cmd('insertHorizontalRule'), symbol: () => symbols('dingbat'), emoji: () => symbols('emoji'),
+        table: () => (tk.insertBtn && tk.insertBtn.offsetParent ? tk.insertBtn.click() : tk.insert(3, 3)) };
+      if (K[kind]) return K[kind](); toast('Insert: ' + kind + ' is not one of: ' + Object.keys(K).join(', ')); }
+    // ---- ▣ objects (pictures, clip art, tables, 📎 files): click one for the same strip everywhere: where it sits, how big, its description, delete; drag the corner to scale
+    let obj = null; const OU = { bar: null, frame: null, handle: null };
+    const objOf = (t) => { if (!t || t.nodeType !== 1 || !ed.contains(t)) return null; if (t.tagName === 'IMG') return t; const a = t.closest('a'); if (a && ed.contains(a) && (a.hasAttribute('download') || /^📎/.test(a.textContent.trim()))) return a; const tb = t.closest('table'); return tb && ed.contains(tb) ? tb : null; };
+    const KIND = (el) => (el.tagName === 'IMG' ? (/clip/i.test(el.alt || '') ? ['❀', 'Clip art'] : ['🖼', 'Picture']) : el.tagName === 'TABLE' ? ['▦', 'Table'] : ['📎', 'File']);
+    function objHide() { obj = null; for (const k of Object.keys(OU)) if (OU[k]) { OU[k].remove(); OU[k] = null; } }
+    const alignOf = (el) => { const s0 = el.style; if (s0.float === 'left') return 'left'; if (s0.float === 'right') return 'right'; if (s0.marginLeft === 'auto' && s0.marginRight === 'auto') return 'centre'; if (s0.marginLeft === 'auto') return 'end'; if (s0.display === 'block' || el.tagName === 'TABLE') return 'start'; return 'inline'; };
+    const pctOf = (el) => { const m0 = /^([\d.]+)%$/.exec(el.style.width || ''); return m0 ? Math.round(+m0[1]) : null; };
+    function objAlign(el, how) { flush(); const s0 = el.style; s0.float = ''; s0.margin = ''; s0.display = ''; s0.textAlign = '';
+      if (el.tagName === 'A') { if (how !== 'inline') { s0.display = 'block'; s0.textAlign = { centre: 'center', end: 'right', right: 'right' }[how] || 'left'; } }
+      else if (how === 'left' || how === 'right') { s0.float = how; s0.margin = how === 'left' ? '2px 12px 6px 0' : '2px 0 6px 12px'; }
+      else if (how !== 'inline') { if (el.tagName !== 'TABLE') s0.display = 'block'; s0.marginTop = s0.marginBottom = '6px'; s0.marginLeft = how === 'start' ? '0' : 'auto'; s0.marginRight = how === 'end' ? '0' : 'auto'; }
+      changed(); objShow(el); }
+    async function objSize(el, v) { flush(); if (v === 'custom') { const a0 = await ask('Size', 'How wide, as a % of the page or cell it is in (5 to 100):', { input: { value: String(pctOf(el) || 100) } }); if (a0 == null) return; v = Math.max(5, Math.min(100, parseFloat(a0) || 100)); }
+      if (v === 'step+' || v === 'step-') { const now = pctOf(el) || Math.round(el.getBoundingClientRect().width / Math.max(1, (el.parentElement.closest('td,th') || ed).clientWidth) * 100); v = Math.max(5, Math.min(100, Math.round(now / 5) * 5 + (v === 'step+' ? 10 : -10))); }
+      const s0 = el.style; el.removeAttribute('width'); el.removeAttribute('height'); s0.maxWidth = '100%';
+      if (v === 'orig') { s0.width = el.tagName === 'TABLE' ? 'auto' : ''; s0.height = ''; } else { s0.width = v + '%'; if (el.tagName === 'IMG') s0.height = 'auto'; }
+      if (el.tagName === 'TABLE') { s0.borderCollapse = 'collapse'; if (v !== 'orig' && +v < 100 && alignOf(el) === 'start' && !s0.marginLeft) { s0.marginLeft = s0.marginRight = 'auto'; } }
+      changed(); objShow(el); }
+    function objPlace() { if (!obj || !obj.isConnected || !ed.isConnected) return objHide(); const r0 = obj.getBoundingClientRect(), er = ed.getBoundingClientRect(), off = r0.bottom < er.top || r0.top > er.bottom;
+      for (const k of Object.keys(OU)) if (OU[k]) OU[k].style.visibility = off ? 'hidden' : '';
+      Object.assign(OU.frame.style, { left: r0.left + 'px', top: r0.top + 'px', width: r0.width + 'px', height: r0.height + 'px' });
+      const bh = OU.bar.offsetHeight, bw = OU.bar.offsetWidth; let top = r0.top - bh - 8; if (top < Math.max(4, er.top - bh - 8)) top = Math.min(innerHeight - bh - 4, r0.bottom + 8);
+      OU.bar.style.top = top + 'px'; OU.bar.style.left = Math.max(4, Math.min(innerWidth - bw - 4, r0.left)) + 'px';
+      if (OU.handle) { OU.handle.style.left = (r0.right - 7) + 'px'; OU.handle.style.top = (r0.bottom - 7) + 'px'; } }
+    function objShow(el) { objHide(); if (!el || !el.isConnected) return; obj = el; const [ic, nm] = KIND(el), al = alignOf(el), pc = pctOf(el), isA = el.tagName === 'A';
+      const B = (label, tip, fn, on) => h('button', { type: 'button', title: tip, class: on ? 'on' : null, onmousedown: (e) => e.preventDefault(), onclick: fn }, label);
+      const sz = isA ? null : h('select', { title: 'Size: fit the page (or the cell), fit less 10%, three quarters, half, a third, a quarter, its own size, or your own %', onchange: (e) => objSize(el, e.target.value) },
+        ...[['', pc ? pc + '%' : (el.tagName === 'TABLE' && el.style.width === 'auto') || !el.style.width ? 'Own size' : el.style.width], ['100', 'Fit (100%)'], ['90', 'Fit − 10% (90%)'], ['75', '¾ (75%)'], ['50', '½ (50%)'], ['33', '⅓ (33%)'], ['25', '¼ (25%)'], ['orig', el.tagName === 'TABLE' ? 'Fit the contents' : 'Its own size'], ['custom', 'Your own %…']].map(([v, t]) => h('option', { value: v }, t)));
+      OU.bar = h('div', { class: 'cre-obj', role: 'toolbar', 'aria-label': nm + ' properties' }, h('b', { title: nm + ': where it sits and how big it is. The same strip for pictures, clip art, tables and files' }, ic + ' ' + nm),
+        B('⇤', 'On its own line, at the left', () => objAlign(el, 'start'), al === 'start'), B('↔', 'On its own line, centred', () => objAlign(el, 'centre'), al === 'centre'), B('⇥', 'On its own line, at the right', () => objAlign(el, 'end'), al === 'end'), h('i'),
+        isA ? null : B('◧', 'Wrap: it sits at the left, the text flows down its right side', () => objAlign(el, 'left'), al === 'left'), isA ? null : B('◨', 'Wrap: it sits at the right, the text flows down its left side', () => objAlign(el, 'right'), al === 'right'),
+        el.tagName === 'TABLE' ? null : B('≡', 'In the line of text, like a word', () => objAlign(el, 'inline'), al === 'inline'), isA ? null : h('i'),
+        sz, isA ? null : B('−', 'Smaller (10% steps)', () => objSize(el, 'step-')), isA ? null : B('+', 'Bigger (10% steps)', () => objSize(el, 'step+')), h('i'),
+        el.tagName === 'IMG' ? B('✎', 'Description: what the picture shows (read out by screen readers, shown when it cannot load)', async () => { const v = await ask('Description', 'What the picture shows:', { input: { value: el.alt || '' } }); if (v != null) { el.alt = v; changed(); } }) : null,
+        isA ? B('✎', 'The name shown for the file', async () => { const v = await ask('File name', 'The name shown in the text:', { input: { value: el.getAttribute('download') || '' } }); if (v) { el.setAttribute('download', v); el.textContent = '📎 ' + v; changed(); objShow(el); } }) : null,
+        B('✕', 'Delete it (Undo, Ctrl+Z, brings it back)', () => { flush(); el.remove(); changed(); objHide(); }));
+      OU.frame = h('div', { class: 'cre-frame' }); host().append(OU.frame, OU.bar);
+      if (!isA) { OU.handle = h('div', { class: 'cre-handle', title: 'Drag to scale it (it stays in proportion)' }); host().append(OU.handle);
+        OU.handle.addEventListener('pointerdown', (e) => { e.preventDefault(); flush(); OU.handle.setPointerCapture(e.pointerId); const x0 = e.clientX, w0 = el.getBoundingClientRect().width, box = Math.max(1, (el.parentElement.closest('td,th') || ed).clientWidth);
+          const mv = (ev) => { const w = Math.max(24, Math.min(box, w0 + ev.clientX - x0)); el.style.width = (w / box * 100).toFixed(1) + '%'; el.style.maxWidth = '100%'; if (el.tagName === 'IMG') el.style.height = 'auto'; el.removeAttribute('width'); el.removeAttribute('height'); objPlace(); };
+          const up = () => { OU.handle && OU.handle.removeEventListener('pointermove', mv); removeEventListener('pointerup', up, true); changed(); objShow(el); };
+          OU.handle.addEventListener('pointermove', mv); addEventListener('pointerup', up, true); }); }
+      objPlace(); }
+    const onObjClick = (e) => { const o = objOf(e.target); if (o) { if (o.tagName === 'A') e.preventDefault(); if (o !== obj) objShow(o); } else objHide(); };
+    const onObjOut = (e) => { if (!obj) return; const t = e.target; if (ed.contains(t) || (OU.bar && OU.bar.contains(t)) || t === OU.handle || (t.closest && t.closest('.cre-pop,.cre-box,.cct-dlg'))) return; objHide(); };
+    const onObjMove = () => { if (obj) objPlace(); };
+    const onObjKey = (e) => { if (obj && e.key === 'Escape') objHide(); else if (obj && obj.tagName !== 'TABLE' && !e.ctrlKey && e.key.length === 1) objHide(); };
+    ed.addEventListener('click', onObjClick); document.addEventListener('pointerdown', onObjOut, true); addEventListener('scroll', onObjMove, true); addEventListener('resize', onObjMove); ed.addEventListener('input', onObjMove); ed.addEventListener('keydown', onObjKey);
     const ro = window.ResizeObserver ? new ResizeObserver(fit) : null; if (ro) ro.observe(bar); setTimeout(fit);
     ed.addEventListener('keydown', key); ed.addEventListener('input', onInput); ed.addEventListener('beforeinput', onBefore); ed.addEventListener('paste', onPaste);
     ed.addEventListener('contextmenu', menu); ed.addEventListener('dragover', onDragOver); ed.addEventListener('drop', onDrop); ed.addEventListener('keydown', onKeyHelp);
     unwrapPage(); record();
-    return { ed, bar, tableBar, tools, cmd, focus: () => ed.focus(), html, open: (files, replace) => insertFiles([...files], !!replace), save: saveAs, copy: copyAs, help, setHtml: (x) => { flush(); ed.innerHTML = x; setPage(null, true); unwrapPage(); changed(); }, text: () => ed.innerText,
+    return { ed, bar, tableBar, menubar, tools, cmd, insert: insertKind, rows: setRows, select: objShow, focus: () => ed.focus(), html, open: (files, replace) => insertFiles([...files], !!replace), save: saveAs, copy: copyAs, help, setHtml: (x) => { flush(); ed.innerHTML = x; setPage(null, true); unwrapPage(); changed(); }, text: () => ed.innerText,
       undo: () => go(-1), redo: () => go(1), page: () => page, setPage,
       destroy() { ed.removeEventListener('keydown', key); ed.removeEventListener('input', onInput); ed.removeEventListener('beforeinput', onBefore); ed.removeEventListener('paste', onPaste);
         ed.removeEventListener('contextmenu', menu); ed.removeEventListener('dragover', onDragOver); ed.removeEventListener('drop', onDrop); ed.removeEventListener('keydown', onKeyHelp);
+        ed.removeEventListener('click', onObjClick); document.removeEventListener('pointerdown', onObjOut, true); removeEventListener('scroll', onObjMove, true); removeEventListener('resize', onObjMove); ed.removeEventListener('input', onObjMove); ed.removeEventListener('keydown', onObjKey); objHide(); closeMB(); menubar.remove();
         closeMenu(); if (helpEl) helpEl.remove(); if (ro) ro.disconnect(); tk.destroy(); bar.remove(); tableBar.remove(); } };
   }
   function mount(el, opts) {
     opts = Object.assign({ own: true, groups: ['style', 'font', 'paragraph', 'insert', 'table', 'history', 'file'] }, opts || {}); css();
     const ed = h('div', { class: 'cre-box', contenteditable: 'true', spellcheck: 'true', style: { height: opts.height || '' }, html: opts.html != null ? opts.html : '<p><br></p>' });
-    const api = attach(ed, opts), top = h('div', { class: 'cre-wrap' }, api.bar, h('div', { class: 'cre-bar cre-own cre-tbar' }, api.tableBar), ed);
+    const api = attach(ed, opts), top = h('div', { class: 'cre-wrap' }, opts.menubar === false ? null : api.menubar, api.bar, h('div', { class: 'cre-bar cre-own cre-tbar' }, api.tableBar), ed);
     el.append(top); const d = api.destroy; api.destroy = () => { d(); top.remove(); }; api.el = top; return api;
   }
 

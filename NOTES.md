@@ -43,6 +43,8 @@ Hand-off for Freebuff / Syncraft, item by item: [docs/EDITOR-HANDOFF-2026-12-12.
 - **Colours:** `craft-color-tool.js` takes `into`, so the full colour tool opens inside modal dialogs (for example a note editor). Esc closes only it.
 - **Syncraft:** copy `craft-editor.js`, `craft-docs.js`, `clipart-picker.js` and `craft-color-tool.js` from here. Don't push older copies back over these.
 
+**Evening 2026-12-12:** a menu row (File, Edit, View, Insert, Format, Table, Help); Auto or 2–6 even rows that line up; one object strip for pictures, clip art, tables and files (align, wrap, size by %, drag to scale); `api.insert(kind)` so an app's own Insert buttons do the same. Details: [docs/EDITOR-HANDOFF-2026-12-12.md](docs/EDITOR-HANDOFF-2026-12-12.md).
+
 ## 📡 Network scan (2026-12-08)
 Angry IP Scanner's finding + WhatsUp Gold's watching, on the parts already here (craft-tasks, craft-trace, status). Card: plugins/netscan (owner and admins; the device list is never in a public file).
 - **What to scan:** a list, one a line: CIDR (/22–/32), `a-b` ranges or single addresses; home-network addresses only (10.x, 172.16–31.x, 192.168.x), 1,024 a job. Empty = the networks the server itself is on (`ip -4 addr`, container bridges left out), found each time: a new router or range is followed.

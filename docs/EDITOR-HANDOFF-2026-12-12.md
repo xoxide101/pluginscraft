@@ -115,3 +115,34 @@ lists come back as “•” lines (RTF has no list a simple reader can keep).
   *Checked:* in a modal dialog with hostile app CSS at 1200 px: sort kept the heading and gave 3, 12, 100; −10% gave a
   centred 90% table; no sideways scroll; the Simple set left font, paragraph and undo; the colour tool opened inside the
   dialog and its pick applied.
+
+## For Freebuff: what changed in PluginsCraft (evening, 2026-12-12)
+
+Pull these into `apps/syncraft/js/vendor/` and keep your two local edits (the colour tool's store prefix and
+`barcode: false`):
+
+| File | Changed |
+|---|---|
+| `craft-editor.js` | **Menu row**, **rows**, **object strip**, `api.insert()`, sections, table tools, sturdier bar CSS (below) |
+| `craft-color-tool.js` | `open({ into })` + Esc closes only the colour window (unchanged since the afternoon) |
+| `craft-docs.js` | unchanged since the afternoon (must sit beside the editor) |
+| `clipart-picker.js` | unchanged since the afternoon |
+
+**craft-editor.js, new tonight:**
+- **Menu row** above the tools: File, Edit, View, Insert, Format, Table, Help. Made from the bar's own controls, so every
+  line does what its button does, even for sections switched off. `api.menubar`; `mount()` shows it (`opts.menubar: false` hides
+  it; the person can hide it under View or ☰).
+- **Rows:** ☰ or View › Rows: Auto, or 2–6 even rows that line up at both edges (a square block, like Word or CKEditor).
+  If the chosen count cannot fit the width, the word labels go first (icons + tips), then it uses the fewest even rows that
+  fit; no row ever wraps raggedly. Kept per app (`<prefix>craft-editor-rows`); `opts.rows` sets the app's default; `api.rows(n)`.
+- **Objects, one strip for all:** click a picture, clip art, a table or a 📎 file: ⇤ ↔ ⇥ (own line left / centred / right),
+  ◧ ◨ (text wraps round it), ≡ (in the line), size (Fit 100%, Fit − 10%, ¾, ½, ⅓, ¼, own size, your own %), − / + in 10%
+  steps, drag the corner to scale, ✎ description (pictures) or name (files), ✕ delete. Sizes are % of the note (or the cell),
+  so they scale with the note. Nothing extra is saved in the HTML (the frame and strip are overlays). `api.select(el)`.
+- **`api.insert(kind)`**: `'picture' | 'clipart' | 'document' | 'file' | 'table' | 'link' | 'line' | 'symbol' | 'emoji'`.
+  Your note's own Insert pill (Picture… Clip art… Document… Table Link…) can call these, so inserting is the same from the
+  pill, the bar, the menu row and the right-click menu. Put the cursor where it should go first (it goes at the end of the
+  text if the cursor is not in the editor).
+
+**Checks:** `node --check` on the vendored files; open a note: the menu row shows, ☰ › Rows 3 gives three straight rows; click
+a picture: the strip shows; ◧ wraps text; ½ halves it; drag the corner; click a table: the same strip; Fit − 10% centres it.
