@@ -10,6 +10,7 @@ return [
     $done = []; $now = time();
     foreach (vault_all() as $id => $e) { if (count($done) >= 3) break;
       if (!in_array($e['kind'] ?? '', ['redfish', 'ssh', 'wmi'], true) || empty($e['secret']) || $now - (int) ($e['lastRead'] ?? 0) < 20 * 3600) continue;
+      if (($e['kind'] ?? '') === 'ssh' && ($e['config'] ?? '') !== '' && $e['config'] !== 'linux') continue;   // (a router's login is for its config backup: it has no Linux to read)
       $r = vault_run((string) $id, 'daily'); $done[] = ($e['label'] ?? $id) . ($r['ok'] ? ' ✓' : ' ✗'); }
     return $done ? 'read ' . implode(', ', $done) : 'nothing due';
   },

@@ -23,7 +23,7 @@ import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const VERSION = '0.5';
+const VERSION = '0.6';
 const PORT = Number(process.env.PORT) || 7077;
 const HOST_RE = /^[a-z0-9._:-]{1,253}$/i;
 const MAC_RE = /^[0-9a-f]{2}(?:[:-]?[0-9a-f]{2}){5}$/i;
@@ -639,12 +639,37 @@ const SSH_SCRIPT = [
   'echo @@dmidecode; if [ "$(id -u)" = 0 ]; then dmidecode -t 0,1,2,3,4,17 2>/dev/null | head -600; else sudo -n dmidecode -t 0,1,2,3,4,17 2>/dev/null | head -600; fi',
   'echo @@end',
 ].join('\n');
+// ── Config backup (POST /sshconfig, local key only): one fixed, read-only way to print a device's settings per kind.
+// linux: a POSIX script (OpenWrt uci, Proxmox, Debian/Ubuntu network, firewall, web server settings; never /etc/shadow or keys);
+// the others: the device's own show/export command as the one remote command (routers and switches have no sh).
+const CONFIG_LINUX = [
+  'export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin:$PATH',
+  'f() { for x in "$@"; do [ -f "$x" ] && [ -r "$x" ] && { echo "@@file $x"; head -c 300000 "$x"; echo; }; done; }',
+  'command -v uci >/dev/null 2>&1 && { echo "@@file uci export"; uci export 2>/dev/null; }',
+  'f /etc/hostname /etc/hosts /etc/resolv.conf /etc/network/interfaces /etc/network/interfaces.d/* /etc/netplan/*.yaml /etc/dnsmasq.conf /etc/dnsmasq.d/*.conf /etc/fstab /etc/exports /etc/samba/smb.conf /etc/crontab /etc/sysctl.conf',
+  'f /etc/pve/storage.cfg /etc/pve/datacenter.cfg /etc/pve/corosync.conf /etc/pve/firewall/cluster.fw /etc/pve/nodes/*/host.fw /etc/pve/nodes/*/qemu-server/*.conf /etc/pve/nodes/*/lxc/*.conf',
+  'f /etc/nginx/nginx.conf /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf /etc/caddy/Caddyfile /etc/docker/daemon.json',
+  'command -v nft >/dev/null 2>&1 && { echo "@@file nft list ruleset"; nft list ruleset 2>/dev/null; }',
+  'echo @@end',
+].join('\n');
+const CONFIG_CMDS = {
+  mikrotik: '/export terse',                       // RouterOS (v7 hides secrets by default)
+  cisco: 'show running-config',                     // IOS / IOS-XE / NX-OS, also many look-alikes (Ruckus, Aruba OS-S, TP-Link Omada CLI)
+  vyos: '/opt/vyatta/bin/vyatta-op-cmd-wrapper show configuration commands',   // VyOS, EdgeRouter
+  junos: 'show configuration | display set | no-more',
+  fortigate: 'show',
+};
+async function sshConfig(o) {
+  const profile = String(o.profile || 'linux');
+  if (profile !== 'linux' && !CONFIG_CMDS[profile]) throw new Error('no such kind of device');
+  return sshRead(o, profile === 'linux' ? { script: CONFIG_LINUX } : { command: CONFIG_CMDS[profile] });
+}
 function localKey() { try { return fs.readFileSync('/app/data/.probe-local', 'utf8').trim(); } catch { return ''; } }
 function readJsonBody(req, max = 65536) {
   return new Promise((ok, no) => { let b = ''; req.on('data', (c) => { b += c; if (b.length > max) { no(new Error('too big')); req.destroy(); } });
     req.on('end', () => { try { ok(JSON.parse(b || '{}')); } catch { no(new Error('bad JSON')); } }); req.on('error', no); });
 }
-async function sshRead(o) {
+async function sshRead(o, how = { script: SSH_SCRIPT }) {
   const host = String(o.host || ''), user = String(o.user || ''), port = Number(o.port) || 22, secret = String(o.secret || '');
   if (!privateRange(host)) throw new Error('only a private address');
   if (!/^[a-z_][a-z0-9_.-]{0,31}$/i.test(user)) throw new Error('a plain user name');
@@ -655,17 +680,18 @@ async function sshRead(o) {
   let cmd = 'ssh', env = { ...process.env };
   if (secret.startsWith('-----BEGIN')) { keyFile = `/tmp/k-${process.pid}-${Date.now()}`; fs.writeFileSync(keyFile, secret.replace(/\r/g, '').trimEnd() + '\n', { mode: 0o600 }); args.push('-i', keyFile, '-o', 'PreferredAuthentications=publickey'); }
   else { cmd = 'sshpass'; args.unshift('-e', 'ssh'); env.SSHPASS = secret; args.push('-o', 'PreferredAuthentications=password,keyboard-interactive', '-o', 'PubkeyAuthentication=no'); }
-  args.push(`${user}@${host}`, 'sh -s');
+  args.push(`${user}@${host}`, how.command || 'sh -s');
   try {
     return await new Promise((ok, no) => {
       const c = spawn(cmd, args, { env, stdio: ['pipe', 'pipe', 'pipe'] }); let out = '', err = '';
       const t = setTimeout(() => c.kill('SIGKILL'), 60000);
-      c.stdout.on('data', (d) => { if (out.length < 400000) out += d; }); c.stderr.on('data', (d) => { if (err.length < 4000) err += d; });
+      c.stdout.on('data', (d) => { if (out.length < (how.command || how.script !== SSH_SCRIPT ? 3000000 : 400000)) out += d; }); c.stderr.on('data', (d) => { if (err.length < 4000) err += d; });
       c.on('close', (code) => { clearTimeout(t);
+        if (how.command) return code === 0 && out.trim() ? ok({ ok: true, host, at: Math.floor(Date.now() / 1000), text: out }) : no(new Error(code === 5 || /denied|Permission/i.test(err) ? 'the login was refused' : (err.trim().split('\n').pop() || (out.trim() ? `ssh ended (${code})` : 'the device printed nothing')).slice(0, 300)));
         if (!out.includes('@@end')) return no(new Error(code === 5 || /denied|Permission/i.test(err) ? 'the login was refused' : /REMOTE HOST IDENTIFICATION|Host key verification/i.test(err) ? 'the host key changed since the first read (a new machine, or someone in between): check it, then press “Forget key” on this login' : (err.trim().split('\n').pop() || `ssh ended (${code})`)));
         const sec = {}; let cur = ''; for (const line of out.split('\n')) { const m = /^@@([a-z]+)$/.exec(line.trim()); if (m) { cur = m[1]; sec[cur] = ''; } else if (cur) sec[cur] += line + '\n'; }
-        ok({ ok: true, host, at: Math.floor(Date.now() / 1000), sections: sec }); });
-      c.stdin.end(SSH_SCRIPT + '\n');
+        ok({ ok: true, host, at: Math.floor(Date.now() / 1000), sections: how.script === SSH_SCRIPT ? sec : {}, ...(how.script === SSH_SCRIPT ? {} : { text: out }) }); });
+      c.stdin.end(how.command ? '' : how.script + '\n');
     });
   } finally { if (keyFile) try { fs.unlinkSync(keyFile); } catch {} }
 }
@@ -718,6 +744,10 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/sshread') {   // the server's API only (local key); the page passthrough is GET-only
     const k = localKey(); if (!k || req.headers['x-craft-local'] !== k) return json(res, 403, { ok: false, error: 'not from here' });
     try { return json(res, 200, await sshRead(await readJsonBody(req))); } catch (e) { return json(res, 200, { ok: false, error: String(e.message || e) }); }
+  }
+  if (req.method === 'POST' && url.pathname === '/sshconfig') {   // config backup: fixed read-only commands (the server's API only)
+    const k = localKey(); if (!k || req.headers['x-craft-local'] !== k) return json(res, 403, { ok: false, error: 'not from here' });
+    try { return json(res, 200, await sshConfig(await readJsonBody(req))); } catch (e) { return json(res, 200, { ok: false, error: String(e.message || e) }); }
   }
   if (req.method === 'POST' && url.pathname === '/sshforget') {   // forget one host key learned on a first read (ssh-keygen -R)
     const k = localKey(); if (!k || req.headers['x-craft-local'] !== k) return json(res, 403, { ok: false, error: 'not from here' });

@@ -16,7 +16,8 @@ function vault_all(): array { return (array) (jread('vault', [])['entries'] ?? [
 function vault_put(array $e): void { jwrite('vault', ['entries' => $e]); @chmod(pc_data() . '/vault.json', 0600); }
 const VAULT_KINDS = ['redfish' => 'Redfish (server management board: iDRAC, iLO, XClarity, Supermicro…)', 'ssh' => 'SSH (Linux: dmidecode, read-only)', 'wmi' => 'Windows (WMI, read-only)', 'ipmi' => 'IPMI (older server boards: Supermicro, ASRock Rack…, read-only)'];
 function vault_view(array $e): array { return ['id' => $e['id'], 'kind' => $e['kind'], 'label' => $e['label'], 'address' => $e['address'], 'user' => $e['user'], 'devices' => $e['devices'] ?? [],
-  'secretSet' => ($e['secret'] ?? '') !== '', 'at' => $e['at'] ?? 0, 'lastRead' => $e['lastRead'] ?? 0, 'lastSaid' => $e['lastSaid'] ?? '']; }
+  'secretSet' => ($e['secret'] ?? '') !== '', 'at' => $e['at'] ?? 0, 'lastRead' => $e['lastRead'] ?? 0, 'lastSaid' => $e['lastSaid'] ?? '',
+  'config' => $e['config'] ?? '', 'configAt' => $e['configAt'] ?? 0, 'configSaid' => $e['configSaid'] ?? '', 'configOk' => $e['configOk'] ?? null]; }
 function vault_private_host(string $addr): bool {
   $h = parse_url(strpos($addr, '://') ? $addr : "https://$addr", PHP_URL_HOST); $h = trim((string) $h, '[]'); if ($h === '') return false;
   $ips = filter_var($h, FILTER_VALIDATE_IP) ? [$h] : (gethostbynamel($h) ?: []);

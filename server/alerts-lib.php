@@ -10,9 +10,9 @@ declare(strict_types=1);
 require_once __DIR__ . '/common.php';
 require_once __DIR__ . '/maint-lib.php';
 
-const ALERT_KINDS = ['down', 'unreachable', 'failing', 'up', 'shared', 'single', 'trap-error', 'trap-warning', 'trap-info', 'log-error'];
+const ALERT_KINDS = ['down', 'unreachable', 'failing', 'up', 'shared', 'single', 'trap-error', 'trap-warning', 'trap-info', 'log-error', 'config-changed'];
 const ALERT_OPEN = ['down', 'failing'];   // the kinds that stay open as a problem until the device is well again
-const ALERT_DEFAULT_KINDS = ['down', 'failing', 'up', 'shared', 'trap-error', 'trap-warning'];
+const ALERT_DEFAULT_KINDS = ['down', 'failing', 'up', 'shared', 'trap-error', 'trap-warning', 'config-changed'];
 
 // the actions, with the old single webhook (before 2026-12-12) turned into the first one
 function alerts_actions(): array {
@@ -24,7 +24,7 @@ function alerts_actions(): array {
 
 function alerts_word(string $to): string {
   return ['down' => 'DOWN', 'unreachable' => 'unreachable (behind a down device)', 'failing' => 'FAILING', 'up' => 'up again', 'shared' => 'SHARED IP (two network cards)', 'single' => 'one network card again',
-    'trap-error' => 'ERROR (it says)', 'trap-warning' => 'warning (it says)', 'trap-info' => 'says', 'log-error' => 'logged an ERROR', 'maintenance' => 'in maintenance'][$to] ?? $to;
+    'trap-error' => 'ERROR (it says)', 'trap-warning' => 'warning (it says)', 'trap-info' => 'says', 'log-error' => 'logged an ERROR', 'config-changed' => 'its settings CHANGED', 'maintenance' => 'in maintenance'][$to] ?? $to;
 }
 function alerts_line(array $e): string {
   $who = (string) ($e['name'] ?? '') !== '' && ($e['name'] ?? '') !== ($e['key'] ?? '') ? "{$e['name']} ({$e['key']})" : (string) ($e['key'] ?? '?');

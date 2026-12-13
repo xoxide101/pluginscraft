@@ -28,7 +28,7 @@ function status_track(?array $s, bool $ok, int $now): array {
 // A monitor not due keeps its last result. → [key => [monitor id => {ok, said, at}]]
 //   port:  a TCP port answers (“443”, or “name:port”) · every minute
 //   value: a measured number crosses a line (“volfree < 10”: failing while a volume has under 10 % free) · every minute
-const STATUS_MON_EVERY = ['http' => 50, 'cert' => 3600, 'dns' => 290, 'port' => 50, 'value' => 0, 'process' => 0, 'json' => 50];
+const STATUS_MON_EVERY = ['http' => 50, 'cert' => 3600, 'dns' => 290, 'port' => 50, 'value' => 0, 'process' => 0, 'json' => 50, 'snmp' => 110];
 
 // 📏 a device's numbers now, for value monitors, the history and agents. Only what it has:
 //   ping ms (last 5 passes) · loss % (last 30 minutes) · cputemp systemp disktemp °C · cpu % · memfree % · volfree % (the fullest volume)
@@ -83,6 +83,41 @@ function status_json_check($h, string $spec, string $want): array {
 }
 // “< 10”, “>= 70” → [op, number] (no op: “above”)
 function status_rule(string $w): ?array { return preg_match('/^\s*(<=|>=|<|>|=)?\s*(-?\d+(?:\.\d+)?)\s*$/', $w, $x) ? [$x[1] ?: '>', (float) $x[2]] : null; }
+// ---- SNMP table monitor: any value a device gives over SNMP, one value or a whole column
+// a device's SNMP key from what Network info found: [community, or "user|engine" for v3, version] (null: it never answered SNMP)
+function status_snmp_key(string $ip, array $nd): ?array {
+  if (!function_exists('ni_settings')) require_once __DIR__ . '/netinfo.php';
+  if (empty($nd['snmp']['sys'])) return null; $s = ni_settings(); $own = $s['own'][$ip] ?? null;
+  return $own ? [(string) $own['c'], (int) ($own['v'] ?? 1)] : [$s['communities'][(int) ($nd['snmp']['c'] ?? 0)] ?? $s['communities'][0], 1];
+}
+// read an OID now: "1.3.6…0" = one value (GET); "1.3.6….*" = every row of that column (64 at most) → [row => value], or a string saying what went wrong
+function status_snmp_read(string $ip, array $key, string $oid) {
+  [$c, $v] = $key;
+  if (substr($oid, -2) === '.*') { $rows = ni_column($ip, $c, substr($oid, 0, -2), 64, $v); return $rows ?: 'no rows under that column (or no SNMP answer)'; }
+  $a = ni_ask(['x' => [$ip, ni_msg($c, 0xA0, $id = ni_id(), [$oid], 0, 0, $v), $id]], 2.0)['x'] ?? null;
+  if (!$a) return 'no SNMP answer'; if ($a['err']) return 'the device answers with error ' . $a['err'];
+  $val = $a['vars'][0][1] ?? null; return $val === null ? 'this device has no such value (check the OID; add .* for a whole column)' : ['' => $val];
+}
+function status_snmp_fmt($v): string { return is_float($v) && floor($v) == $v ? (string) (int) $v : (is_string($v) ? '“' . mb_substr($v, 0, 40) . '”' : (string) $v); }
+// one check: $want = "" (must answer), "> 70" (a line), "+> 10" (grew more than 10 since the last check: counters such as errors), or a word ("= online")
+function status_snmp_check(array $got, string $want, array $prevRaw): array {
+  $w = trim($want); $grow = $w !== '' && $w[0] === '+'; $rule = status_rule($grow ? substr($w, 1) : $w); $word = !$rule && $w !== '' ? trim(ltrim($w, '=')) : null;
+  $bad = []; $raw = []; $seen = []; $first = false;
+  foreach ($got as $ix => $val) { $num = is_numeric($val) ? (float) $val : null; $raw[$ix] = $num;
+    $x = $grow ? ($num !== null && isset($prevRaw[$ix]) && $num >= $prevRaw[$ix] ? $num - $prevRaw[$ix] : null) : ($num ?? $val);   // (a counter that went down was reset: no growth this time)
+    if ($grow && $x === null) { $first = true; continue; } $seen[$ix] = $x;
+    if ($rule && is_numeric($x)) { [$op, $n] = $rule; if (['<' => $x < $n, '<=' => $x <= $n, '>' => $x > $n, '>=' => $x >= $n, '=' => $x == $n][$op]) $bad[$ix] = $x; }
+    elseif ($word !== null && strcasecmp(trim((string) $val), $word) !== 0) $bad[$ix] = $val; }
+  $one = count($got) === 1 && array_key_exists('', $got); $g = $grow ? 'grew ' : '';
+  if ($bad) { $list = $one ? $g . status_snmp_fmt(reset($bad)) : count($bad) . ' of ' . count($got) . ' rows: ' . implode(', ', array_map(fn ($k) => "row $k $g" . status_snmp_fmt($bad[$k]), array_slice(array_keys($bad), 0, 3))) . (count($bad) > 3 ? ' …' : '');
+    $said = $list . ($rule ? " (failing when " . ($grow ? 'it grows ' : '') . "{$rule[0]} " . status_snmp_fmt($rule[1]) . ')' : ", not “{$word}”"); }
+  elseif ($grow && !$seen) $said = 'first reading kept; growth shows from the next check';
+  elseif ($one) $said = $g . status_snmp_fmt(reset($seen) ?? reset($got)) . ($w === '' ? '' : ' (fine)');
+  else { $nums = array_filter($seen, 'is_numeric'); $said = count($got) . ' rows' . ($nums ? ', ' . $g . status_snmp_fmt((float) min($nums)) . ' … ' . status_snmp_fmt((float) max($nums)) : '') . ($w === '' ? '' : ', all fine'); }
+  $r = ['ok' => !$bad, 'said' => $said, 'raw' => array_slice($raw, 0, 64, true)];
+  if ($one && is_numeric(reset($seen))) $r['v'] = (float) reset($seen);
+  return $r;
+}
 function status_monitors(array $dev, array $prev, int $now): array {
   $out = []; $web = []; $ni = jread('netinfo', ['devices' => []])['devices'] ?? [];
   foreach ($dev as $ip => $d) { if (empty($d['watch'])) continue;
@@ -98,6 +133,13 @@ function status_monitors(array $dev, array $prev, int $now): array {
         elseif (!$rule) $r = ['ok' => true, 'said' => "{$have[$k]} $u (no line set)"];
         else { [$op, $n] = $rule; $v = $have[$k]; $bad = ['<' => $v < $n, '<=' => $v <= $n, '>' => $v > $n, '>=' => $v >= $n, '=' => $v == $n][$op];
           $r = ['ok' => !$bad, 'said' => "$v $u" . ($bad ? " — $op $n" : ''), 'v' => $v]; }
+        $out[$ip][$id] = $r + ['at' => $now, 'for' => "$t|$want"]; continue;
+      }
+      if ($m['kind'] === 'snmp') {   // an SNMP value (or a whole column, “….*”) read every 2 minutes
+        $dip = (string) ($d['ip'] ?? $ip); $oid = preg_split('/\s+/', trim($t))[0]; $key = status_snmp_key($dip, $ni[$dip] ?? []);
+        if (!preg_match('/^1(\.\d+){3,}(\.\*)?$/', $oid)) $r = ['ok' => false, 'said' => 'not an OID (numbers with dots, e.g. 1.3.6.1.2.1.33.1.2.4.0, or a column ending in .*)'];
+        elseif (!$key) $r = ['ok' => true, 'said' => 'the device does not answer SNMP yet (Network info finds it within 6 hours)'];
+        else { $got = status_snmp_read($dip, $key, $oid); $r = is_string($got) ? ['ok' => false, 'said' => $got] : status_snmp_check($got, $want, (array) ($last['raw'] ?? [])); }
         $out[$ip][$id] = $r + ['at' => $now, 'for' => "$t|$want"]; continue;
       }
       if ($m['kind'] === 'process') {   // a program must be running (read over SNMP every 15 minutes); “nginx” or “nginx >= 4” copies

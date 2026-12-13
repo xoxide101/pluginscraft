@@ -376,7 +376,8 @@ switch ($do) {
     $old = $id !== '' ? $E[$id] : ['id' => substr(bin2hex(random_bytes(6)), 0, 10), 'secret' => ''];
     $e = ['id' => $old['id'], 'kind' => $kind, 'label' => mb_substr(trim((string) ($in['label'] ?? '')), 0, 80) ?: $addr, 'address' => mb_substr($addr, 0, 200), 'user' => mb_substr(trim((string) ($in['user'] ?? '')), 0, 120),
       'devices' => array_slice(array_values(array_filter(array_map(fn ($x) => mb_substr((string) $x, 0, 80), (array) ($in['devices'] ?? [])))), 0, 20),
-      'secret' => (string) ($j['secret'] ?? '') !== '' ? vault_enc((string) $j['secret']) : (string) $old['secret'], 'at' => time(), 'lastRead' => $old['lastRead'] ?? 0, 'lastSaid' => $old['lastSaid'] ?? ''];
+      'secret' => (string) ($j['secret'] ?? '') !== '' ? vault_enc((string) $j['secret']) : (string) $old['secret'], 'at' => time(), 'lastRead' => $old['lastRead'] ?? 0, 'lastSaid' => $old['lastSaid'] ?? '',
+      'config' => $kind === 'ssh' && in_array((string) ($in['config'] ?? ''), ['linux', 'mikrotik', 'cisco', 'vyos', 'junos', 'fortigate'], true) ? (string) $in['config'] : ''] + array_intersect_key($old, ['configAt' => 1, 'configSaid' => 1, 'configOk' => 1]);
     $E[$e['id']] = $e; vault_put($E); pc_log('vault-log', ['did' => $id === '' ? 'added' : 'changed', 'id' => $e['id'], 'kind' => $kind, 'by' => (string) ($who['name'] ?? '')], 200);
     out(200, ['entry' => vault_view($e)]); }
   case 'vault.forgetkey': { require_once __DIR__ . '/vault-lib.php'; if (($who['role'] ?? '') === 'link') out(403, ['error' => 'Not with a report link']);   // SSH: forget the host key learned on the first read (a replaced machine)
@@ -390,6 +391,19 @@ switch ($do) {
   case 'vault.read': { require_once __DIR__ . '/vault-lib.php'; if (($who['role'] ?? '') === 'link') out(403, ['error' => 'Not with a report link']);   // run the reader for one login now
     @set_time_limit(240); $id = (string) ($j['id'] ?? ''); if (!isset(vault_all()[$id])) out(404, ['error' => 'No such login']);
     $r = vault_run($id, (string) ($who['name'] ?? '')); out($r['ok'] ? 200 : 502, $r['ok'] ? ['said' => $r['said'], 'inventory' => $r['inventory']] : ['error' => $r['said']]); }
+  // 🗄 config backups (server/config-lib.php): the logins with one, their copies, one copy (secrets masked unless asked), run now
+  case 'config.list': { require_once __DIR__ . '/config-lib.php'; if (($who['role'] ?? '') === 'link') out(403, ['error' => 'Not with a report link']);
+    $rows = []; foreach (vault_all() as $id => $e) if (($e['kind'] ?? '') === 'ssh') $rows[] = vault_view($e) + ['copies' => array_map(fn ($x) => array_diff_key($x, ['hash' => 1]), config_index((string) $id))];
+    out(200, ['kinds' => CONFIG_KINDS, 'logins' => $rows]); }
+  case 'config.get': { require_once __DIR__ . '/config-lib.php'; if (($who['role'] ?? '') === 'link') out(403, ['error' => 'Not with a report link']);
+    $id = preg_replace('/[^a-z0-9]/', '', (string) ($j['id'] ?? '')); $at = (int) ($j['at'] ?? 0); $f = config_dir($id) . "/$at.txt";
+    if ($id === '' || !isset(vault_all()[$id]) || !is_file($f)) out(404, ['error' => 'No such copy']);
+    $t = (string) file_get_contents($f); $raw = !empty($j['secrets']);
+    if ($raw) pc_log('vault-log', ['did' => 'config shown with secrets', 'id' => $id, 'by' => (string) ($who['name'] ?? '')], 200);
+    out(200, ['id' => $id, 'at' => $at, 'masked' => !$raw, 'text' => $raw ? $t : config_mask($t)]); }
+  case 'config.run': { require_once __DIR__ . '/config-lib.php'; if (($who['role'] ?? '') === 'link') out(403, ['error' => 'Not with a report link']);
+    @set_time_limit(150); $id = (string) ($j['id'] ?? ''); if (!isset(vault_all()[$id])) out(404, ['error' => 'No such login']);
+    $r = config_run($id, (string) ($who['name'] ?? '')); out($r['ok'] ? 200 : 502, $r['ok'] ? $r : ['error' => $r['said']]); }
   // 🧲 Gather everything for one device: every login that belongs to it is read now, and its SNMP equipment is asked for
   // on the next 5-minute pass (the SNMP loop owns netinfo.json). nmap runs from the page through the probe.
   // 📥 the inventory agents that push to craft-net (daemon/agents.mjs): the list, and an optional login they must give
@@ -496,6 +510,15 @@ switch ($do) {
     $extra = array_values(array_filter(array_map(fn ($x) => mb_substr(trim((string) $x), 0, 64), (array) ($j['communities'] ?? [])), fn ($x) => $x !== ''));
     $users = array_values(array_filter(array_map(fn ($x) => mb_substr(trim((string) $x), 0, 32), (array) ($j['users'] ?? [])), fn ($x) => $x !== '' && strpos($x, '|') === false));
     @set_time_limit(60); out(200, ['ip' => $ip, 'rows' => ni_test($ip, array_slice($extra, 0, 4), array_slice($users, 0, 4))]); }
+  // 🔢 read one SNMP value or column now (the SNMP check's Try button): read-only, with the key Network info found; the key itself never comes back
+  case 'device.snmpget': { require_once __DIR__ . '/../tasks/netinfo.php'; require_once __DIR__ . '/../tasks/status.php'; $ip = (string) ($j['ip'] ?? ''); $oid = trim((string) ($j['oid'] ?? ''));
+    if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) out(400, ['error' => 'An IPv4 address, please.']);
+    if (!preg_match('/^1(\.\d+){3,}(\.\*)?$/', $oid)) out(400, ['error' => 'An OID, please: numbers with dots, or a column ending in .*']);
+    $key = status_snmp_key($ip, (jread('netinfo', ['devices' => []])['devices'] ?? [])[$ip] ?? []); if (!$key) out(200, ['ip' => $ip, 'oid' => $oid, 'error' => 'This device does not answer SNMP yet.']);
+    $got = status_snmp_read($ip, $key, $oid); if (is_string($got)) out(200, ['ip' => $ip, 'oid' => $oid, 'error' => $got]);
+    $rows = []; foreach ($got as $k => $v) $rows[] = ['row' => (string) $k, 'value' => is_string($v) ? mb_substr($v, 0, 120) : $v];
+    $chk = isset($j['want']) ? status_snmp_check($got, (string) $j['want'], []) : null;
+    out(200, ['ip' => $ip, 'oid' => $oid, 'rows' => $rows] + ($chk ? ['check' => ['ok' => $chk['ok'], 'said' => $chk['said']]] : [])); }
   case 'netinfo.set': { $all = jread('netinfo-settings', []);
     if (isset($j['communities'])) { $c = array_values(array_unique(array_filter(array_map(fn ($x) => mb_substr(trim((string) $x), 0, 64), (array) $j['communities']), fn ($x) => $x !== ''))); $all['communities'] = array_slice($c, 0, 8); }
     foreach (['snmp', 'ssdp'] as $k) if (array_key_exists($k, $j)) $all[$k] = (bool) $j[$k];
@@ -505,9 +528,10 @@ switch ($do) {
     $dev = jread('devices', ['at' => 0, 'devices' => []]); $ip = (string) ($j['ip'] ?? ''); if (!isset($dev['devices'][$ip])) out(404, ['error' => 'No such device: ' . $ip]);
     $k = substr($do, 7); if ($k === 'sharedok') $k = 'sharedOk';   // (a shared address that is meant: no warning)
     if ($k === 'monitors') {   // the checks beyond "does it answer": [{id, kind http|cert|dns, target, want}], 8 at most; any monitor makes it watched
-      $ms = []; foreach (array_slice((array) ($j['value'] ?? []), 0, 8) as $m) { if (!is_array($m) || !in_array($m['kind'] ?? '', ['http', 'cert', 'dns', 'port', 'value', 'process', 'json'], true)) continue;
+      $ms = []; foreach (array_slice((array) ($j['value'] ?? []), 0, 8) as $m) { if (!is_array($m) || !in_array($m['kind'] ?? '', ['http', 'cert', 'dns', 'port', 'value', 'process', 'json', 'snmp'], true)) continue;
         $t = trim(mb_substr((string) ($m['target'] ?? ''), 0, 300)); if ($t === '') continue;
         if ($m['kind'] === 'http' && !preg_match('~^https?://~i', $t)) out(400, ['error' => 'A web page check needs an address that starts with http:// or https://']);
+        if ($m['kind'] === 'snmp' && !preg_match('/^1(\.\d+){3,}(\.\*)?$/', preg_split('/\s+/', $t)[0])) out(400, ['error' => 'An SNMP check needs an OID: numbers with dots, e.g. 1.3.6.1.2.1.33.1.2.4.0, or a column ending in .*']);
         if ($m['kind'] === 'value') { require_once __DIR__ . '/../tasks/status.php'; if (!isset(STATUS_METRICS[$t])) out(400, ['error' => 'Not a measured value: ' . $t . ' (one of ' . implode(', ', array_keys(STATUS_METRICS)) . ')']);
           if (!status_rule((string) ($m['want'] ?? ''))) out(400, ['error' => 'Give the line, e.g. “< 10” or “> 70”']); }
         elseif ($m['kind'] !== 'http' && !preg_match('/^[\w.:\[\]-]+$/u', $t)) out(400, ['error' => 'A name or address only (no spaces or slashes): ' . $t]);
