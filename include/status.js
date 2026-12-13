@@ -1,6 +1,6 @@
 /* written by craft-deploy/sync-includes.py: the shared parts and where every app stands */
 window.CraftIncludes = {
- "at": "2026-12-12 19:18",
+ "at": "2026-12-12 19:36",
  "parts": {
   "craft-account.js": {
    "sha256": "9533a6f123e9059e3db86dd9374beaa90f28087f7557519dbc1e1f85fa98141f",
@@ -176,11 +176,13 @@ window.CraftIncludes = {
    "bytes": 39729
   },
   "craft-db-status.js": {
-   "sha256": "5afd5c57c99afc2af8d3d5e7ed2ff473e8ed0df28062398a4ad585d40e2efe67",
-   "history": [],
-   "updated": "2026-12-06 12:35",
+   "sha256": "8b8213f6d3533e05d2b53816ba20e3fb823f97f97bed66d3050156c41f53e163",
+   "history": [
+    "5afd5c57c99afc2af8d3d5e7ed2ff473e8ed0df28062398a4ad585d40e2efe67"
+   ],
+   "updated": "2026-12-12 19:36",
    "about": "the database light on the status bar: every database, Add / order / on-off, activity, diagnostics, debug",
-   "bytes": 22914
+   "bytes": 22913
   },
   "craft-forma-engine.js": {
    "sha256": "b04d070ca6aa81e7aae1794202ba948b0ee3fe2be792655ef49486820921b8a8",
@@ -1048,7 +1050,7 @@ window.CraftIncludes = {
    "craft-db-status.js": {
     "state": "same",
     "where": "js/craft-db-status.js",
-    "sha256": "5afd5c57c99a"
+    "sha256": "8b8213f6d353"
    },
    "craft-edge.js": {
     "state": "same",
@@ -1308,9 +1310,9 @@ window.CraftIncludes = {
     "sha256": "3791ce92af7f"
    },
    "craft-host-bar.js": {
-    "state": "own edits",
+    "state": "same",
     "where": "js/craft-host-bar.js",
-    "sha256": "b0c9d0571251"
+    "sha256": "deaddcca94de"
    },
    "craft-inserts.js": {
     "state": "same",
