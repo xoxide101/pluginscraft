@@ -156,7 +156,9 @@ function ident_proxmox(array $hosts): array {
     if (empty($h['url']) || empty($h['id']) || empty($h['secret'])) continue;
     $where = (string) parse_url((string) $h['url'], PHP_URL_HOST);
     try {
-      foreach (pve_get($h, '/cluster/status') as $n) if (($n['type'] ?? '') === 'node' && !empty($n['ip'])) $nodes[(string) $n['ip']] = ['name' => (string) $n['name'], 'online' => !empty($n['online']), 'via' => $where];
+      $st = pve_get($h, '/cluster/status'); $cl = '';   // a cluster names itself in the same list (type cluster); a lone node has none
+      foreach ($st as $n) if (($n['type'] ?? '') === 'cluster' && !empty($n['name'])) $cl = (string) $n['name'];
+      foreach ($st as $n) if (($n['type'] ?? '') === 'node' && !empty($n['ip'])) $nodes[(string) $n['ip']] = ['name' => (string) $n['name'], 'online' => !empty($n['online']), 'via' => $where, 'cluster' => $cl];
       foreach (pve_get($h, '/cluster/resources?type=vm') as $v) {
         $type = (string) ($v['type'] ?? ''); if (!in_array($type, ['qemu', 'lxc'], true)) continue;
         $vmid = (int) $v['vmid']; $node = (string) $v['node'];
@@ -305,7 +307,7 @@ function ident_for(array $d, ?array $id = null, ?array $dhcp = null): ?array {
   if ($vm) { $o['name'] = $vm['name']; $o['kind'] = $vm['kind']; $o['node'] = $vm['node']; $o['vmid'] = $vm['vmid']; $o['running'] = $vm['status'] === 'running'; if ($vm['os'] !== '') $o['os'] = $vm['os'];
     $o['how'][] = ['Proxmox', ($vm['kind'] === 'container' ? 'container' : 'VM') . " {$vm['vmid']} “{$vm['name']}” on {$vm['node']}" . ($vm['status'] ? " ({$vm['status']})" : '') . ($vm['os'] !== '' ? ", {$vm['os']}" : '')]; }
   $node = $id['proxmox']['nodes'][$ip] ?? null;
-  if ($node) { $o['name'] = $o['name'] ?? $node['name']; $o['kind'] = 'hypervisor'; $o['node'] = $node['name'];
+  if ($node) { $o['name'] = $o['name'] ?? $node['name']; $o['kind'] = 'hypervisor'; $o['node'] = $node['name']; if (!empty($node['cluster'])) $o['cluster'] = $node['cluster'];
     // its guests: every VM and container Proxmox runs on this node (running or not)
     $g = []; foreach ((array) ($id['proxmox']['vms'] ?? []) as $mac => $v) if (($v['node'] ?? '') === $node['name']) $g[$v['vmid']] = ['name' => $v['name'], 'vmid' => $v['vmid'], 'kind' => $v['kind'], 'status' => $v['status'], 'mac' => $mac, 'os' => $v['os']];
     ksort($g); $o['guests'] = array_values($g);
