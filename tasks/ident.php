@@ -137,11 +137,10 @@ function ident_nbns(array $ips): array {
 // ------------------------------------------------------------------ Proxmox (its API, with a read-only token)
 function pve_get(array $h, string $path): array {
   $url = rtrim((string) $h['url'], '/') . '/api2/json' . $path;
-  $ctx = stream_context_create(['http' => ['timeout' => 8, 'ignore_errors' => true, 'header' => "Authorization: PVEAPIToken={$h['id']}={$h['secret']}\r\nAccept: application/json\r\n"],
-    'ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);   // (a Proxmox host has its own certificate, on the home network)
-  $b = @file_get_contents($url, false, $ctx); $code = 0;
-  foreach ($http_response_header ?? [] as $x) if (preg_match('~^HTTP/\S+\s+(\d+)~', $x, $m)) $code = (int) $m[1];
-  if ($b === false || $code === 0) throw new RuntimeException('no answer from ' . parse_url($url, PHP_URL_HOST));
+  $a = http_req($url, ['timeout' => 8, 'insecure' => true,   // (a Proxmox host has its own certificate, on the home network)
+    'headers' => ["Authorization: PVEAPIToken={$h['id']}={$h['secret']}", 'Accept: application/json']]);
+  $b = $a['body']; $code = $a['code'];
+  if ($code === 0) throw new RuntimeException('no answer from ' . parse_url($url, PHP_URL_HOST));
   if ($code === 401) throw new RuntimeException('the token was refused (401): check its ID and secret');
   if ($code === 403) throw new RuntimeException('the token may not read this (403): give it the PVEAuditor role on /');
   if ($code >= 400) throw new RuntimeException("Proxmox said $code");

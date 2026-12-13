@@ -8,7 +8,8 @@ $version = function (): string { clearstatcache(); $v = ''; foreach (array_merge
 $code = $version(); $seen = $code; $seenAt = time(); $started = time();
 $say = function (string $m) { $l = date('Y-m-d H:i:s') . " $m\n"; fwrite(STDOUT, $l); $f = pc_data() . '/tasks.log'; if (@filesize($f) > 500000) @rename($f, "$f.old"); @file_put_contents($f, $l, FILE_APPEND); };
 $tasks = [];   // (each task loaded once: new code means a fresh start anyway)
-foreach (glob(__DIR__ . '/../tasks/*.php') ?: [] as $file) { try { $t = require $file; if (is_array($t) && !empty($t['run'])) $tasks[basename($file, '.php')] = $t; } catch (Throwable $e) { /* below */ } }
+foreach (glob(__DIR__ . '/../tasks/*.php') ?: [] as $file) { if (str_ends_with($file, '.local.php')) continue;   // a task's own settings (it loads them), not a task
+  try { $t = require $file; if (is_array($t) && !empty($t['run'])) $tasks[basename($file, '.php')] = $t; } catch (Throwable $e) { /* below */ } }
 $say("craft-tasks started (code $code; tasks: " . (implode(', ', array_keys($tasks)) ?: 'none') . ')');
 for (;;) {
   $state = jread('tasks', []);

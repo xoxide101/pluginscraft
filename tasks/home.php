@@ -7,7 +7,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../server/common.php';
 
 // This server's own addresses live in tasks/home.local.php (never in git): HOME_DASHY_URL and HOME_NET_RE.
-if (is_file(__DIR__ . '/home.local.php')) require __DIR__ . '/home.local.php';
+if (is_file(__DIR__ . '/home.local.php')) require_once __DIR__ . '/home.local.php';
 define('HOME_DASHY', defined('HOME_DASHY_URL') ? HOME_DASHY_URL : '');
 define('HOME_NET', defined('HOME_NET_RE') ? HOME_NET_RE : '/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/');   // any private address until set
 

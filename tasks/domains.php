@@ -36,9 +36,9 @@ function domain_pull(string $d, string $own6, array $dynuHosts): array {
     'ns' => array_map(fn ($x) => rtrim(strtolower($x), '.'), doh($d, 'NS')), 'txt' => array_values(array_filter($txt, fn ($t) => stripos($t, 'v=spf1') !== 0))];
   // the website
   // (from outside first; a router that does not loop your own address back gives no answer: then this server's own web server, by the name)
-  $head = function (string $url, string $host = '') { $ctx = stream_context_create(['http' => ['method' => 'HEAD', 'timeout' => 8, 'ignore_errors' => true, 'follow_location' => 0, 'header' => "User-Agent: PluginsCraft/1.0\r\n" . ($host ? "Host: $host\r\n" : '')]]);
-    $http_response_header = []; @file_get_contents($url, false, $ctx); $code = 0; $server = ''; $loc = '';
-    foreach ($http_response_header ?? [] as $h) { if (preg_match('~^HTTP/\S+\s+(\d+)~', $h, $m)) $code = (int) $m[1]; elseif (preg_match('/^Server:\s*(.+)$/i', $h, $m)) $server = trim($m[1]); elseif (preg_match('/^Location:\s*(.+)$/i', $h, $m)) $loc = trim($m[1]); }
+  $head = function (string $url, string $host = '') { $a = http_req($url, ['method' => 'HEAD', 'timeout' => 8, 'follow' => false, 'headers' => $host ? ["Host: $host"] : []]);
+    $code = 0; $server = ''; $loc = '';
+    foreach ($a['headers'] as $h) { if (preg_match('~^HTTP/\S+\s+(\d+)~', $h, $m)) $code = (int) $m[1]; elseif (preg_match('/^Server:\s*(.+)$/i', $h, $m)) $server = trim($m[1]); elseif (preg_match('/^Location:\s*(.+)$/i', $h, $m)) $loc = trim($m[1]); }
     return ['code' => $code, 'server' => $server, 'location' => $loc]; };
   $r['web'] = $head("http://$d/") + ['via' => 'outside'];
   if (!$r['web']['code']) { $in = $head('http://127.0.0.1/', $d); if ($in['code']) $r['web'] = $in + ['via' => 'inside (this server, by name)']; }

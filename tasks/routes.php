@@ -86,8 +86,8 @@ function routes_place(string $name): ?array {
 function routes_geo(array $ips, array &$cache): void {   // ip-api.com batch (100 a request, free): the city of a public address
   $ask = array_values(array_filter(array_unique($ips), fn ($ip) => !isset($cache[$ip]) && preg_match('/^\d+\.\d+\.\d+\.\d+$/', $ip) && !preg_match('/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/', $ip)));
   foreach (array_chunk(array_slice($ask, 0, 300), 100) as $chunk) {
-    $ctx = stream_context_create(['http' => ['method' => 'POST', 'timeout' => 12, 'ignore_errors' => true, 'header' => "Content-Type: application/json\r\nUser-Agent: PluginsCraft/1.0\r\n", 'content' => json_encode($chunk)]]);
-    $r = json_decode((string) @file_get_contents('http://ip-api.com/batch?fields=status,city,regionName,countryCode,lat,lon,query', false, $ctx), true);
+    $a = http_req('http://ip-api.com/batch?fields=status,city,regionName,countryCode,lat,lon,query', ['method' => 'POST', 'timeout' => 12, 'headers' => ['Content-Type: application/json'], 'body' => json_encode($chunk)]);
+    $r = json_decode($a['body'], true);
     if (!is_array($r)) break;
     foreach ($r as $g) if (!empty($g['query'])) $cache[$g['query']] = ($g['status'] ?? '') === 'success' ? ['place' => trim(($g['city'] ?? '') . ', ' . (($g['countryCode'] ?? '') === 'US' ? ($g['regionName'] ?? '') : ($g['countryCode'] ?? '')), ', '), 'lat' => (float) $g['lat'], 'lon' => (float) $g['lon'], 'how' => 'IP lookup (city, a best guess)'] : null;
   }

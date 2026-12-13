@@ -18,8 +18,8 @@ const WX_CODES = [0 => ['☀️', 'clear'], 1 => ['🌤', 'mostly clear'], 2 => 
   66 => ['🌧', 'freezing rain'], 67 => ['🌧', 'freezing rain'], 71 => ['🌨', 'light snow'], 73 => ['🌨', 'snow'], 75 => ['❄️', 'heavy snow'], 77 => ['🌨', 'snow grains'], 80 => ['🌦', 'showers'], 81 => ['🌧', 'showers'], 82 => ['⛈', 'heavy showers'],
   85 => ['🌨', 'snow showers'], 86 => ['❄️', 'heavy snow showers'], 95 => ['⛈', 'thunderstorms'], 96 => ['⛈', 'thunderstorms, hail'], 99 => ['⛈', 'severe thunderstorms, hail']];
 function wx_get(string $url, int $timeout = 25): ?array {
-  $ctx = stream_context_create(['http' => ['timeout' => $timeout, 'ignore_errors' => true, 'header' => "User-Agent: PluginsCraft weather (private planning use)\r\nAccept: application/geo+json, application/json\r\n"]]);
-  $b = @file_get_contents($url, false, $ctx); $code = 0; foreach ($http_response_header ?? [] as $h) if (preg_match('~^HTTP/\S+\s+(\d+)~', $h, $m)) $code = (int) $m[1];
+  $a = http_req($url, ['timeout' => $timeout, 'headers' => ['User-Agent: PluginsCraft weather (private planning use)', 'Accept: application/geo+json, application/json']]);
+  $b = $a['body']; $code = $a['code'];
   $j = $code === 200 ? json_decode((string) $b, true) : null; return is_array($j) ? $j : null;
 }
 // ---- the sources

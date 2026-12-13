@@ -5,8 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../server/common.php';
 
 function radar_get(string $tok, string $q): ?array {
-  $ctx = stream_context_create(['http' => ['timeout' => 25, 'ignore_errors' => true, 'header' => "Authorization: Bearer $tok\r\nUser-Agent: PluginsCraft/1.0\r\n"]]);
-  $b = @file_get_contents('https://api.cloudflare.com/client/v4/radar/' . $q, false, $ctx); $j = json_decode((string) $b, true);
+  $a = http_req('https://api.cloudflare.com/client/v4/radar/' . $q, ['timeout' => 25, 'headers' => ["Authorization: Bearer $tok"]]); $j = json_decode($a['body'], true);
   return is_array($j) && !empty($j['success']) ? ($j['result'] ?? []) : null;
 }
 

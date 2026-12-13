@@ -7,8 +7,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/../server/common.php';
 
 function hz_json(string $url, int $t = 40): ?array {
-  $ctx = stream_context_create(['http' => ['timeout' => $t, 'ignore_errors' => true, 'header' => "User-Agent: PluginsCraft/1.0 (hazards map)\r\nAccept: application/geo+json, application/json\r\n"]]);
-  $j = json_decode((string) @file_get_contents($url, false, $ctx), true); return is_array($j) ? $j : null;
+  $a = http_req($url, ['timeout' => $t, 'headers' => ['User-Agent: PluginsCraft/1.0 (hazards map)', 'Accept: application/geo+json, application/json']]);
+  $j = json_decode($a['body'], true); return is_array($j) ? $j : null;
 }
 function hz_round($c) { return is_array($c) ? array_map('hz_round', $c) : round((float) $c, 3); }
 

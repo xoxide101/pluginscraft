@@ -17,6 +17,34 @@ function pc_log(string $name, array $entry, int $keep = 300): void { $l = jread(
 // curl when there is one: its time limit covers the whole call (connect, TLS, reading). file_get_contents only times
 // each read, so a TLS handshake whose packets are never answered (a stalled IPv6 path) could hang the worker for good.
 // No answer at all over IPv6: one more go over IPv4.
+// The full form: method, headers (a list of "Name: value"), body, timeout (the whole call), insecure (a home device's own
+// certificate), follow (redirects), v4. → ['code' => 0 when no answer, 'body' => '', 'headers' => [the answer's header lines]]
+function http_req(string $url, array $o = []): array {
+  $timeout = max(2, (int) ($o['timeout'] ?? 12)); $method = strtoupper((string) ($o['method'] ?? 'GET'));
+  $hdr = [];   // the caller's headers win over the defaults of the same name
+  foreach (array_merge(['User-Agent: PluginsCraft/1.0', 'Accept: */*'], $o['headers'] ?? []) as $l) $hdr[strtolower(strtok((string) $l, ':'))] = $l;
+  $hdr = array_values($hdr);
+  if (function_exists('curl_init')) {
+    foreach (!empty($o['v4']) ? [CURL_IPRESOLVE_V4] : [CURL_IPRESOLVE_WHATEVER, CURL_IPRESOLVE_V4] as $ip) {
+      $lines = []; $ch = curl_init($url);
+      curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => ($o['follow'] ?? true) ? true : false, CURLOPT_MAXREDIRS => 10,
+        CURLOPT_TIMEOUT => $timeout, CURLOPT_CONNECTTIMEOUT => min(6, $timeout), CURLOPT_IPRESOLVE => $ip, CURLOPT_NOSIGNAL => true,
+        CURLOPT_HTTPHEADER => $hdr, CURLOPT_CUSTOMREQUEST => $method, CURLOPT_NOBODY => $method === 'HEAD',
+        CURLOPT_HEADERFUNCTION => function ($c, $l) use (&$lines) { $t = trim($l); if ($t !== '') { if (preg_match('~^HTTP/~', $t)) $lines = []; $lines[] = $t; } return strlen($l); }]);
+      if (isset($o['body'])) curl_setopt($ch, CURLOPT_POSTFIELDS, (string) $o['body']);
+      if (!empty($o['insecure'])) { curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false); curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0); }
+      $body = curl_exec($ch); $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE); curl_close($ch);
+      if ($code > 0) return ['code' => $code, 'body' => $body === false ? '' : (string) $body, 'headers' => $lines];
+    }
+    return ['code' => 0, 'body' => '', 'headers' => []];
+  }
+  $http = ['method' => $method, 'timeout' => $timeout, 'ignore_errors' => true, 'follow_location' => ($o['follow'] ?? true) ? 1 : 0, 'header' => implode("\r\n", $hdr) . "\r\n"];
+  if (isset($o['body'])) $http['content'] = (string) $o['body'];
+  $ctx = stream_context_create(['http' => $http, 'ssl' => !empty($o['insecure']) ? ['verify_peer' => false, 'verify_peer_name' => false] : [], 'socket' => !empty($o['v4']) ? ['bindto' => '0.0.0.0:0'] : []]);
+  $body = @file_get_contents($url, false, $ctx); $code = 0;
+  foreach ($http_response_header ?? [] as $h) if (preg_match('~^HTTP/\S+\s+(\d+)~', $h, $m)) $code = (int) $m[1];
+  return ['code' => $code, 'body' => $body === false ? '' : (string) $body, 'headers' => $http_response_header ?? []];
+}
 function http(string $url, bool $v4 = false, int $timeout = 12): array {
   if (function_exists('curl_init')) {
     foreach ($v4 ? [CURL_IPRESOLVE_V4] : [CURL_IPRESOLVE_WHATEVER, CURL_IPRESOLVE_V4] as $ip) {
