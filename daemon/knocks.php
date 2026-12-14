@@ -56,7 +56,7 @@ while (true) {
   }
   // forget connections that are gone (their key may come back later as a new knock)
   $seen = array_fill_keys(array_keys($now), 1); $talked = array_intersect_key($talked, $now);
-  if ($t - $saved >= 30 && $dirty) { $save(); $saved = $t; $dirty = false; }
+  if (($dirty && $t - $saved >= 30) || $t - $saved >= 60) { $save(); $saved = $t; $dirty = false; }   // a minute at most: also the sign it is alive
   if ($t % 20 === 0) { clearstatcache(); if (knock_version() !== $ver) { $save(); exit(0); } }
   usleep(1000000);
 }
