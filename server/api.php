@@ -288,6 +288,7 @@ switch ($do) {
     [$c, $said] = alerts_send([['at' => time(), 'key' => 'test', 'name' => 'NetCraft test', 'from' => 'down', 'to' => 'up', 'why' => 'a test from NetCraft: this alert action reaches you']], true, (string) ($j['id'] ?? ''));
     out(200, ['ok' => $c >= 200 && $c < 300, 'code' => $c, 'said' => $said]); }
   // ✉✓ the mail chain test (server/mailtest-lib.php): the key never comes back, only "set" or "missing"
+  case 'visits.stats': { require_once __DIR__ . '/visits-lib.php'; out(200, vis_public((int) ($j['days'] ?? 30))); }   // 👣 visitors + knocks, the last N days
   case 'mailtest.state': { require_once __DIR__ . '/mailtest-lib.php'; out(200, mt_public()); }
   case 'mailtest.start': { require_once __DIR__ . '/mailtest-lib.php';   // { via: trap | alert | inbound, action, to }
     $t = mt_start((string) ($j['via'] ?? ''), (string) ($j['action'] ?? ''), (string) ($j['to'] ?? ''));
