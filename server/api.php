@@ -287,6 +287,12 @@ switch ($do) {
   case 'alerts.test': { require_once __DIR__ . '/alerts-lib.php';   // { id }: one action, one test message
     [$c, $said] = alerts_send([['at' => time(), 'key' => 'test', 'name' => 'NetCraft test', 'from' => 'down', 'to' => 'up', 'why' => 'a test from NetCraft: this alert action reaches you']], true, (string) ($j['id'] ?? ''));
     out(200, ['ok' => $c >= 200 && $c < 300, 'code' => $c, 'said' => $said]); }
+  // ✉✓ the mail chain test (server/mailtest-lib.php): the key never comes back, only "set" or "missing"
+  case 'mailtest.state': { require_once __DIR__ . '/mailtest-lib.php'; out(200, mt_public()); }
+  case 'mailtest.start': { require_once __DIR__ . '/mailtest-lib.php';   // { via: trap | alert | inbound, action, to }
+    $t = mt_start((string) ($j['via'] ?? ''), (string) ($j['action'] ?? ''), (string) ($j['to'] ?? ''));
+    if (isset($t['error'])) out(400, ['error' => $t['error']]); out(200, ['ok' => true, 'test' => $t]); }
+  case 'mailtest.check': { require_once __DIR__ . '/mailtest-lib.php'; $n = mt_check(); out(200, ['ok' => true, 'changed' => $n] + mt_public()); }
   case 'alerts.ack': {   // { key, note, undo }: acknowledge an open problem (no more reminders or escalations for it until it is over)
     $S = jread('alert-state', ['open' => []]); $k = (string) ($j['key'] ?? ''); if (!isset($S['open'][$k])) out(404, ['error' => 'That problem is over already.']);
     $S['open'][$k]['ack'] = !empty($j['undo']) ? null : ['by' => (string) ($who['name'] ?? '?'), 'at' => time(), 'note' => mb_substr(trim((string) ($j['note'] ?? '')), 0, 300)];
