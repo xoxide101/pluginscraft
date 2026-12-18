@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="fonts/fonts.css">
 <title>ABDCraft – Art Border Design</title>
 <style>
   :root { --ink: #1d2330; --muted: #6f7890; --line: #dfe3ea; --bg: #e7eaf0; }
@@ -268,7 +269,7 @@ const USES = [['free', 'Any page (no limit)', 0], ['calendar', 'ShiftCraft month
 
 // ---------------- settings ----------------
 const S = { paper: 'letter', orient: 'portrait', theme: 'halloween', margin: 0.42, weight: 1.6, gap: 5, dash: 'solid', amp: 7, waves: 2, offPos: 25, bw: false, showPts: false,
-  rCorner: 22, rCenter: 18, rOff: 12, szCorner: 44, szCenter: 34, szOff: 24, szFlow: 24, use: 'free', room: 0.5, size: 100, slim: 100, pt: {}, stk: [], own: {}, dpi: 300 };
+  rCorner: 22, rCenter: 18, rOff: 12, szCorner: 44, szCenter: 34, szOff: 24, szFlow: 24, use: 'free', room: 0.5, size: 100, slim: 100, pt: {}, stk: [], txt: [], own: {}, dpi: 300 };
 const BASE = JSON.parse(JSON.stringify(S)); // every setting's own default (a theme's values come first)
 const STK = 40; // a placed picture's starting size
 const themeVals = (k) => { const t = THEMES[k]; return { lines: t.lines, color: t.color, accent: t.accent, shape: t.shape, waves: t.waves || 2, corner: t.corner, center: t.center, off: t.off, icCorner: t.ic.corner, icCenter: t.ic.center, icOff: t.ic.off, flow: t.flow, list: t.list.join(',') }; };
@@ -460,11 +461,12 @@ const picScale = () => fitted((t) => t);
 function smallestPic() { return fitted(() => { const sz = []; points(frame(1000, 1300, 0)).forEach((p, j) => { if (ICONS[ptId(j, p)]) sz.push(szOf(p)); }); if (S.flow !== 'none' && flowList().length) sz.push(S.szFlow); return sz.length ? Math.min(...sz) / IN : 0; }); }
 let memoK = '', memoV = '';
 function drawSvg(W, H, screen) {
-  const key = JSON.stringify([W, H, { ...S, stk: 0 }]);
+  const key = JSON.stringify([W, H, { ...S, stk: 0, txt: 0 }]);
   if (key !== memoK) { memoV = fitted(() => borderBody(W, H)); memoK = key; }
   let out = memoV;
   // pictures placed anywhere on the page (not scaled: they stay where you put them)
   S.stk.forEach((t, i) => { const b = iconAt(t.id, t.fx * W, t.fy * H, t.size, t.rot || 0); out += screen && drag && drag.kind === 'stk' && drag.i === i && drag.out ? `<g opacity=".3">${b}</g>` : b; });
+  if (window.ABD_textSvg) out += ABD_textSvg(W, H, screen);   // text boxes (abd-text.js)
   if (screen) out += marks(W, H);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W / IN}in" height="${H / IN}in" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#fff"/>${out}</svg>`;
 }
@@ -598,7 +600,7 @@ function designBar() {
   return el('div', { class: 'dbar' }, el('h1', {}, 'ABDCraft · Art Border Design'),
     el('label', {}, el('span', {}, 'Design'), s2),
     el('div', { class: 'row' },
-      btn('New', 'A new design, starting from this theme', () => { keepNow(); const name = `Border ${b.designs.length + 1}`; applyTheme(S.theme); STYLEKEYS.forEach((k) => { S[k] = BASE[k]; }); S.stk = []; const d = { id: newId(), name, s: designOf() }; const all = HOST.get(); all.designs.push(d); all.current = d.id; HOST.put(all); loadDesign(d); refresh(); }),
+      btn('New', 'A new design, starting from this theme', () => { keepNow(); const name = `Border ${b.designs.length + 1}`; applyTheme(S.theme); STYLEKEYS.forEach((k) => { S[k] = BASE[k]; }); S.stk = []; S.txt = []; const d = { id: newId(), name, s: designOf() }; const all = HOST.get(); all.designs.push(d); all.current = d.id; HOST.put(all); loadDesign(d); refresh(); }),
       btn('Copy', 'A copy of this design to change', () => { keepNow(); const d = { id: newId(), name: nm + ' (copy)', s: designOf() }; const all = HOST.get(); all.designs.push(d); all.current = d.id; HOST.put(all); loadDesign(d); refresh(); }),
       btn('Rename…', 'Give this design a name', () => { const n = prompt('Name for this border design:', nm); if (n && n.trim()) { design.name = n.trim().slice(0, 60); keepNow(); build(); } }),
       btn('Delete', 'Delete this design', () => { const all = HOST.get(); if (all.designs.length < 2) { alert('This is the only design. Make a new one first, or change this one.'); return; } if (!confirm(`Delete the design “${nm}”? This cannot be undone.`)) return; all.designs = all.designs.filter((x) => x.id !== design.id); all.current = all.designs[0].id; HOST.put(all); loadDesign(all.designs[0]); refresh(); })),
@@ -908,6 +910,7 @@ function pointPicAt(p) { for (let j = 0; j < 16; j++) { const q = ptSpot(p.W, p.
 // pictures placed on the page: drag to move, the corner to size, off the page to take off (onto the strip to flow it)
 function onPaperDown(e) {
   if (e.button) return;
+  if (window.ABD_textDown && ABD_textDown(e)) return;   // a text box (abd-text.js)
   const p = toPage(e), { x, y, k } = p;
   const t = S.stk[cur];
   if (t) { const h = t.size / 2 + 3 / k, cx = t.fx * p.W + h, cy = t.fy * p.H + h; if (Math.abs(x - cx) < 9 / k && Math.abs(y - cy) < 9 / k) { snap(); e.preventDefault(); drag = { kind: 'size', i: cur }; addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); return; } }
@@ -1038,5 +1041,7 @@ build(); buildPicker(); draw();
 <script src="abd-dpi.js"></script>
 <script src="abd-dock.js"></script>
 <script src="abd-chrome.js"></script>
+<script src="fonts/fonts-list.js"></script>
+<script src="abd-text.js"></script>
 </body>
 </html>

@@ -204,7 +204,9 @@
   // ---- the ribbon body
   const rb = E('div', { class: 'arb' });
   const sel = (opts, cur, onch, tip) => { const s = E('select', { title: tip, onchange: () => onch(s.value) }, opts.map(([v, l]) => E('option', { value: v, ...(String(cur) === String(v) ? { selected: '' } : {}) }, l))); return s; };
+  const CTL = {}, HOOKS = [];   // controls and refreshers other parts add (window.ABD.addCtl / onUpdate)
   function rbtn(spec) {
+    if (CTL[spec]) return CTL[spec]();
     if (spec === '@theme') return sel(Object.entries(THEMES).map(([k, t]) => [k, t.name]), S.theme, (v) => run('theme.' + v), 'The theme this design starts from');
     if (spec === '@paper') return sel(Object.keys(PAPERS).map((k) => [k, PAPER_NAMES[k] || k]), S.paper, (v) => run('paper.' + v), 'The paper');
     if (spec === '@dpi') return E('div', { class: 'col' }, E('div', { class: 'gb' }, V().DPIS.map((d) => rbtn('dpi.' + d))));
@@ -251,6 +253,7 @@
     st.dpi.textContent = `${V() ? V().dpi : 300} DPI · ${px}`; dpiChip.textContent = `${V() ? V().dpi : 300} DPI`;
     if (V()) { const k = V().k; zr.value = toR(k); zp.textContent = Math.round(k * 100) + '%'; }
     rb.querySelectorAll('[data-cmd]').forEach((b) => { const c = CMD[b.dataset.cmd]; b.classList.toggle('on', !!(c.on && c.on())); b.disabled = !!(c.dis && c.dis()); });
+    HOOKS.forEach((f) => { try { f(); } catch (e) { console.warn('ABDCraft:', e); } });
     rb.querySelectorAll('select').forEach((s) => { const t = s.title; if (t.startsWith('The theme')) s.value = S.theme; else if (t === 'The paper') s.value = S.paper; else if (t.startsWith('The rulers')) s.value = V().unit; });
   }
   const prevAfter = window.ABD_after;
@@ -294,7 +297,15 @@
       '', 'Panels: drag a title bar to move it; let go at the left or right edge to snap it; ▁ shrinks it to a tab.'].join('\n'));
   }
 
-  window.ABD = { run, commands: () => Object.entries(CMD).map(([id, c]) => ({ id, label: c.l, tip: c.tip, key: c.key || '' })) };
+  window.ABD = { run, commands: () => Object.entries(CMD).map(([id, c]) => ({ id, label: c.l, tip: c.tip, key: c.key || '' })),
+    // for other parts of ABDCraft: their own commands, ribbon tabs, menu items, ribbon controls, and a refresher
+    addCmd: (id, def) => { CMD[id] = def; }, ico: (k, sz) => ico(k, sz), icons: P,
+    addTab: (key, name, groups, after) => { const i = RIBBON.findIndex((r) => r[0] === after); RIBBON.splice(i >= 0 ? i + 1 : RIBBON.length, 0, [key, name, groups]);
+      const b = E('button', { type: 'button', role: 'tab', 'data-rt': key, title: `${name} ribbon`, onclick: () => { UI.tab = key; UI.collapsed = false; keepUI(); paintRibbon(); }, ondblclick: () => { UI.collapsed = !UI.collapsed; keepUI(); paintRibbon(); } }, name);
+      const nb = rtabs.querySelector(`[data-rt="${after}"]`); if (nb) nb.after(b); else rtabs.append(b); paintRibbon(); },
+    addMenuItem: (menu, id, at) => { const m = MENUS.find((x) => x[0] === menu); if (m) m[1].splice(at == null ? m[1].length : at, 0, id); },
+    addCtl: (name, fn) => { CTL[name] = fn; }, onUpdate: (f) => HOOKS.push(f), update: () => update(), repaint: () => { paintRibbon(); update(); },
+    get tab() { return UI.tab; } };
   paintRibbon(); update();
   void has;
 })();
