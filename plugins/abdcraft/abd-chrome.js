@@ -100,7 +100,7 @@
     ['home', 'Home', [['Design', ['design.new:big', 'design.copy', 'design.rename', 'design.delete']], ['History', ['undo', 'redo', 'reset']],
       ['Theme', ['@theme']], ['Save', ['save.svg', 'save.pdf', 'save.png']], ['Print', ['use:big']]]],
     ['border', 'Border', [['Settings', ['b.page:big', 'b.lines:big', 'b.shape:big', 'b.spots:big', 'b.flow:big', 'b.text:big']], ['Look', ['bw', 'pts']], ['Theme', ['@theme']]]],
-    ['pictures', 'Pictures', [['Anchor points', ['p.spots:big', 'p.flow:big', 'p.placed:big']], ['Pictures', ['pn.pictures:big', 'p.file:big']]]],
+    ['pictures', 'Pictures', [['Anchor points', ['p.spots:big', 'p.flow:big', 'p.placed:big']], ['Pictures', ['pn.pictures:big', 'p.file:big']], ['Clip art', ['c.import:big', 'c.export:big']]]],
     ['page', 'Page', [['Paper', ['@paper', 'orient.portrait', 'orient.landscape']], ['Resolution', ['@dpi']], ['Measure', ['@unit', 'm.show', 'pn.info']]]],
     ['view', 'View', [['Zoom', ['z.in:big', 'z.out:big', 'z.fit', 'z.one']], ['Panels', ['pn.design', 'pn.border', 'pn.save', 'pn.anchors', 'pn.pictures', 'pn.reset']], ['Ribbon', ['ribbon']]]],
   ];
