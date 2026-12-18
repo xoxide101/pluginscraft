@@ -136,6 +136,7 @@
 </style>
 </head>
 <body>
+<div class="opts" id="p-layers"></div>
 <div class="opts" id="p-design"></div>
 <div class="opts" id="opts"></div>
 <div class="opts" id="p-save"></div>
@@ -378,6 +379,7 @@ function borderBody(W, H) {
     g.runs.forEach((run) => { out += `<path d="${pathOf(run)}" fill="none" stroke="${col}" stroke-width="${lw.toFixed(2)}" stroke-linejoin="round"${S.dash === 'solid' ? ' stroke-linecap="round"' : ''}${dash}/>`; });
     g.rings.forEach(([cx, cy, R]) => { out += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${R.toFixed(1)}" fill="none" stroke="${col}" stroke-width="${lw.toFixed(2)}"${dash}/>`; });
   });
+  out += '\u0001';   // layers: the lines end here (then flowing pictures, then spot pictures)
   // icons flowing along: in the dips of the waves or scallops, or threaded on the line (on a white disc)
   const base = frame(W, H, 0), P = points(base), list = (S.list || '').split(',').filter((x) => ICONS[x]);
   // threaded on the line: evenly along each whole side, across the middle of the set of lines, on a white disc
@@ -420,6 +422,7 @@ function borderBody(W, H) {
       });
     }
   }
+  out += '\u0001';
   // icons at the points (on a white disc where the line passes through)
   P.forEach((p, j) => {
     const id = ptId(j, p), sz = szOf(p);
@@ -430,6 +433,7 @@ function borderBody(W, H) {
     if (treatOf(p) === 'through') out += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${Math.max(sz * 0.55, depth + w * 2 + 2).toFixed(1)}" fill="#fff"/>`;
     out += iconAt(id, x, y, sz);
   });
+  out += '\u0001';
   // the 16 points themselves, to see where they are
   if (S.showPts) P.forEach((p, j) => { const c = p.k === 'c' ? '#e5345a' : p.k === 'm' ? '#2453c7' : '#2e9e48'; out += `<circle cx="${p.x}" cy="${p.y}" r="4" fill="${c}" opacity=".85"/><text x="${p.x + 6}" y="${p.y - 6}" font-size="10" font-family="system-ui" fill="${c}">${LBL[j]}</text>`; });
   return out;
@@ -467,13 +471,17 @@ let memoK = '', memoV = '';
 function drawSvg(W, H, screen) {
   const key = JSON.stringify([W, H, { ...S, stk: 0, txt: 0 }]);
   if (key !== memoK) { memoV = fitted(() => borderBody(W, H)); memoK = key; }
-  let out = memoV;
+  const [bLines, bFlow = '', bSpots = '', bPts = ''] = memoV.split('\u0001');
   // pictures placed anywhere on the page (not scaled: they stay where you put them)
-  S.stk.forEach((t, i) => { const b = iconAt(t.id, t.fx * W, t.fy * H, t.size, t.rot || 0); out += screen && drag && drag.kind === 'stk' && drag.i === i && drag.out ? `<g opacity=".3">${b}</g>` : b; });
-  if (window.ABD_textSvg) out += ABD_textSvg(W, H, screen);   // text boxes (abd-text.js)
+  const stkSvg = (i) => { const t = S.stk[i], b = iconAt(t.id, t.fx * W, t.fy * H, t.size, t.rot || 0); return screen && drag && drag.kind === 'stk' && drag.i === i && drag.out ? `<g opacity=".3">${b}</g>` : b; };
+  let out;
+  if (window.ABD_layers) out = ABD_layers.compose(W, H, screen, { lines: bLines, flow: bFlow, spots: bSpots, stk: stkSvg });   // in layer order (abd-layers.js)
+  else { out = `<rect width="${W}" height="${H}" fill="#fff"/>` + bLines + bFlow + bSpots; S.stk.forEach((t, i) => { out += stkSvg(i); }); if (window.ABD_textSvg) out += ABD_textSvg(W, H, screen); }
+  out += bPts;
+  if (screen && window.ABD_text && ABD_text.marks) out += ABD_text.marks(W, H);   // the picked text's box
   if (screen) out += marks(W, H);
   if (screen && window.ABD_overlay) out += ABD_overlay(W, H);   // guides and measurements (abd-measure.js)
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W / IN}in" height="${H / IN}in" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#fff"/>${out}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W / IN}in" height="${H / IN}in" viewBox="0 0 ${W} ${H}">${out}</svg>`;
 }
 // on screen only: the room the border may use, the points while dragging, the chosen picture's box
 function marks(W, H) {
@@ -910,8 +918,8 @@ function place(d, t) {
   refresh();
 }
 // what is under the pointer on the page: a placed picture (topmost), or a spot's picture
-function stickerAt(p) { for (let i = S.stk.length - 1; i >= 0; i--) { const s2 = S.stk[i], h = s2.size / 2; if (Math.abs(p.x - s2.fx * p.W) <= h && Math.abs(p.y - s2.fy * p.H) <= h) return i; } return -1; }
-function pointPicAt(p) { for (let j = 0; j < 16; j++) { const q = ptSpot(p.W, p.H, j); if (ICONS[ptId(j, q.p)] && Math.hypot(p.x - q.x, p.y - q.y) <= Math.max(q.sz / 2, 10 / p.k)) return j; } return -1; }
+function stickerAt(p) { const ord = window.ABD_layers ? ABD_layers.stkTopDown() : S.stk.map((x, i) => i).reverse(); for (const i of ord) { const s2 = S.stk[i], h = s2.size / 2; if (Math.abs(p.x - s2.fx * p.W) <= h && Math.abs(p.y - s2.fy * p.H) <= h) return i; } return -1; }
+function pointPicAt(p) { if (window.ABD_layers && !ABD_layers.can('spots')) return -1; for (let j = 0; j < 16; j++) { const q = ptSpot(p.W, p.H, j); if (ICONS[ptId(j, q.p)] && Math.hypot(p.x - q.x, p.y - q.y) <= Math.max(q.sz / 2, 10 / p.k)) return j; } return -1; }
 // pictures placed on the page: drag to move, the corner to size, off the page to take off (onto the strip to flow it)
 function onPaperDown(e) {
   if (e.button) return;
@@ -1051,5 +1059,6 @@ build(); buildPicker(); draw();
 <script src="abd-measure.js"></script>
 <script src="clipart-picker.js"></script>
 <script src="abd-clip.js"></script>
+<script src="abd-layers.js"></script>
 </body>
 </html>

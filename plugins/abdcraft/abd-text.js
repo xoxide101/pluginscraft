@@ -69,14 +69,14 @@
     if (!screen) { const fams = [...new Set(list.map((t) => t.font))], css = fams.map((f) => data[f] || '').join(''); if (css) o += `<defs><style>${css}</style></defs>`; }
     list.forEach((t) => { o += textSvg(t, W, H); });
     const t = sel();
-    if (screen && t) { const k = $('#paper').getBoundingClientRect().width / W || 1, u = 1 / k, b = box(t, W, H), hs = 5 * u;
+    if (screen && t && !(ABD_text.marks)) { const k = $('#paper').getBoundingClientRect().width / W || 1, u = 1 / k, b = box(t, W, H), hs = 5 * u;
       o += `<rect x="${b.x - 3 * u}" y="${b.y - 3 * u}" width="${b.w + 6 * u}" height="${b.h + 6 * u}" fill="none" stroke="#2453c7" stroke-width="${u}" stroke-dasharray="${3 * u} ${2 * u}"/>` +
         `<rect x="${b.x + b.w + 3 * u - hs}" y="${b.y + b.h + 3 * u - hs}" width="${hs * 2}" height="${hs * 2}" fill="#fff" stroke="#2453c7" stroke-width="${u}"/>`; }
     return o;
   };
 
   // ---- on the page: pick, move, size
-  const hit = (p) => { const list = T(); for (let i = list.length - 1; i >= 0; i--) { const b = box(list[i], p.W, p.H); if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) return i; } return -1; };
+  const hit = (p) => { const list = T(); for (let i = list.length - 1; i >= 0; i--) { if (window.ABD_layers && !ABD_layers.can('txt', list[i])) continue; const b = box(list[i], p.W, p.H); if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) return i; } return -1; };
   const onCorner = (p) => { const t = sel(); if (!t) return false; const b = box(t, p.W, p.H), u = 1 / p.k; return Math.abs(p.x - (b.x + b.w + 3 * u)) < 9 * u && Math.abs(p.y - (b.y + b.h + 3 * u)) < 9 * u; };
   function pick(i) { tc = i; if (i >= 0) { cur = -1; if (typeof foot === 'function') foot(); } draw(); ABD.update(); }
   window.ABD_textDown = (e) => {
@@ -252,6 +252,12 @@
   }
 
   T().forEach(loadFont);
-  window.ABD_text = { pick, edit, boxes: (W, H) => T().map((t) => box(t, W, H)), get picked() { return tc; }, list: () => T() };
+  window.ABD_text = { pick, edit, boxes: (W, H) => T().map((t) => box(t, W, H)), get picked() { return tc; }, list: () => T(),
+    // for layers (abd-layers.js): one text, the fonts a saved file needs, the picked text's box
+    one: (i, W, H) => T()[i] ? textSvg(T()[i], W, H) : '',
+    defs: () => { const css = [...new Set(T().map((t) => t.font))].map((f) => data[f] || '').join(''); return css ? `<defs><style>${css}</style></defs>` : ''; },
+    marks: (W, H) => { const t = sel(); if (!t) return ''; const k = $('#paper').getBoundingClientRect().width / W || 1, u = 1 / k, b = box(t, W, H), hs = 5 * u;
+      return `<rect x="${b.x - 3 * u}" y="${b.y - 3 * u}" width="${b.w + 6 * u}" height="${b.h + 6 * u}" fill="none" stroke="#2453c7" stroke-width="${u}" stroke-dasharray="${3 * u} ${2 * u}"/>` +
+        `<rect x="${b.x + b.w + 3 * u - hs}" y="${b.y + b.h + 3 * u - hs}" width="${hs * 2}" height="${hs * 2}" fill="#fff" stroke="#2453c7" stroke-width="${u}"/>`; } };
   ABD.update();
 })();
