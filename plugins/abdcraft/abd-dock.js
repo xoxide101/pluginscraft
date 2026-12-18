@@ -10,7 +10,7 @@
     { id: 'file', el: '#p-file', title: 'Design & save', tab: 'Design', side: 'left', accent: '#2453c7', grow: 0, w: 320, h: 250, tip: 'Your designs and the theme; save and print',
       tabs: [['design', '#p-design', 'Design', 'Your designs and the theme'], ['save', '#p-save', 'Save & print', 'Save as SVG, PDF or a picture; use on the printout']] },
     { id: 'border', el: '#opts', title: 'Settings', tab: 'Settings', side: 'left', accent: '#12a594', grow: 1, w: 320, h: 0, tip: 'Page, lines, shape, text and fonts, spots and flow' },
-    { id: 'layers', el: '#p-layers', title: 'Layers', tab: 'Layers', side: 'left', accent: '#d9480f', grow: 1, w: 320, h: 0, tip: 'Every text, picture and part of the border as a layer: show, hide, lock, fade, blend, reorder (F7)' },
+    { id: 'layers', el: '#p-layers', title: 'Layers', tab: 'Layers', side: 'left', accent: '#d9480f', grow: 0, w: 320, h: 190, tip: 'Every text, picture and part of the border as a layer: show, hide, lock, fade, blend, reorder (F7)' },
     { id: 'info', el: '#p-info', title: 'Info', tab: 'Info', side: 'right', accent: '#0891b2', grow: 0, fit: true, w: 292, h: 380, tip: 'Pointer, anchor points and gaps of the picked object, margins and the border band (like Photoshop’s Info)' },
     { id: 'pictures', el: '#p-pics', title: 'Pictures', tab: 'Pictures', side: 'right', accent: '#8e4ec6', grow: 1, w: 292, h: 0, tip: 'Pictures, clip art and border segments to put on the anchor points',
       tabs: [['pics', '#pick', 'Pictures', 'The pictures to put on the anchor points'], ['clip', '#p-clip', 'Clip art', 'Clip art from the ClipArtCraft library'], ['seg', '#p-seg', 'Segments', 'Border segments (coming)']] },
@@ -86,7 +86,7 @@
 
   const P = new Map(); let ready = false;
   const keep = () => {
-    const o = { _v7: 1 }; P.forEach((p, id) => { o[id] = { dh: p.dh, pref: p.pref, side: p.side, float: p.float, open: p.open, x: p.x, y: p.y, w: p.w, h: p.h, snapped: p.snapped }; });
+    const o = { _v7: 1, _v8: 1 }; P.forEach((p, id) => { o[id] = { dh: p.dh, pref: p.pref, side: p.side, float: p.float, open: p.open, x: p.x, y: p.y, w: p.w, h: p.h, snapped: p.snapped }; });
     o._sideW = SW;
     o._order = { left: [...dockL.children].map((e) => e.dataset.id), right: [...dockR.children].map((e) => e.dataset.id) };
     try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* full */ }
@@ -176,7 +176,7 @@
     c.tabs.forEach(([k, sel, l, tip]) => { const t = mk('button', 'tab', l); t.type = 'button'; t.dataset.k = k; t.title = tip; t.style.whiteSpace = 'nowrap'; t.onclick = () => set(k); tl.append(t);
       const pn = mk('div', 'pane'); const part = $(sel); if (part) pn.append(part); panes[k] = pn; tb.append(pn); });
     if (c.grow) { box.style.cssText += ';display:flex;flex-direction:column;height:100%;min-height:0'; tb.style.cssText += ';flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden';
-      Object.values(panes).forEach((pn) => { pn.style.minHeight = '0'; pn.style.flex = '1'; pn.style.overflow = 'auto'; }); }
+      Object.values(panes).forEach((pn) => { pn.style.minHeight = '0'; pn.style.flex = '1'; pn.style.overflow = 'auto'; pn.style.overflowX = 'hidden'; }); }
     box.append(tl, tb); document.body.append(box);
     set(c.tabs.some((t) => t[0] === ptab[c.id]) ? ptab[c.id] : c.tabs[0][0]);
     tabSet[c.id] = set;
@@ -185,6 +185,7 @@
     const body = $(c.el); if (!body) return;
     const s = saved[c.id] || {};
     if (!saved._v7) delete s.pref;   // half the height it had, from 2026-12-18
+    if (c.id === 'layers' && !saved._v8) { delete s.pref; delete s.dh; delete s.h; }   // compact layers, from 2026-12-18
     const p = { ...c, side: s.side || c.side, float: s.float !== false, open: s.open !== false, snapped: s.snapped !== false, x: s.x ?? 160, y: s.y ?? PANELS.indexOf(c) * 1000, w: s.w || c.w, h: s.h || c.h || 400, pref: s.pref || c.h || 360, dh: s.dh || 0 };
     const f = mk('section', 'fp'); f.dataset.id = c.id; f.style.setProperty('--acc', c.accent);
     const hd = mk('div', 'fp-hd'); hd.title = `${c.title}: ${c.tip}. Drag here to move it; let go at the left or right edge to snap it there`;

@@ -173,7 +173,7 @@
   const H = (t) => E('div', { style: 'font-weight:700;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:#6d3fa0;margin:10px 0 4px' }, t);
   const btn = (l, tip, on) => E('button', { type: 'button', class: 'btn', title: tip, onclick: on, style: 'font-size:12px' }, l);
   const seg = (key, opts, tip, after) => E('span', { title: tip, style: 'display:inline-flex;border:1px solid #c9cedb;border-radius:6px;overflow:hidden' }, opts.map(([v, l, t]) => E('button', { type: 'button', title: t || '', 'data-v': v, style: `border:0;padding:3px 8px;font:12px system-ui;cursor:pointer;background:${O[key] === v ? '#6d3fa0' : '#fff'};color:${O[key] === v ? '#fff' : '#1d2330'}`, onclick: (e) => { O[key] = v; keepO(); e.currentTarget.parentNode.querySelectorAll('button').forEach((b) => { const on = b.dataset.v === String(v); b.style.background = on ? '#6d3fa0' : '#fff'; b.style.color = on ? '#fff' : '#1d2330'; }); if (after) after(); } }, l)));
-  const row = (l, tip, ...c) => E('label', { title: tip, style: 'display:flex;align-items:center;gap:6px;margin:4px 0;font:12px system-ui;color:#1d2330' }, E('span', { style: 'min-width:82px;color:#4b5366' }, l), ...c);
+  const row = (l, tip, ...c) => E('label', { title: tip, style: 'display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0;font:12px system-ui;color:#1d2330' }, E('span', { style: 'min-width:82px;color:#4b5366' }, l), ...c);
   let sel = null, log2 = null, selWrap = null, sizeRow = null;
   function fillSel() {
     if (!selWrap) return; const keepV = sel && sel.value, c = choices(); selWrap.innerHTML = '';
@@ -185,7 +185,7 @@
     fillSel.last = c[0][1]; selWrap.append(sel);
   }
   function build() {
-    box.className = ''; box.innerHTML = ''; box.style.cssText = 'font:12px system-ui;color:#1d2330;padding:2px 4px 8px';
+    box.className = ''; box.innerHTML = ''; Object.assign(box.style, { font: '12px system-ui', color: '#1d2330', padding: '2px 4px 8px', overflowX: 'hidden' });
     const drop = E('div', { title: 'Drop picture files, ZIP packs or Corel files here', style: 'border:2px dashed #c4b2dc;border-radius:8px;padding:10px;text-align:center;color:#6d3fa0;background:#faf7fe;margin:2px 0 6px' }, 'Drop clip art here', E('div', { style: 'font-size:11px;color:#8a93a5' }, 'pictures, SVG, ZIP packs, Corel'));
     drop.ondragover = (e) => { e.preventDefault(); drop.style.background = '#efe6fb'; };
     drop.ondragleave = () => { drop.style.background = '#faf7fe'; };

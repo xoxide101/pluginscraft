@@ -72,59 +72,71 @@
     const L = lay(); L.p = { ...L.p }; o.forEach((x) => { L.p[x] = { ...P(x), hide: x === k ? false : !allOff }; }); refresh();
   }
 
-  // ---------------------------------------------------------------- the panel
+  // ---------------------------------------------------------------- the panel (compact, like PressCraft's and Photoshop's)
+  const SV = (d, sz = 14, extra = '') => `<svg viewBox="0 0 16 16" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"${extra}>${d}</svg>`;
+  const IC = {
+    eye: SV('<path d="M1.5 8s2.6-4.5 6.5-4.5S14.5 8 14.5 8s-2.6 4.5-6.5 4.5S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>'),
+    eyeOff: SV('<path d="M1.5 8s2.6-4.5 6.5-4.5S14.5 8 14.5 8s-2.6 4.5-6.5 4.5S1.5 8 1.5 8z"/><path d="M2.5 13.5l11-11"/>', 14, ' opacity=".5"'),
+    lock: SV('<rect x="3.5" y="7" width="9" height="6.5" rx="1.3" fill="currentColor" fill-opacity=".22"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>', 12),
+    unlock: SV('<rect x="3.5" y="7" width="9" height="6.5" rx="1.3"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0"/>', 12, ' opacity=".35"'),
+    up: SV('<path d="M8 13V3M4 7l4-4 4 4"/>'), down: SV('<path d="M8 3v10M4 9l4 4 4-4"/>'),
+    text: SV('<path d="M3 4h7M6.5 4v9M11 9v5M8.5 11.5h5"/>'), pic: SV('<rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="6" cy="6.5" r="1.2"/><path d="M2.5 12l4-4 3 3 2-2 2.5 2.5"/>'),
+    dup: SV('<rect x="5" y="5" width="8.5" height="8.5" rx="1.3"/><path d="M3 10.5V3.8C3 3.3 3.3 3 3.8 3h6.7"/>'), del: SV('<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9"/>'),
+    all: SV('<path d="M1.5 8s2.6-4.5 6.5-4.5S14.5 8 14.5 8s-2.6 4.5-6.5 4.5S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/><path d="M11.5 1.5l1 1 2-2" stroke-width="1.3"/>') };
   const thumb = (k) => {
-    const f = find(k), s = 'width:30px;height:30px;flex:none;border:1px solid #d3d7e2;border-radius:4px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;font:700 14px system-ui;color:#4b5366';
-    if (f && f.kind === 'stk' && ICONS[f.t.id]) { const d = E('div', { style: s }); d.innerHTML = svgOf(f.t.id).replace('<svg ', '<svg width="24" height="24" '); return d; }
+    const f = find(k), s = 'width:20px;height:20px;flex:none;border:1px solid #d3d7e2;border-radius:3px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;font:700 12px system-ui;color:#4b5366';
+    if (f && f.kind === 'stk' && ICONS[f.t.id]) { const d = E('div', { style: s }); d.innerHTML = svgOf(f.t.id).replace('<svg ', '<svg width="16" height="16" '); return d; }
     if (f && f.kind === 'txt') return E('div', { style: s + `;font-family:'${f.t.font}',serif;color:${f.t.color || '#1d2330'}` }, 'T');
-    const d = E('div', { style: s }); d.innerHTML = ABD.ico ? ABD.ico(BORDER[k][2], 18) : ''; if (k === 'paper') d.style.background = '#fff'; return d;
+    const d = E('div', { style: s }); d.innerHTML = ABD.ico ? ABD.ico(BORDER[k][2], 14) : ''; return d;
   };
-  const icoBtn = (txt, tip, on, act) => E('button', { type: 'button', title: tip, style: `width:22px;height:22px;flex:none;border:0;border-radius:4px;background:${on ? '#e8ecf6' : 'transparent'};cursor:pointer;font-size:13px;line-height:22px;padding:0;color:${on ? '#1d2330' : '#a3abbb'}`, onclick: act }, txt);
+  const ib = (html, tip, act, st = '') => { const b = E('button', { type: 'button', title: tip, 'aria-label': tip, style: `display:inline-flex;align-items:center;justify-content:center;width:22px;height:20px;flex:none;border:0;border-radius:4px;background:transparent;cursor:pointer;padding:0;color:#4b5366;${st}`, onclick: (e) => { e.stopPropagation(); act(e); } }); b.innerHTML = html; b.onmouseenter = () => { if (!b.disabled) b.style.background = '#e8ecf6'; }; b.onmouseleave = () => { b.style.background = 'transparent'; }; return b; };
+  const need = (b, v) => { b.setAttribute('data-need', v); return b; };
   let list = null, ctl = null, dragK = null;
   function paint() {
     if (!list) return; const o = order(), sc = list.scrollTop; list.innerHTML = '';
     if (picked && !o.includes(picked)) picked = null;
-    o.forEach((k, n) => {
+    o.forEach((k) => {
       const p = P(k), on = picked === k, f = find(k);
-      const eye = icoBtn(p.hide ? '◌' : '👁', 'Show or hide this layer (Alt+click: only this one)', !p.hide, (e) => { e.stopPropagation(); if (e.altKey) solo(k); else setP(k, { hide: !p.hide }); });
-      const lock = icoBtn(p.lock ? '🔒' : '🔓', p.lock ? 'Locked: can’t be picked or moved on the page (click to unlock)' : 'Lock it so it can’t be picked or moved on the page', !!p.lock, (e) => { e.stopPropagation(); setP(k, { lock: !p.lock }); });
-      const nm = E('span', { style: `flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${p.hide ? 'color:#a3abbb' : ''}`, title: (f && f.kind ? (BORDER[k] ? BORDER[k][1] : f.kind === 'txt' ? 'A text' : 'A placed picture') : '') + ' · double-click to rename' }, nameOf(k));
+      const eye = ib(p.hide ? IC.eyeOff : IC.eye, 'Show or hide (Alt+click: only this one)', (e) => { if (e.altKey) solo(k); else setP(k, { hide: !p.hide }); }, p.hide ? 'color:#94a3b8' : 'color:#0d7377');
+      const lock = ib(p.lock ? IC.lock : IC.unlock, p.lock ? 'Locked: can’t be picked or moved on the page (click to unlock)' : 'Lock: can’t be picked or moved on the page', () => setP(k, { lock: !p.lock }), p.lock ? 'color:#d97706' : '');
+      const nm = E('span', { style: `flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:${on ? 600 : 400};${p.hide ? 'opacity:.45' : ''}`, title: (BORDER[k] ? BORDER[k][1] : f && f.kind === 'txt' ? 'A text' : 'A placed picture') + ' · double-click to rename' }, nameOf(k));
       nm.ondblclick = (e) => { e.stopPropagation(); const v = prompt('Layer name', nameOf(k)); if (v != null) setP(k, { name: v.trim() || undefined }); };
-      const r = E('div', { draggable: 'true', 'data-k': k, style: `display:flex;align-items:center;gap:6px;padding:3px 4px;border-radius:6px;cursor:pointer;font:12.5px system-ui;border:1px solid ${on ? '#2453c7' : 'transparent'};background:${on ? '#e9effc' : n % 2 ? '#fafbfd' : '#fff'}`, onclick: () => choose(k) },
-        eye, thumb(k), nm, (p.op != null && p.op < 100) ? E('span', { title: 'Opacity', style: 'font-size:10.5px;color:#8a93a5' }, p.op + '%') : null, (p.blend && p.blend !== 'normal') ? E('span', { title: 'Blend', style: 'font-size:10.5px;color:#8a93a5' }, 'ƒ') : null, lock);
+      const tag = [p.op != null && p.op < 100 ? p.op + '%' : '', p.blend && p.blend !== 'normal' ? 'ƒ' : ''].filter(Boolean).join(' ');
+      const r = E('div', { draggable: 'true', 'data-k': k, style: `display:flex;align-items:center;gap:4px;height:24px;padding:0 3px;border-radius:4px;cursor:pointer;font:12px system-ui;border:1px solid ${on ? '#0d9488' : 'transparent'};background:${on ? 'rgba(13,148,136,.12)' : 'transparent'}`, onclick: () => choose(k) },
+        eye, thumb(k), nm, tag ? E('span', { title: 'Opacity / blend', style: 'font-size:10px;color:#8a93a5' }, tag) : null, lock);
+      r.onmouseenter = () => { if (!on) r.style.background = '#f3f5f9'; }; r.onmouseleave = () => { if (!on) r.style.background = 'transparent'; };
       r.ondragstart = (e) => { dragK = k; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', k); r.style.opacity = '.5'; };
       r.ondragend = () => { dragK = null; r.style.opacity = ''; list.querySelectorAll('[data-k]').forEach((x) => { x.style.boxShadow = ''; }); };
-      r.ondragover = (e) => { if (!dragK || dragK === k) return; e.preventDefault(); const up = e.offsetY < r.offsetHeight / 2; r.style.boxShadow = up ? 'inset 0 2px 0 #2453c7' : 'inset 0 -2px 0 #2453c7'; r.dataset.up = up ? '1' : ''; };
+      r.ondragover = (e) => { if (!dragK || dragK === k) return; e.preventDefault(); const up = e.offsetY < r.offsetHeight / 2; r.style.boxShadow = up ? 'inset 0 2px 0 #0d9488' : 'inset 0 -2px 0 #0d9488'; r.dataset.up = up ? '1' : ''; };
       r.ondragleave = () => { r.style.boxShadow = ''; };
       r.ondrop = (e) => { e.preventDefault(); r.style.boxShadow = ''; if (!dragK || dragK === k) return; const o2 = order().filter((x) => x !== dragK), at = o2.indexOf(k) + (r.dataset.up ? 0 : 1); const d = dragK; dragK = null; move(d, at); };
       list.append(r);
     });
     list.scrollTop = sc;
-    // the chosen layer's settings
     const k = picked, p = k ? P(k) : {};
-    ctl.querySelectorAll('[data-need]').forEach((x) => { x.disabled = !k || (x.dataset.need === 'item' && !(k && k.includes(':'))); x.style.opacity = x.disabled ? '.45' : ''; });
-    const op = ctl.querySelector('[data-op]'), opv = ctl.querySelector('[data-opv]'), bl = ctl.querySelector('[data-bl]');
-    if (document.activeElement !== op) op.value = p.op == null ? 100 : p.op; opv.textContent = (p.op == null ? 100 : p.op) + '%'; bl.value = p.blend || 'normal';
+    box.querySelectorAll('[data-need]').forEach((x) => { x.disabled = !k || (x.dataset.need === 'item' && !(k && k.includes(':'))); x.style.opacity = x.disabled ? '.35' : ''; x.style.cursor = x.disabled ? 'default' : 'pointer'; });
+    const op = ctl.querySelector('[data-op]'), bl = ctl.querySelector('[data-bl]');
+    if (document.activeElement !== op) op.value = p.op == null ? 100 : p.op; bl.value = p.blend || 'normal';
   }
   function build() {
-    box.innerHTML = ''; box.style.cssText = 'display:flex;flex-direction:column;min-height:0;height:100%;font:12px system-ui;color:#1d2330';
-    const op = E('input', { type: 'range', min: 0, max: 100, step: 1, 'data-op': '', 'data-need': 'any', title: 'Opacity of the chosen layer', style: 'flex:1;min-width:0',
-      oninput: (e) => { if (!picked) return; const L = lay(); L.p = { ...L.p, [picked]: { ...P(picked), op: +e.target.value } }; ctl.querySelector('[data-opv]').textContent = e.target.value + '%'; draw(); },
-      onpointerdown: () => snap(), onchange: () => refresh() });
-    const bl = E('select', { 'data-bl': '', 'data-need': 'any', title: 'How the chosen layer mixes with what is under it (blend mode)', style: 'max-width:110px', onchange: (e) => picked && setP(picked, { blend: e.target.value }) }, BLENDS.map(([v, l]) => E('option', { value: v }, l)));
-    ctl = E('div', { style: 'display:flex;align-items:center;gap:6px;padding:2px 2px 6px;flex-wrap:wrap' }, bl, E('span', { style: 'color:#4b5366', title: 'Opacity' }, 'Opacity'), op, E('span', { 'data-opv': '', style: 'width:34px;text-align:right;color:#4b5366' }, '100%'));
-    list = E('div', { style: 'flex:1;min-height:60px;overflow-y:auto;border:1px solid #d3d7e2;border-radius:6px;padding:3px;background:#fff' });
-    const b = (t, tip, need, act) => E('button', { type: 'button', class: 'btn', title: tip, 'data-need': need || null, style: 'font-size:12px;padding:3px 8px', onclick: act }, t);
-    const foot2 = E('div', { style: 'display:flex;gap:4px;flex-wrap:wrap;padding-top:6px' },
-      b('▲', 'Move the chosen layer up', 'any', () => { const o = order(); picked && move(picked, o.indexOf(picked) - 1); }),
-      b('▼', 'Move the chosen layer down', 'any', () => { const o = order(); picked && move(picked, o.indexOf(picked) + 1); }),
-      b('＋ Text', 'A new text layer', null, () => ABD.run('t.add')),
-      b('＋ Picture', 'A new picture layer (import clip art)', null, () => ABD.run('c.import')),
-      b('Duplicate', 'Copy the chosen text or picture layer', 'item', () => picked && dup(picked)),
-      b('Delete', 'Delete the chosen text or picture layer', 'item', () => picked && del(picked)),
-      b('Show all', 'Show every layer and unlock them all', null, () => { snap(); const L = lay(); L.p = Object.fromEntries(Object.entries(L.p).map(([kk, v]) => [kk, { ...v, hide: false, lock: false }])); refresh(); }));
-    box.append(ctl, list, foot2,
-      E('div', { style: 'font-size:10.5px;color:#8a93a5;padding-top:5px' }, 'Top of the list = on top. Drag to reorder · 👁 show/hide (Alt+click: only this one) · 🔒 lock · double-click a name to rename.'));
+    box.innerHTML = ''; box.style.cssText = 'display:flex;flex-direction:column;min-height:0;height:100%;font:12px system-ui;color:#1d2330;padding:0 2px';
+    const op = E('input', { type: 'number', min: 0, max: 100, step: 5, 'data-op': '', 'data-need': 'any', title: 'Opacity of the chosen layer (0–100 %; the mouse wheel changes it)', style: 'width:52px;font:12px system-ui;padding:1px 3px;border:1px solid #c9cedb;border-radius:4px',
+      onfocus: () => snap(), oninput: (e) => { if (!picked) return; const v = Math.max(0, Math.min(100, +e.target.value || 0)); const L = lay(); L.p = { ...L.p, [picked]: { ...P(picked), op: v } }; draw(); }, onchange: () => refresh() });
+    const bl = E('select', { 'data-bl': '', 'data-need': 'any', title: 'Blend mode: how the chosen layer mixes with what is under it', style: 'flex:1;min-width:0;font:12px system-ui', onchange: (e) => picked && setP(picked, { blend: e.target.value }) }, BLENDS.map(([v, l]) => E('option', { value: v }, l)));
+    ctl = E('div', { style: 'display:flex;align-items:center;gap:5px;padding:3px 0 4px' }, bl, E('span', { style: 'color:#4b5366', title: 'Opacity' }, 'Opacity'), op, E('span', { style: 'color:#8a93a5' }, '%'));
+    list = E('div', { style: 'flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;border-top:1px solid #e3e6ee;border-bottom:1px solid #e3e6ee;padding:2px 0' });
+    const foot2 = E('div', { style: 'display:flex;align-items:center;gap:1px;padding:3px 0 1px' },
+      need(ib(IC.up, 'Move the chosen layer up', () => { picked && move(picked, order().indexOf(picked) - 1); }), 'any'),
+      need(ib(IC.down, 'Move the chosen layer down', () => { picked && move(picked, order().indexOf(picked) + 1); }), 'any'),
+      E('span', { style: 'width:1px;height:14px;background:#d3d7e2;margin:0 4px' }),
+      ib(IC.text, 'New text layer', () => ABD.run('t.add')),
+      ib(IC.pic, 'New picture layer (import clip art)', () => ABD.run('c.import')),
+      need(ib(IC.dup, 'Duplicate the chosen text or picture layer', () => picked && dup(picked)), 'item'),
+      E('span', { style: 'flex:1' }),
+      ib(IC.all, 'Show and unlock every layer', () => { snap(); const L = lay(); L.p = Object.fromEntries(Object.entries(L.p).map(([kk, v]) => [kk, { ...v, hide: false, lock: false }])); refresh(); }),
+      need(ib(IC.del, 'Delete the chosen text or picture layer', () => picked && del(picked)), 'item'));
+    box.title = 'Top of the list = on top · drag to reorder · eye: show/hide (Alt+click: only this one) · lock · double-click a name to rename';
+    box.append(ctl, list, foot2);
     paint();
   }
   if (ABD.icons && !ABD.icons.layers) ABD.icons.layers = 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17l9 5 9-5';
