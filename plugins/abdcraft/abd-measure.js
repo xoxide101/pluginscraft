@@ -183,7 +183,6 @@
     ABD.addCmd('pn.info', { l: 'Info', i: 'info', tip: 'The Info panel: pointer, anchors, gaps, margins', run: () => window.ABD_panels && ABD_panels.open('info', true) });
     ABD.addMenuItem('View', 'm.show', 0); ABD.addMenuItem('View', 'pn.info', 1);
     addEventListener('keydown', (e) => { if (e.ctrlKey && e.key === ';') { e.preventDefault(); ABD.run('m.show'); } });
-    ABD.addTab('measure', 'Measure', [['Show', ['m.show:big', 'm.band']], ['Panels', ['pn.info:big']]], 'page');
   }
   window.ABD_measure = { objects: () => { const [W, H] = size(); return objects(W, H); }, band: () => { const [W, H] = size(); return band(W, H); }, text: () => lastText, state: M };
   paint(); draw();

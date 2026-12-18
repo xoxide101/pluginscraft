@@ -21,7 +21,7 @@
     zin: 'M10 4a6 6 0 100 12 6 6 0 000-12zM20 20l-5.6-5.6M10 7v6M7 10h6', zout: 'M10 4a6 6 0 100 12 6 6 0 000-12zM20 20l-5.6-5.6M7 10h6', fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
     one: 'M4 4h16v16H4zM11 9l2-1v8', panel: 'M3 4h18v16H3zM9 4v16', bw: 'M12 3a9 9 0 100 18zM12 3a9 9 0 110 18', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z',
     help: 'M12 3a9 9 0 100 18 9 9 0 000-18zM9.5 9a2.5 2.5 0 115 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01', keys: 'M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M7 14h10', search: 'M10 4a6 6 0 100 12 6 6 0 000-12zM20 20l-5.6-5.6',
-    dpi: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', ruler: 'M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2',
+    info: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v6M12 7.5v.5', dpi: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', ruler: 'M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2',
   };
   const ico = (k, sz = 18) => `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[k] || P.page}"/></svg>`;
   const E = (t, a, ...kids) => { const e = document.createElement(t); for (const k in a || {}) { const v = a[k]; if (v == null) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'html') e.innerHTML = v; else e.setAttribute(k, v); } e.append(...kids.flat().filter((x) => x != null)); return e; };
@@ -101,7 +101,6 @@
       ['Theme', ['@theme']], ['Save', ['save.svg', 'save.pdf', 'save.png']], ['Print', ['use:big']]]],
     ['border', 'Border', [['Settings', ['b.page:big', 'b.lines:big', 'b.shape:big', 'b.spots:big', 'b.flow:big']], ['Look', ['bw', 'pts']], ['Theme', ['@theme']]]],
     ['pictures', 'Pictures', [['Anchor points', ['p.spots:big', 'p.flow:big', 'p.placed:big']], ['Pictures', ['pn.pictures:big', 'p.file:big']]]],
-    ['page', 'Page', [['Paper', ['@paper', 'orient.portrait', 'orient.landscape']], ['Resolution', ['@dpi']], ['Measure', ['@unit']]]],
     ['view', 'View', [['Zoom', ['z.in:big', 'z.out:big', 'z.fit', 'z.one']], ['Panels', ['pn.design', 'pn.border', 'pn.save', 'pn.anchors', 'pn.pictures', 'pn.reset']], ['Ribbon', ['ribbon']]]],
   ];
 
@@ -157,6 +156,8 @@
   #abd-status .it { opacity: .92; } #abd-status b { font-weight: 600; } #abd-status .sp { flex: 1; }
   #abd-status .ptr { font: 11.5px ui-monospace, Consolas, monospace; opacity: .9; }
   #abd-status button { border: 0; background: none; color: inherit; cursor: pointer; padding: 1px 6px; border-radius: 4px; font: inherit; } #abd-status button:hover { background: rgba(255,255,255,.16); }
+  #abd-status .spg { display: flex; align-items: center; gap: 4px; } #abd-status .ssel { height: 20px; font: 11.5px system-ui; padding: 0 2px; border-radius: 4px; border: 1px solid rgba(255,255,255,.28); background: rgba(255,255,255,.1); color: #fff; max-width: 150px; }
+  #abd-status .ssel option { color: #1d2330; background: #fff; } #abd-status .sbtn { display: flex; align-items: center; gap: 4px; } #abd-status .sbtn.on { background: rgba(255,255,255,.22); }
   #abd-status input[type=range] { flex: none; width: 120px; accent-color: #c7d2fe; } #abd-status .zp { min-width: 40px; text-align: right; }
   #p-design h1 { display: none; }
   #stage .dread { display: none; }
@@ -168,7 +169,7 @@
   const sIn = E('input', { type: 'search', placeholder: 'Search commands', 'aria-label': 'Search commands', title: 'Find any command by name (Alt+Q)' });
   const sRes = E('div', { class: 'res', hidden: '' });
   const ttl = E('div', { class: 'ttl' });
-  const dpiChip = E('button', { class: 'chip', type: 'button', title: 'The design’s DPI: click for the Page tab (resolution)', onclick: () => { UI.tab = 'page'; UI.collapsed = false; keepUI(); paintRibbon(); } });
+  const dpiChip = E('button', { class: 'chip', type: 'button', title: 'The design’s DPI: click to change it (in the status bar)', onclick: () => { const d = document.querySelector('#abd-status .dbar select'); if (d) { d.focus(); if (d.showPicker) try { d.showPicker(); } catch { /* needs a click */ } } } });
   const tb = E('div', { class: 'atb' },
     E('span', { class: 'mark', title: 'ABDCraft – Art Border Design Craft' }, 'ABD'),
     E('div', { class: 'q' }, qb('undo'), qb('redo'), qb('save.svg'), qb('save.png'), qb('save.pdf')), E('span', { class: 'sep' }),
@@ -252,7 +253,13 @@
   const zr = E('input', { type: 'range', min: '0', max: '100', title: 'Zoom', 'aria-label': 'Zoom' }), zp = E('span', { class: 'zp' });
   const Z0 = Math.log(0.1), Z1 = Math.log(16); const toR = (k) => Math.round((Math.log(k) - Z0) / (Z1 - Z0) * 100), fromR = (r) => Math.exp(Z0 + (Z1 - Z0) * r / 100);
   zr.addEventListener('input', () => { V().zoom(+fromR(+zr.value).toFixed(3)); });
-  const status = E('footer', { id: 'abd-status' }, st.name, st.paper, st.dpi, E('span', { class: 'sp' }), st.ptr, E('span', { class: 'sp' }),
+  // the page, like Office's status bar: paper, turned, DPI, units, size; then the pointer; then guides, Info and zoom
+  const pSel = E('select', { class: 'ssel', title: 'The paper', 'aria-label': 'Paper', onchange: () => run('paper.' + pSel.value) }, Object.keys(PAPERS).map((k) => E('option', { value: k }, PAPER_NAMES[k] || k)));
+  const oBtn = E('button', { type: 'button', class: 'sbtn', title: 'Portrait or landscape: click to turn the page', onclick: () => run(S.orient === 'landscape' ? 'orient.portrait' : 'orient.landscape') });
+  const gBtn = E('button', { type: 'button', class: 'sbtn', title: 'Guides & measurements on the page (Ctrl+;)', onclick: () => run('m.show') });
+  const iBtn = E('button', { type: 'button', class: 'sbtn', title: 'The Info panel: anchor points, object, page, what is shown', onclick: () => run('pn.info') });
+  st.paper = E('span', { class: 'spg' }, pSel, oBtn);
+  const status = E('footer', { id: 'abd-status' }, st.name, st.paper, st.dpi, E('span', { class: 'sp' }), st.ptr, E('span', { class: 'sp' }), gBtn, iBtn,
     E('button', { type: 'button', title: 'Zoom out (Ctrl+−)', onclick: () => run('z.out') }, '−'), zr, E('button', { type: 'button', title: 'Zoom in (Ctrl+=)', onclick: () => run('z.in') }, '+'), zp,
     E('button', { type: 'button', title: 'Fit the page (Ctrl+0)', onclick: () => run('z.fit') }, 'Fit'));
 
@@ -260,13 +267,15 @@
   const top = E('header', { id: 'abd-top' }, tb, mb, rb);
   const main = $('#abd-main') || $('#stage');
   main.parentNode.insertBefore(top, main); main.after(status);
-  const dbar = $('#dbar'); if (dbar) status.insertBefore(dbar, st.dpi);   // DPI and units, compact in the status bar
+  const dbar = $('#dbar'); if (dbar) status.insertBefore(dbar, st.dpi);
+  gBtn.innerHTML = ico('ruler', 15) + '<span>Guides</span>'; iBtn.innerHTML = ico('info', 15) + '<span>Info</span>';   // DPI and units, compact in the status bar
 
   function update() {
     const nm = (typeof design !== 'undefined' && design && design.name) || 'Border';
     ttl.innerHTML = ''; ttl.append(document.createTextNode(nm + ' – ABDCraft'), E('small', {}, 'Kept in this browser'));
     document.title = nm + ' – ABDCraft';
-    st.name.textContent = nm; st.paper.textContent = `${PAPER_NAMES[S.paper] || S.paper} · ${S.orient === 'landscape' ? 'Landscape' : 'Portrait'}`;
+    st.name.textContent = nm; pSel.value = S.paper; const land = S.orient === 'landscape'; oBtn.innerHTML = `<svg width="${land ? 16 : 12}" height="${land ? 12 : 16}" viewBox="0 0 ${land ? 16 : 12} ${land ? 12 : 16}"><rect x="1" y="1" width="${land ? 14 : 10}" height="${land ? 10 : 14}" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span>${land ? 'Landscape' : 'Portrait'}</span>`;
+    gBtn.classList.toggle('on', !!(CMD['m.show'] && CMD['m.show'].on()));
     const inf = V() ? V().info() : ''; const px = (inf.match(/[\d,]+ × [\d,]+ px/) || [''])[0];
     st.dpi.textContent = px; dpiChip.textContent = `${V() ? V().dpi : 300} DPI`;
     if (V()) { const k = V().k; zr.value = toR(k); zp.textContent = Math.round(k * 100) + '%'; }
