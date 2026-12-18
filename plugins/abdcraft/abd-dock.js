@@ -9,7 +9,8 @@
     { id: 'design', el: '#p-design', title: 'Design', tab: 'Design', side: 'left', accent: '#2453c7', grow: 0, w: 330, tip: 'Your designs and the theme' },
     { id: 'border', el: '#opts', title: 'Border settings', tab: 'Border', side: 'left', accent: '#12a594', grow: 1, w: 330, tip: 'Page, lines, shape, spots and flow' },
     { id: 'save', el: '#p-save', title: 'Save & print', tab: 'Save', side: 'left', accent: '#d97706', grow: 0, w: 330, tip: 'Save as SVG, PDF or a picture; use on the printout' },
-    { id: 'pictures', el: '#pick', title: 'Pictures', tab: 'Pictures', side: 'right', accent: '#8e4ec6', grow: 1, w: 292, tip: 'The pictures for the spots, flowing along and placed' },
+    { id: 'anchors', el: '#anchors', title: 'Anchor points', tab: 'Anchors', side: 'right', accent: '#db2777', grow: 0, w: 292, tip: 'Where pictures go: the 16 spots, flowing along, placed' },
+    { id: 'pictures', el: '#pick', title: 'Pictures', tab: 'Pictures', side: 'right', accent: '#8e4ec6', grow: 1, w: 292, tip: 'The pictures to put on the anchor points' },
   ];
   let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { saved = {}; }
 

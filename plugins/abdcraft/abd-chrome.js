@@ -34,7 +34,7 @@
   const P_ = window.ABD_panels;
   const setS = (k, v) => { call('snap'); S[k] = v; call('refresh'); };
   const openBorder = (t) => { P_ && P_.open('border'); call('setOptTab', t); };
-  const openPics = (t) => { P_ && P_.open('pictures'); call('setTab', t); };
+  const openPics = (t) => { P_ && P_.open('anchors'); call('setTab', t); };
   const CMD = {
     'design.new': { l: 'New design', i: 'new', tip: 'A new design, starting from this theme', run: () => press('A new design, starting from this theme') },
     'design.copy': { l: 'Copy design', i: 'copy', tip: 'A copy of this design to change', run: () => press('A copy of this design to change') },
@@ -54,10 +54,10 @@
     'b.flow': { l: 'Flow', i: 'flow', tip: 'Pictures flowing along the border', run: () => openBorder('flow') },
     'bw': { l: 'Black and white', i: 'bw', tip: 'Line art: black and white only', run: () => setS('bw', !S.bw), on: () => !!S.bw },
     'pts': { l: 'Show the 16 spots', i: 'eye', tip: 'Show the 16 spots (C1, M1, O1…)', run: () => setS('showPts', !S.showPts), on: () => !!S.showPts },
-    'p.spots': { l: 'Pictures at the spots', i: 'spots', tip: 'Pictures panel: the spots', run: () => openPics('spots') },
-    'p.flow': { l: 'Pictures flowing along', i: 'flow', tip: 'Pictures panel: flowing along', run: () => openPics('flow') },
-    'p.placed': { l: 'Placed pictures', i: 'pics', tip: 'Pictures panel: placed anywhere on the page', run: () => openPics('placed') },
-    'p.file': { l: 'Picture file…', i: 'file', tip: 'A picture file from this computer: kept in this design', run: () => { openPics('spots'); const b = document.querySelector('#pick button[title^="A picture file"]'); if (b) b.click(); } },
+    'p.spots': { l: 'Spots (16 anchor points)', i: 'spots', tip: 'Anchor points: the 16 spots (corners, centres, off-centres)', run: () => openPics('spots') },
+    'p.flow': { l: 'Flowing along', i: 'flow', tip: 'Anchor points: pictures taking turns along the border', run: () => openPics('flow') },
+    'p.placed': { l: 'Placed', i: 'pics', tip: 'Anchor points: pictures placed anywhere on the page', run: () => openPics('placed') },
+    'p.file': { l: 'Picture file…', i: 'file', tip: 'A picture file from this computer: kept in this design', run: () => { P_ && P_.open('pictures'); const b = document.querySelector('#pick button[title^="A picture file"]'); if (b) b.click(); } },
     'z.in': { l: 'Zoom in', i: 'zin', key: 'Ctrl+=', tip: 'Zoom in', run: () => V().step(1) },
     'z.out': { l: 'Zoom out', i: 'zout', key: 'Ctrl+-', tip: 'Zoom out', run: () => V().step(-1) },
     'z.fit': { l: 'Fit the page', i: 'fit', key: 'Ctrl+0', tip: 'The whole page on the screen', run: () => V().fit(), on: () => V().fitted },
@@ -65,6 +65,7 @@
     'pn.design': { l: 'Design panel', i: 'panel', tip: 'Show or shrink the Design panel', run: () => togglePanel('design'), on: () => panelOpen('design') },
     'pn.border': { l: 'Border settings panel', i: 'panel', tip: 'Show or shrink the Border settings panel', run: () => togglePanel('border'), on: () => panelOpen('border') },
     'pn.save': { l: 'Save & print panel', i: 'panel', tip: 'Show or shrink the Save & print panel', run: () => togglePanel('save'), on: () => panelOpen('save') },
+    'pn.anchors': { l: 'Anchor points panel', i: 'panel', tip: 'Show or shrink the Anchor points panel', run: () => togglePanel('anchors'), on: () => panelOpen('anchors') },
     'pn.pictures': { l: 'Pictures panel', i: 'panel', tip: 'Show or shrink the Pictures panel', run: () => togglePanel('pictures'), on: () => panelOpen('pictures') },
     'pn.reset': { l: 'Panels back to where they started', i: 'reset', tip: 'Every panel back to its own side, open', run: () => P_ && P_.reset() },
     'ribbon': { l: 'Show the ribbon', i: 'panel', tip: 'Show or hide the ribbon (double-click a ribbon tab does the same)', run: () => { UI.collapsed = !UI.collapsed; keepUI(); paintRibbon(); }, on: () => !UI.collapsed },
@@ -87,8 +88,8 @@
   const MENUS = [
     ['File', ['design.new', 'design.copy', 'design.rename', 'design.delete', '-', 'save.svg', 'save.pdf', 'save.png', '-', 'use']],
     ['Edit', ['undo', 'redo', '-', 'reset']],
-    ['View', ['z.in', 'z.out', 'z.fit', 'z.one', '-', ['Units', () => Object.keys(CMD).filter((k) => k.startsWith('unit.'))], '-', 'pn.design', 'pn.border', 'pn.save', 'pn.pictures', 'pn.reset', '-', 'ribbon']],
-    ['Insert', ['p.file', '-', 'p.spots', 'p.flow', 'p.placed']],
+    ['View', ['z.in', 'z.out', 'z.fit', 'z.one', '-', ['Units', () => Object.keys(CMD).filter((k) => k.startsWith('unit.'))], '-', 'pn.design', 'pn.border', 'pn.save', 'pn.anchors', 'pn.pictures', 'pn.reset', '-', 'ribbon']],
+    ['Insert', ['p.file', 'pn.pictures', '-', 'p.spots', 'p.flow', 'p.placed']],
     ['Format', [['Theme', () => Object.keys(CMD).filter((k) => k.startsWith('theme.'))], ['Paper', () => Object.keys(CMD).filter((k) => k.startsWith('paper.'))], 'orient.portrait', 'orient.landscape',
       ['DPI', () => Object.keys(CMD).filter((k) => k.startsWith('dpi.'))], '-', 'b.page', 'b.lines', 'b.shape', 'b.spots', 'b.flow', '-', 'bw', 'pts']],
     ['Help', ['search', 'help.keys', '-', 'help.about']],
@@ -99,9 +100,9 @@
     ['home', 'Home', [['Design', ['design.new:big', 'design.copy', 'design.rename', 'design.delete']], ['History', ['undo', 'redo', 'reset']],
       ['Theme', ['@theme']], ['Save', ['save.svg', 'save.pdf', 'save.png']], ['Print', ['use:big']]]],
     ['border', 'Border', [['Settings', ['b.page:big', 'b.lines:big', 'b.shape:big', 'b.spots:big', 'b.flow:big']], ['Look', ['bw', 'pts']], ['Theme', ['@theme']]]],
-    ['pictures', 'Pictures', [['Pictures', ['p.spots:big', 'p.flow:big', 'p.placed:big']], ['Bring in', ['p.file:big']]]],
+    ['pictures', 'Pictures', [['Anchor points', ['p.spots:big', 'p.flow:big', 'p.placed:big']], ['Pictures', ['pn.pictures:big', 'p.file:big']]]],
     ['page', 'Page', [['Paper', ['@paper', 'orient.portrait', 'orient.landscape']], ['Resolution', ['@dpi']], ['Measure', ['@unit']]]],
-    ['view', 'View', [['Zoom', ['z.in:big', 'z.out:big', 'z.fit', 'z.one']], ['Panels', ['pn.design', 'pn.border', 'pn.save', 'pn.pictures', 'pn.reset']], ['Ribbon', ['ribbon']]]],
+    ['view', 'View', [['Zoom', ['z.in:big', 'z.out:big', 'z.fit', 'z.one']], ['Panels', ['pn.design', 'pn.border', 'pn.save', 'pn.anchors', 'pn.pictures', 'pn.reset']], ['Ribbon', ['ribbon']]]],
   ];
 
   const css = `

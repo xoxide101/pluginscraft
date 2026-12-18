@@ -145,6 +145,7 @@
     <div class="rc"></div><canvas id="r-bottom"></canvas><div class="rc"></div>
   </div>
 </div>
+<div class="pick" id="anchors"></div>
 <div class="pick" id="pick"></div>
 <script src="abd-host.js"></script>
 <script src="border_icons.js"></script>
@@ -708,6 +709,10 @@ function buildPicker() {
       HOST && HOST.clipart ? el('button', { class: 'btn', title: 'A picture from the clip-art library (the clip-art server, or this browser’s): kept in this design', onclick: () => HOST.clipart((file, name) => addOwn(file, name)) }, '+ Clip art…') : null,
       el('button', { class: 'btn', title: 'A picture file from this computer: kept in this design', onclick: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => i.files[0] && addOwn(i.files[0]); i.click(); } }, '+ Picture file…'))),
   el('div', { class: 'grid', id: 'grid' }));
+  // two panels: the anchor points (spots, flowing along, placed) and the pictures to put on them
+  const hd = k.querySelector('.hd'), an = $('#anchors');
+  an.replaceChildren(el('div', { class: 'hd' }, hd.querySelector('.tabs'), hd.querySelector('.tabbox')));
+  hd.querySelector('h2').remove();
   setTab(pickTab);
   fillGrid(); fillStrip(); fillMap(); foot();
 }
@@ -719,7 +724,7 @@ const CELL = [[1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [2, 5], [3, 5], [4, 5], [5
 let pickSpot = -1; // a spot clicked: the next picture clicked goes there
 let pickTab = 'spots';
 // the tab box: while a picture is dragged over a tab, that tab opens (so the strip can be reached from the spots)
-function setTab(key) { pickTab = key; document.querySelectorAll('#pick .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === key))); document.querySelectorAll('#pick .pane').forEach((p) => p.classList.toggle('on', p.dataset.pane === key)); }
+function setTab(key) { pickTab = key; document.querySelectorAll('#anchors .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === key))); document.querySelectorAll('#anchors .pane').forEach((p) => p.classList.toggle('on', p.dataset.pane === key)); }
 function fillMap() {
   const m = $('#map'); if (!m) return; m.innerHTML = '';
   const P = points(frame(1000, 1300, 0));
@@ -848,7 +853,7 @@ function onUp(e) {
   dropOn(d, e.type === 'pointercancel' ? { kind: 'none' } : targetAt(e), e);
 }
 // while carrying a picture, a tab under the pointer opens (the strip, or the left panel's Spots boxes)
-function hoverTabs(e) { const over = document.elementFromPoint(e.clientX, e.clientY), tb = over && over.closest('#pick .tab'), ot = over && over.closest('#optTabs .tab');
+function hoverTabs(e) { const over = document.elementFromPoint(e.clientX, e.clientY), tb = over && over.closest('#anchors .tab'), ot = over && over.closest('#optTabs .tab');
   if (tb && tb.dataset.tab !== pickTab) setTab(tb.dataset.tab); if (ot) setOptTab(ot.dataset.otab); return over; }
 const flowDefault = () => (S.shape === 'straight' ? 'line' : 'dips-alt');
 function dropOn(d, t, e) {
