@@ -124,18 +124,30 @@
   .amb > button:hover, .amb > button.open { background: #dfe6f3; } .amb .sp { flex: 1; }
   .amb .rbt { display: flex; gap: 2px; } .amb .rbt button { border: 0; background: none; padding: 4px 12px; cursor: pointer; color: #3b4352; border-bottom: 2px solid transparent; }
   .amb .rbt button[aria-selected="true"] { color: #2453c7; border-bottom-color: #2453c7; font-weight: 600; } .amb .rbt button:hover { background: #e6ebf4; }
-  .arb { display: flex; align-items: stretch; gap: 0; padding: 4px 6px 0; min-height: 86px; overflow-x: auto; background: #fbfcfd; }
+  .arb { display: flex; align-items: stretch; height: 94px; background: #f7f8fa; border-bottom: 1px solid #d9dde4; position: relative; }
+  .arb-in { flex: 1; min-width: 0; display: flex; align-items: stretch; padding: 3px 4px 0; overflow: hidden; scroll-behavior: smooth; }
+  .arb-sc { flex: none; width: 20px; border: 0; background: #e3e7ee; color: #2b313b; cursor: pointer; font: 700 18px system-ui; padding: 0; display: none; }
+  .arb-sc:hover { background: #dfe6f3; color: #2453c7; } .arb-sc[disabled] { opacity: .3; cursor: default; background: #eceef2; } .arb.over .arb-sc { display: block; }
+  .arb-sc.l { border-right: 1px solid #d9dde4; } .arb-sc.r { border-left: 1px solid #d9dde4; }
   .arb.collapsed { display: none; }
-  .agrp { display: flex; flex-direction: column; border-right: 1px solid #e1e5eb; padding: 0 8px; }
+  .agrp { flex: none; display: flex; flex-direction: column; border-right: 1px solid #dde1e7; padding: 0 7px; }
   .agrp .gb { flex: 1; display: flex; align-items: flex-start; gap: 2px; }
-  .agrp .col { display: flex; flex-direction: column; gap: 1px; }
-  .agrp .gl { font-size: 10.5px; color: #6f7890; text-align: center; padding: 2px 0 3px; white-space: nowrap; }
-  .rbtn { border: 1px solid transparent; background: none; border-radius: 5px; cursor: pointer; color: #1d2330; display: flex; align-items: center; gap: 5px; padding: 2px 6px; white-space: nowrap; font-size: 12px !important; }
+  .agrp .col { display: flex; flex-direction: column; gap: 1px; justify-content: flex-start; } .agrp .col > * { height: 23px; min-height: 0; box-sizing: border-box; margin: 0 !important; }
+  .arb-in input[type=number], .arb-in input[type=text], .arb-in select { height: 21px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; }
+  .arb-in input[type=color] { height: 20px; }
+  .agrp .gl { font-size: 10.5px; color: #7a8294; text-align: center; padding: 1px 0 3px; white-space: nowrap; }
+  .rbtn { border: 1px solid transparent; background: none; border-radius: 4px; cursor: pointer; color: #1d2330; display: flex; align-items: center; gap: 5px; padding: 1px 6px; height: 21px; white-space: nowrap; font-size: 12px !important; }
+  .rbtn svg { color: #3b4352; flex: none; } .rbtn.on svg { color: #173a91; }
   .rbtn:hover { background: #e6ebf4; border-color: #c9d5ec; } .rbtn.on { background: #dbe6fd; border-color: #9fb9ef; color: #173a91; }
-  .rbtn.big { flex-direction: column; justify-content: center; padding: 4px 6px; min-width: 52px; height: 62px; gap: 3px; }
+  .rbtn.big { flex-direction: column; justify-content: center; padding: 3px 5px; min-width: 50px; height: 69px; gap: 3px; } .rbtn.big span { font-size: 11.5px; }
   .rbtn[disabled] { opacity: .4; cursor: default; }
   .agrp select { font: 12px system-ui; padding: 3px 4px; border: 1px solid #c9cedb; border-radius: 5px; max-width: 190px; margin: 2px 0; }
-  #abd-top .dbar { border-top: 1px solid #e1e5eb; border-bottom: 0; background: #fff; }
+  /* DPI and units live in the status bar, compact */
+  #abd-status .dbar { display: flex; align-items: center; gap: 8px; height: auto; padding: 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; flex: none; }
+  #abd-status .dbar label { display: flex; align-items: center; gap: 4px; margin: 0; } #abd-status .dbar label span { opacity: .8; font-size: 11px; }
+  #abd-status .dbar select { height: 20px; font: 11.5px system-ui; padding: 0 2px; border-radius: 4px; border: 1px solid rgba(255,255,255,.28); background: rgba(255,255,255,.1); color: #fff; max-width: 118px; }
+  #abd-status .dbar select option { color: #1d2330; background: #fff; }
+  #abd-status .dbar > label:nth-of-type(3), #abd-status .dbar > button, #abd-status .dbar .dinfo, #abd-status .dbar .dread { display: none; }
   .amenu { position: fixed; z-index: 95; background: #fff; border: 1px solid #c9cedb; border-radius: 8px; box-shadow: 0 8px 26px rgba(0,0,0,.22); padding: 4px; min-width: 230px; font: 12.5px system-ui, "Segoe UI", sans-serif; }
   .amenu .mi { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 5px; cursor: pointer; color: #1d2330; outline: none; position: relative; }
   .amenu .mi:hover, .amenu .mi:focus { background: #eef3fe; } .amenu .mi.dis { opacity: .45; cursor: default; background: none; }
@@ -202,7 +214,13 @@
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && menuEl) { closeM(); } });
 
   // ---- the ribbon body
-  const rb = E('div', { class: 'arb' });
+  const rin = E('div', { class: 'arb-in' });
+  const scr = (d) => { rin.scrollBy({ left: d * Math.max(120, rin.clientWidth * 0.6) }); };
+  const scL = E('button', { type: 'button', class: 'arb-sc l', title: 'Scroll the ribbon left', onclick: () => scr(-1) }, '‹'), scR = E('button', { type: 'button', class: 'arb-sc r', title: 'Scroll the ribbon right', onclick: () => scr(1) }, '›');
+  const rb = E('div', { class: 'arb' }, scL, rin, scR);
+  const scrollers = () => { const over = rin.scrollWidth > rin.clientWidth + 1; rb.classList.toggle('over', over); scL.disabled = rin.scrollLeft <= 1; scR.disabled = rin.scrollLeft + rin.clientWidth >= rin.scrollWidth - 1; };
+  rin.addEventListener('scroll', scrollers); addEventListener('resize', () => requestAnimationFrame(scrollers));
+  rin.addEventListener('wheel', (e) => { if (rin.scrollWidth <= rin.clientWidth || e.ctrlKey) return; e.preventDefault(); rin.scrollBy({ left: (e.deltaY || e.deltaX) > 0 ? 80 : -80, behavior: 'auto' }); }, { passive: false });
   const sel = (opts, cur, onch, tip) => { const s = E('select', { title: tip, onchange: () => onch(s.value) }, opts.map(([v, l]) => E('option', { value: v, ...(String(cur) === String(v) ? { selected: '' } : {}) }, l))); return s; };
   const CTL = {}, HOOKS = [];   // controls and refreshers other parts add (window.ABD.addCtl / onUpdate)
   function rbtn(spec) {
@@ -219,18 +237,18 @@
   function paintRibbon() {
     rtabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.rt === UI.tab && !UI.collapsed)));
     rb.classList.toggle('collapsed', !!UI.collapsed); $('#abd-rtog').textContent = UI.collapsed ? '▾' : '▴';
-    rb.innerHTML = ''; const t = RIBBON.find((r) => r[0] === UI.tab) || RIBBON[0];
+    rin.innerHTML = ''; rin.scrollLeft = 0; const t = RIBBON.find((r) => r[0] === UI.tab) || RIBBON[0];
     t[2].forEach(([gname, items]) => {
       const smalls = [], gb = E('div', { class: 'gb' });
       const flush = () => { if (smalls.length) { for (let i = 0; i < smalls.length; i += 3) gb.append(E('div', { class: 'col' }, smalls.slice(i, i + 3))); smalls.length = 0; } };
       items.forEach((sp) => { const el = rbtn(sp); if (!el) return; if (el.classList && el.classList.contains('big')) { flush(); gb.append(el); } else smalls.push(el); }); flush();
-      rb.append(E('div', { class: 'agrp' }, gb, E('div', { class: 'gl' }, gname)));
+      rin.append(E('div', { class: 'agrp' }, gb, E('div', { class: 'gl' }, gname)));
     });
-    setTimeout(() => dispatchEvent(new Event('resize')), 0);
+    requestAnimationFrame(scrollers);   // the ribbon keeps one height: the page does not move
   }
 
   // ---- the status bar
-  const st = { name: E('b'), paper: E('span', { class: 'it', title: 'The paper' }), dpi: E('span', { class: 'it', title: 'The design’s DPI and the page in pixels at it' }), ptr: E('span', { class: 'ptr', title: 'Where the pointer is on the page' }) };
+  const st = { name: E('b'), paper: E('span', { class: 'it', title: 'The paper' }), dpi: E('span', { class: 'it', title: 'The page in pixels at the design’s DPI' }), ptr: E('span', { class: 'ptr', title: 'Where the pointer is on the page' }) };
   const zr = E('input', { type: 'range', min: '0', max: '100', title: 'Zoom', 'aria-label': 'Zoom' }), zp = E('span', { class: 'zp' });
   const Z0 = Math.log(0.1), Z1 = Math.log(16); const toR = (k) => Math.round((Math.log(k) - Z0) / (Z1 - Z0) * 100), fromR = (r) => Math.exp(Z0 + (Z1 - Z0) * r / 100);
   zr.addEventListener('input', () => { V().zoom(+fromR(+zr.value).toFixed(3)); });
@@ -242,7 +260,7 @@
   const top = E('header', { id: 'abd-top' }, tb, mb, rb);
   const main = $('#abd-main') || $('#stage');
   main.parentNode.insertBefore(top, main); main.after(status);
-  const dbar = $('#dbar'); if (dbar) top.append(dbar);   // the DPI / units / zoom row, full width under the ribbon
+  const dbar = $('#dbar'); if (dbar) status.insertBefore(dbar, st.dpi);   // DPI and units, compact in the status bar
 
   function update() {
     const nm = (typeof design !== 'undefined' && design && design.name) || 'Border';
@@ -250,7 +268,7 @@
     document.title = nm + ' – ABDCraft';
     st.name.textContent = nm; st.paper.textContent = `${PAPER_NAMES[S.paper] || S.paper} · ${S.orient === 'landscape' ? 'Landscape' : 'Portrait'}`;
     const inf = V() ? V().info() : ''; const px = (inf.match(/[\d,]+ × [\d,]+ px/) || [''])[0];
-    st.dpi.textContent = `${V() ? V().dpi : 300} DPI · ${px}`; dpiChip.textContent = `${V() ? V().dpi : 300} DPI`;
+    st.dpi.textContent = px; dpiChip.textContent = `${V() ? V().dpi : 300} DPI`;
     if (V()) { const k = V().k; zr.value = toR(k); zp.textContent = Math.round(k * 100) + '%'; }
     rb.querySelectorAll('[data-cmd]').forEach((b) => { const c = CMD[b.dataset.cmd]; b.classList.toggle('on', !!(c.on && c.on())); b.disabled = !!(c.dis && c.dis()); });
     HOOKS.forEach((f) => { try { f(); } catch (e) { console.warn('ABDCraft:', e); } });

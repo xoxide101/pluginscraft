@@ -11,7 +11,7 @@
     { id: 'border', el: '#opts', title: 'Border settings', tab: 'Border', side: 'left', accent: '#12a594', grow: 1, w: 320, h: 0, tip: 'Page, lines, shape, spots and flow' },
     { id: 'save', el: '#p-save', title: 'Save & print', tab: 'Save', side: 'left', accent: '#d97706', grow: 0, w: 320, h: 158, tip: 'Save as SVG, PDF or a picture; use on the printout' },
     { id: 'info', el: '#p-info', title: 'Info', tab: 'Info', side: 'right', accent: '#0891b2', grow: 0, w: 292, h: 300, tip: 'Pointer, anchor points and gaps of the picked object, margins and the border band (like Photoshop’s Info)' },
-    { id: 'anchors', el: '#anchors', title: 'Anchor points', tab: 'Anchors', side: 'right', accent: '#db2777', grow: 0, w: 292, h: 330, tip: 'Where pictures go: the 16 spots, flowing along, placed' },
+    { id: 'anchors', el: '#anchors', title: 'Anchor points', tab: 'Anchors', side: 'right', accent: '#db2777', grow: 0, fit: true, w: 292, h: 215, tip: 'Where pictures go: the 16 spots, flowing along, placed' },
     { id: 'pictures', el: '#pick', title: 'Pictures', tab: 'Pictures', side: 'right', accent: '#8e4ec6', grow: 1, w: 292, h: 0, tip: 'The pictures to put on the anchor points' },
   ];
   let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { saved = {}; }
@@ -42,7 +42,10 @@
   .dock { display: flex; flex-direction: column; min-height: 0; height: 100%; gap: 4px; background: #e2e6ec; }
   .dock:empty { display: none; }
   .fp { display: flex; flex-direction: column; min-height: 0; background: #fff; border-top: 4px solid var(--acc); overflow: hidden; }
-  .dock .fp { flex: 0 0 auto; } .dock .fp.grow { flex: 1 1 0; }
+  .dock .fp { flex: 0 0 auto; position: relative; } .dock .fp.grow { flex: 1 1 0; } .dock .fp.sized { flex: 0 0 auto; }
+  .dock .fp .fp-edge { display: block; }
+  .fp-hg { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; cursor: ns-resize; z-index: 3; display: none; } .dock .fp .fp-hg { display: block; }
+  .fp-hg:hover, .fp-hg.on { background: var(--acc); opacity: .55; }
   .fp.float { position: fixed; z-index: 60; border: 1px solid #b9c0cc; border-top: 4px solid var(--acc); border-radius: 8px;
     box-shadow: 0 8px 26px rgba(20,30,50,.24); resize: both; min-width: 220px; min-height: 90px; }
   .fp.float.front { z-index: 61; }
@@ -81,7 +84,7 @@
 
   const P = new Map(); let ready = false;
   const keep = () => {
-    const o = {}; P.forEach((p, id) => { o[id] = { pref: p.pref, side: p.side, float: p.float, open: p.open, x: p.x, y: p.y, w: p.w, h: p.h, snapped: p.snapped }; });
+    const o = { _v4: 1 }; P.forEach((p, id) => { o[id] = { dh: p.dh, pref: p.pref, side: p.side, float: p.float, open: p.open, x: p.x, y: p.y, w: p.w, h: p.h, snapped: p.snapped }; });
     o._sideW = SW;
     o._order = { left: [...dockL.children].map((e) => e.dataset.id), right: [...dockR.children].map((e) => e.dataset.id) };
     try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* full */ }
@@ -107,7 +110,7 @@
       if (f.parentNode !== document.body) document.body.append(f);
       Object.assign(f.style, { left: p.x + 'px', top: p.y + 'px', width: p.w + 'px', height: p.h + 'px' });
     } else {
-      Object.assign(f.style, { left: '', top: '', height: '', width: p.w + 'px' });
+      Object.assign(f.style, { left: '', top: '', height: p.dh ? p.dh + 'px' : '', width: SW[p.side] + 'px' }); f.classList.toggle('sized', !!p.dh);
       const d = p.side === 'left' ? dockL : dockR; if (f.parentNode !== d) d.append(f);
     }
     p.tabEl.hidden = p.open;
@@ -160,7 +163,8 @@
   PANELS.forEach((c) => {
     const body = $(c.el); if (!body) return;
     const s = saved[c.id] || {};
-    const p = { ...c, side: s.side || c.side, float: s.float !== false, open: s.open !== false, snapped: s.snapped !== false, x: s.x ?? 160, y: s.y ?? PANELS.indexOf(c) * 1000, w: s.w || c.w, h: s.h || c.h || 400, pref: s.pref || c.h || 360 };
+    if (c.id === 'anchors' && !saved._v4) delete s.pref;   // half the height it had, from 2026-12-18
+    const p = { ...c, side: s.side || c.side, float: s.float !== false, open: s.open !== false, snapped: s.snapped !== false, x: s.x ?? 160, y: s.y ?? PANELS.indexOf(c) * 1000, w: s.w || c.w, h: s.h || c.h || 400, pref: s.pref || c.h || 360, dh: s.dh || 0 };
     const f = mk('section', 'fp'); f.dataset.id = c.id; f.style.setProperty('--acc', c.accent);
     const hd = mk('div', 'fp-hd'); hd.title = `${c.title}: ${c.tip}. Drag here to move it; let go at the left or right edge to snap it there`;
     const bt = (t, tip, fn) => { const b = mk('button', '', t); b.type = 'button'; b.title = tip; b.onclick = (e) => { e.stopPropagation(); fn(); }; b.onpointerdown = (e) => e.stopPropagation(); return b; };
@@ -169,6 +173,9 @@
     const minB = bt('▁', 'Shrink to an index tab beside the page (click the tab to bring it back)', () => { p.open = false; all(); });
     hd.append(mk('span', 'grip', '⠿'), mk('b', '', c.title), p.flip, p.pin, minB);
     const bd = mk('div', 'fp-bd');
+    // fit: the panel's contents scale down together (in proportion) to the height it has, never up
+    if (c.fit) { const fitB = () => { body.style.zoom = 1; const nat = body.scrollHeight, av = bd.clientHeight; if (nat > 0 && av > 0) body.style.zoom = Math.max(0.45, Math.min(1, av / nat)).toFixed(3); };
+      let fq = 0; new ResizeObserver(() => { if (!fq) fq = requestAnimationFrame(() => { fq = 0; fitB(); }); }).observe(bd); bd.style.overflow = 'hidden'; }
     body.parentNode.insertBefore(f, body); bd.append(body); f.append(hd, bd);
     f.classList.add('float'); document.body.append(f);
     // the width grip: the whole side takes the width, in steps of 10 px
@@ -181,6 +188,15 @@
       const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); eg.classList.remove('on'); document.body.style.cursor = ''; wtip.style.display = 'none'; all(); };
       addEventListener('pointermove', mv); addEventListener('pointerup', up);
     };   // out of the page's flow at once (placed properly below)
+    const hg = mk('div', 'fp-hg'); hg.title = 'Drag to make this panel taller or shorter · double-click: back to its own height'; f.append(hg);
+    hg.onpointerdown = (e) => {
+      if (e.button !== 0 || p.float) return; e.preventDefault(); e.stopPropagation(); hg.classList.add('on'); document.body.style.cursor = 'ns-resize';
+      const top = f.getBoundingClientRect().top;
+      const mv = (ev) => { p.dh = Math.max(MINH, Math.round(ev.clientY - top)); place(p); Object.assign(wtip.style, { display: 'block', left: ev.clientX + 12 + 'px', top: ev.clientY + 12 + 'px' }); wtip.textContent = p.dh + ' px tall'; };
+      const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); hg.classList.remove('on'); document.body.style.cursor = ''; wtip.style.display = 'none'; all(); };
+      addEventListener('pointermove', mv); addEventListener('pointerup', up);
+    };
+    hg.ondblclick = () => { p.dh = 0; all(); };
     p.frame = f;
     p.tabEl = mk('button', 'etab', c.tab); p.tabEl.type = 'button'; p.tabEl.style.setProperty('--acc', c.accent);
     p.tabEl.title = `Open ${c.title} (${c.tip.toLowerCase()})`;
