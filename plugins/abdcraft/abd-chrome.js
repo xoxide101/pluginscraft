@@ -34,7 +34,7 @@
   const P_ = window.ABD_panels;
   const setS = (k, v) => { call('snap'); S[k] = v; call('refresh'); };
   const openBorder = (t) => { P_ && P_.open('border'); call('setOptTab', t); };
-  const openPics = (t) => { P_ && P_.open('anchors'); call('setTab', t); };
+  const openPics = (t) => { P_ && P_.open('info'); if (window.ABD_infoTab) ABD_infoTab('anchors'); call('setTab', t); };
   const CMD = {
     'design.new': { l: 'New design', i: 'new', tip: 'A new design, starting from this theme', run: () => press('A new design, starting from this theme') },
     'design.copy': { l: 'Copy design', i: 'copy', tip: 'A copy of this design to change', run: () => press('A copy of this design to change') },
@@ -65,7 +65,7 @@
     'pn.design': { l: 'Design panel', i: 'panel', tip: 'Show or shrink the Design panel', run: () => togglePanel('design'), on: () => panelOpen('design') },
     'pn.border': { l: 'Border settings panel', i: 'panel', tip: 'Show or shrink the Border settings panel', run: () => togglePanel('border'), on: () => panelOpen('border') },
     'pn.save': { l: 'Save & print panel', i: 'panel', tip: 'Show or shrink the Save & print panel', run: () => togglePanel('save'), on: () => panelOpen('save') },
-    'pn.anchors': { l: 'Anchor points panel', i: 'panel', tip: 'Show or shrink the Anchor points panel', run: () => togglePanel('anchors'), on: () => panelOpen('anchors') },
+    'pn.anchors': { l: 'Anchor points (in Info)', i: 'panel', tip: 'The Anchor points tab of the Info panel', run: () => { P_ && P_.open('info'); if (window.ABD_infoTab) ABD_infoTab('anchors'); }, on: () => panelOpen('info') && !!(window.ABD_measure && ABD_measure.state.tab === 'anchors') },
     'pn.pictures': { l: 'Pictures panel', i: 'panel', tip: 'Show or shrink the Pictures panel', run: () => togglePanel('pictures'), on: () => panelOpen('pictures') },
     'pn.reset': { l: 'Panels back to where they started', i: 'reset', tip: 'Every panel back to its own side, open', run: () => P_ && P_.reset() },
     'ribbon': { l: 'Show the ribbon', i: 'panel', tip: 'Show or hide the ribbon (double-click a ribbon tab does the same)', run: () => { UI.collapsed = !UI.collapsed; keepUI(); paintRibbon(); }, on: () => !UI.collapsed },

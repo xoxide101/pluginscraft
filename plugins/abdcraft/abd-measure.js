@@ -103,48 +103,62 @@
     return o;
   };
 
-  // ---- the Info panel
+  // ---- the Info panel: tabbed like Border settings — Anchor points, Object, Page, Show (simple on/off switches)
   const box = $('#p-info');
   const E = (t, a, ...k) => { const e = document.createElement(t); for (const n in a || {}) { const v = a[n]; if (v == null) continue; if (n.startsWith('on')) e.addEventListener(n.slice(2), v); else e.setAttribute(n, v); } e.append(...k.flat().filter((x) => x != null)); return e; };
-  const st = E('style', {}, `#p-info{font:12px system-ui;padding:6px 8px;overflow:auto}#p-info .ig{display:flex;flex-wrap:wrap;gap:4px 10px;margin:2px 0 6px}#p-info label{display:flex;gap:3px;align-items:center;font-size:11.5px}
-    #p-info h4{margin:8px 0 3px;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:#0e7490;display:flex;gap:6px;align-items:center}#p-info h4 i{font-style:normal;flex:1}
+  document.head.append(E('style', {}, `#p-info{font:12px system-ui;padding:0 8px 6px}#p-info>.tabs{margin-top:6px;flex-wrap:nowrap}#p-info>.tabs .tab{white-space:nowrap;padding:5px 7px}#p-info>.tabbox{padding:6px 8px}
+    #p-info .ihd{margin:6px 0 3px;font:700 10.5px system-ui;text-transform:uppercase;letter-spacing:.05em;color:#0e7490;display:flex;gap:6px}#p-info .ihd i{font-style:normal;flex:1}
     #p-info table{border-collapse:collapse;width:100%}#p-info td{padding:1px 3px;border-bottom:1px solid #eef0f4;white-space:nowrap}#p-info td:first-child{color:#5b6478}#p-info td+td{text-align:right;font-variant-numeric:tabular-nums}
-    #p-info .px{color:#8a93a5;font-size:10.5px}#p-info button{font:11px system-ui;padding:1px 7px;border:1px solid #c9cedb;border-radius:5px;background:#fff;cursor:pointer}#p-info .none{color:#8a93a5;font-style:italic}`);
-  document.head.append(st);
-  const chk = (key, label, tip) => E('label', { title: tip }, E('input', { type: 'checkbox', ...(M[key] ? { checked: '' } : {}), onchange: (e) => { M[key] = e.target.checked; keepM(); draw(); paint(); } }), label);
+    #p-info .px{color:#8a93a5;font-size:10.5px}#p-info .none{color:#8a93a5;font-style:italic;padding:2px 0}#p-info .cp{font:11px system-ui;padding:1px 8px;border:1px solid #c9cedb;border-radius:5px;background:#fff;cursor:pointer;margin-top:6px}
+    #p-info .sw{display:flex;align-items:center;gap:8px;padding:5px 2px;border-bottom:1px solid #eef0f4;cursor:pointer;user-select:none}#p-info .sw span{flex:1}
+    #p-info .sw b{flex:none;width:30px;height:16px;border-radius:9px;background:#c9cedb;position:relative;transition:background .15s}#p-info .sw b::after{content:'';position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:left .15s}
+    #p-info .sw.on b{background:#0891b2}#p-info .sw.on b::after{left:16px}#p-info .sw small{color:#8a93a5;font-size:10.5px;display:block}
+    #p-info #anchors{border:0;padding:0;margin:0}#p-info #anchors>.hd>.tabs{margin-top:0}#p-info #anchors .tab{white-space:nowrap;padding:4px 6px}`));
+  const ITABS = [['anchors', 'Anchor points', 'The 16 spots, flowing along and placed pictures'], ['obj', 'Object', 'The picked object (or the one under the pointer): size, anchors, gaps'],
+    ['page', 'Page', 'The pointer, the margins and the border band'], ['show', 'Show', 'What is shown on the page: simple on/off']];
+  if (!ITABS.some((t) => t[0] === M.tab)) M.tab = 'anchors';
+  const tabs = E('div', { class: 'tabs', role: 'tablist' }), tbox = E('div', { class: 'tabbox' }), pane = {};
+  ITABS.forEach(([k, l, tip]) => { tabs.append(E('button', { type: 'button', class: 'tab', 'data-it': k, title: tip, onclick: () => setITab(k) }, l)); pane[k] = E('div', { class: 'pane' }); tbox.append(pane[k]); });
+  const anc = $('#anchors'); if (anc) pane.anchors.append(anc);   // the Anchor points (moved here, not copied)
+  if (box) box.replaceChildren(tabs, tbox);
+  function setITab(k) { M.tab = k; keepM(); tabs.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.it === k))); Object.entries(pane).forEach(([n, d]) => d.classList.toggle('on', n === k)); paint(); }
+  window.ABD_infoTab = (k) => setITab(k);
+  // the Show tab: simple switches
+  const SW = [['on', 'Guides & measurements', 'Everything below, on the page (never printed)'], ['guides', 'Margins', 'The printer margin and the page’s centre lines'],
+    ['band', 'Border band', 'The border’s centre line on each side and lines where it reaches either side'], ['red', 'Redline', 'The band’s lines in red'], ['objs', 'Objects', 'Each object’s box and centre; the picked one’s anchors and gaps']];
+  function paintShow() { pane.show.replaceChildren(...SW.map(([key, l, tip]) => E('div', { class: 'sw' + (M[key] ? ' on' : ''), role: 'switch', 'aria-checked': String(!!M[key]), tabindex: '0', title: tip,
+    onclick: () => { M[key] = !M[key]; keepM(); draw(); paint(); }, onkeydown: (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } } }, E('span', {}, l, E('small', {}, tip)), E('b')))); }
   const rows = (list) => E('table', {}, list.map(([k, v, p]) => E('tr', {}, E('td', {}, k), E('td', {}, v, p != null ? E('span', { class: 'px' }, ` · ${p} px`) : null))));
+  const copyBtn = (get) => E('button', { type: 'button', class: 'cp', title: 'Copy this as text', onclick: async (e) => { try { await navigator.clipboard.writeText(get()); e.target.textContent = 'Copied'; setTimeout(() => { e.target.textContent = 'Copy'; }, 1200); } catch { e.target.textContent = 'Blocked'; } } }, 'Copy');
   let lastText = '';
   function paint() {
     if (!box) return;
-    const [W, H] = size(), list = objects(W, H), f = focusObj(W, H, list), b = band(W, H), m = S.margin * IN;
-    const parts = [E('div', { class: 'ig' }, chk('on', 'Show on the page', 'Guides and measurements on the page (never printed)'), chk('guides', 'Margins', 'The printer margin and the page’s centre lines'),
-      chk('band', 'Border band', 'The border’s centre line on each side, and how far it reaches either side of it'), chk('red', 'Redline', 'Draw the border band’s lines in red'), chk('objs', 'Objects', 'Every object’s box and centre; the picked one measured'))];
-    const txt = [];
-    parts.push(E('h4', {}, E('i', {}, 'Pointer'), E('span', { class: 'px', title: 'The design’s resolution' }, `${docDpi()} DPI`)));
-    if (ptr) { const r = [['X', fmt(ptr.x), pxOf(ptr.x)], ['Y', fmt(ptr.y), pxOf(ptr.y)]]; parts.push(rows(r)); txt.push(`Pointer X ${fmt(ptr.x)}, Y ${fmt(ptr.y)}`); }
-    else parts.push(E('div', { class: 'none' }, 'Move over the page.'));
-    parts.push(E('h4', {}, E('i', {}, f ? f.name : 'Object')));
-    if (f) {
+    if (M.tab === 'show') { paintShow(); return; }
+    if (M.tab === 'anchors') return;
+    const [W, H] = size(), m = S.margin * IN;
+    if (M.tab === 'obj') {
+      const list = objects(W, H), f = focusObj(W, H, list);
+      if (!f) { pane.obj.replaceChildren(E('div', { class: 'none' }, 'Pick a picture or text, or point at one.')); lastText = ''; return; }
       const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
       const r = [['Size W × H', `${fmt(f.w)} × ${fmt(f.h)}`], ['Centre anchor', `${fmt(cx)}, ${fmt(cy)}`, `${pxOf(cx)}, ${pxOf(cy)}`],
         ['Gap to page L / R', `${fmt(f.x)} / ${fmt(W - f.x - f.w)}`], ['Gap to page T / B', `${fmt(f.y)} / ${fmt(H - f.y - f.h)}`],
         ['Gap to margin L / R', `${fmt(f.x - m)} / ${fmt(W - m - f.x - f.w)}`], ['Gap to margin T / B', `${fmt(f.y - m)} / ${fmt(H - m - f.y - f.h)}`]];
-      parts.push(rows(r));
-      parts.push(E('h4', {}, E('i', {}, 'Anchor points')));
       const ar = ANCH.map(([n, ax, ay]) => [E('abbr', { title: ANAME[n] }, n), `${fmt(f.x + f.w * ax)}, ${fmt(f.y + f.h * ay)}`]);
-      parts.push(rows(ar));
-      txt.push(f.name, ...r.map((x) => `${x[0]}: ${x[1]}`), ...ANCH.map(([n, ax, ay]) => `${ANAME[n]}: ${fmt(f.x + f.w * ax)}, ${fmt(f.y + f.h * ay)}`));
-    } else parts.push(E('div', { class: 'none' }, 'Pick a picture or text, or point at one.'));
-    parts.push(E('h4', {}, E('i', {}, 'Margins and border band (each side)')));
+      lastText = [f.name, ...r.map((x) => `${x[0]}: ${x[1]}`), ...ANCH.map(([n, ax, ay]) => `${ANAME[n]}: ${fmt(f.x + f.w * ax)}, ${fmt(f.y + f.h * ay)}`)].join('\n');
+      pane.obj.replaceChildren(E('div', { class: 'ihd' }, E('i', {}, f.name)), rows(r), E('div', { class: 'ihd' }, E('i', {}, 'Anchor points')), rows(ar), copyBtn(() => lastText));
+      return;
+    }
+    // page: pointer, margins, band
+    const b = band(W, H), parts = [E('div', { class: 'ihd' }, E('i', {}, 'Pointer'), E('span', { class: 'px', title: 'The design’s resolution' }, `${docDpi()} DPI`))];
+    parts.push(ptr ? rows([['X', fmt(ptr.x), pxOf(ptr.x)], ['Y', fmt(ptr.y), pxOf(ptr.y)]]) : E('div', { class: 'none' }, 'Move over the page.'));
     const br = [['Printer margin', fmt(m), pxOf(m)]];
     if (S.use !== 'free') br.push(['Room for the border', fmt(S.room * IN)]);
     if (b) br.push(['Border reaches from', fmt(b.outer), pxOf(b.outer)], ['Border centre line', fmt(b.centre), pxOf(b.centre)], ['Border reaches to', fmt(b.inner), pxOf(b.inner)],
       ['Band width', fmt(b.width), pxOf(b.width)], ['Either side of centre', fmt(b.width / 2)], ['Outer reach to margin', fmt(b.outer - m)]);
-    parts.push(rows(br)); txt.push(...br.map((x) => `${x[0]}: ${x[1]}`));
-    parts.push(E('div', { style: 'margin-top:6px' }, E('button', { type: 'button', title: 'Copy all of this as text', onclick: async (e) => { try { await navigator.clipboard.writeText(lastText); e.target.textContent = 'Copied'; setTimeout(() => { e.target.textContent = 'Copy'; }, 1200); } catch { e.target.textContent = 'Blocked'; } } }, 'Copy')));
-    lastText = txt.join('\n');
-    box.replaceChildren(...parts);
+    parts.push(E('div', { class: 'ihd' }, E('i', {}, 'Margins and border band (each side)')), rows(br), copyBtn(() => br.map((x) => `${x[0]}: ${x[1]}`).join('\n')));
+    pane.page.replaceChildren(...parts);
   }
+  setITab(M.tab);
 
   // follow the pointer (what is under it) and every redraw
   let rq = 0; const soon = () => { if (!rq) rq = requestAnimationFrame(() => { rq = 0; paint(); }); };

@@ -10,8 +10,7 @@
     { id: 'design', el: '#p-design', title: 'Design', tab: 'Design', side: 'left', accent: '#2453c7', grow: 0, w: 320, h: 196, tip: 'Your designs and the theme' },
     { id: 'border', el: '#opts', title: 'Border settings', tab: 'Border', side: 'left', accent: '#12a594', grow: 1, w: 320, h: 0, tip: 'Page, lines, shape, spots and flow' },
     { id: 'save', el: '#p-save', title: 'Save & print', tab: 'Save', side: 'left', accent: '#d97706', grow: 0, w: 320, h: 158, tip: 'Save as SVG, PDF or a picture; use on the printout' },
-    { id: 'info', el: '#p-info', title: 'Info', tab: 'Info', side: 'right', accent: '#0891b2', grow: 0, w: 292, h: 300, tip: 'Pointer, anchor points and gaps of the picked object, margins and the border band (like Photoshop’s Info)' },
-    { id: 'anchors', el: '#anchors', title: 'Anchor points', tab: 'Anchors', side: 'right', accent: '#db2777', grow: 0, fit: true, w: 292, h: 215, tip: 'Where pictures go: the 16 spots, flowing along, placed' },
+    { id: 'info', el: '#p-info', title: 'Info', tab: 'Info', side: 'right', accent: '#0891b2', grow: 0, fit: true, w: 292, h: 380, tip: 'Pointer, anchor points and gaps of the picked object, margins and the border band (like Photoshop’s Info)' },
     { id: 'pictures', el: '#pick', title: 'Pictures', tab: 'Pictures', side: 'right', accent: '#8e4ec6', grow: 1, w: 292, h: 0, tip: 'The pictures to put on the anchor points' },
   ];
   let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { saved = {}; }
@@ -84,7 +83,7 @@
 
   const P = new Map(); let ready = false;
   const keep = () => {
-    const o = { _v4: 1 }; P.forEach((p, id) => { o[id] = { dh: p.dh, pref: p.pref, side: p.side, float: p.float, open: p.open, x: p.x, y: p.y, w: p.w, h: p.h, snapped: p.snapped }; });
+    const o = { _v7: 1 }; P.forEach((p, id) => { o[id] = { dh: p.dh, pref: p.pref, side: p.side, float: p.float, open: p.open, x: p.x, y: p.y, w: p.w, h: p.h, snapped: p.snapped }; });
     o._sideW = SW;
     o._order = { left: [...dockL.children].map((e) => e.dataset.id), right: [...dockR.children].map((e) => e.dataset.id) };
     try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* full */ }
@@ -163,7 +162,7 @@
   PANELS.forEach((c) => {
     const body = $(c.el); if (!body) return;
     const s = saved[c.id] || {};
-    if (c.id === 'anchors' && !saved._v4) delete s.pref;   // half the height it had, from 2026-12-18
+    if (!saved._v7) delete s.pref;   // half the height it had, from 2026-12-18
     const p = { ...c, side: s.side || c.side, float: s.float !== false, open: s.open !== false, snapped: s.snapped !== false, x: s.x ?? 160, y: s.y ?? PANELS.indexOf(c) * 1000, w: s.w || c.w, h: s.h || c.h || 400, pref: s.pref || c.h || 360, dh: s.dh || 0 };
     const f = mk('section', 'fp'); f.dataset.id = c.id; f.style.setProperty('--acc', c.accent);
     const hd = mk('div', 'fp-hd'); hd.title = `${c.title}: ${c.tip}. Drag here to move it; let go at the left or right edge to snap it there`;
@@ -174,8 +173,18 @@
     hd.append(mk('span', 'grip', '⠿'), mk('b', '', c.title), p.flip, p.pin, minB);
     const bd = mk('div', 'fp-bd');
     // fit: the panel's contents scale down together (in proportion) to the height it has, never up
-    if (c.fit) { const fitB = () => { body.style.zoom = 1; const nat = body.scrollHeight, av = bd.clientHeight; if (nat > 0 && av > 0) body.style.zoom = Math.max(0.45, Math.min(1, av / nat)).toFixed(3); };
-      let fq = 0; new ResizeObserver(() => { if (!fq) fq = requestAnimationFrame(() => { fq = 0; fitB(); }); }).observe(bd); bd.style.overflow = 'hidden'; }
+    // (Anchor points: the words stay their size; the spot map is a square that takes the room there is, up to the panel's width)
+    if (c.fit) { const fitB = () => { const map = body.querySelector('#map'); if (!map || !map.offsetParent) return;
+        const hint = map.parentNode.querySelector('.tiny'); if (hint) { hint.style.display = ''; if (!map.title) map.title = hint.textContent; }
+        Object.assign(map.style, { width: '60px', height: '60px', gridTemplateRows: 'repeat(5, minmax(0, 1fr))', marginLeft: 'auto', marginRight: 'auto' });
+        const full = map.parentNode.clientWidth, room = () => bd.clientHeight - (body.scrollHeight - map.offsetHeight) - 4;
+        let sz = room(); if (sz < 150 && hint) { hint.style.display = 'none'; sz = room(); }   // short of room: the hint goes to the map's tooltip
+        sz = Math.max(110, Math.min(full, sz)); map.style.width = map.style.height = sz + 'px';
+        map.querySelectorAll('.spot').forEach((t) => { t.style.minHeight = '0'; t.style.aspectRatio = 'auto'; t.style.padding = sz < 160 ? '1px' : ''; });
+        const mid = map.querySelector('.mapmid'); if (mid) { mid.style.overflow = 'hidden'; mid.style.fontSize = Math.max(7, Math.min(12, sz / 21)) + 'px'; } };
+      let mq = 0; new MutationObserver(() => { if (!mq) mq = requestAnimationFrame(() => { mq = 0; fitB(); }); }).observe(body, { childList: true, subtree: true });   // the map is drawn again: fit it again
+      body.addEventListener('click', () => requestAnimationFrame(fitB));
+      let fq = 0; new ResizeObserver(() => { if (!fq) fq = requestAnimationFrame(() => { fq = 0; fitB(); }); }).observe(bd); bd.style.overflow = 'auto'; }
     body.parentNode.insertBefore(f, body); bd.append(body); f.append(hd, bd);
     f.classList.add('float'); document.body.append(f);
     // the width grip: the whole side takes the width, in steps of 10 px
@@ -203,7 +212,11 @@
     p.tabEl.onclick = () => { p.open = true; all(); };
     f.addEventListener('pointerdown', () => { P.forEach((q) => q.frame.classList.toggle('front', q === p)); }, true);
     // a floating panel's size, as you pull its corner
-    new ResizeObserver(() => { if (ready && p.float && p.open && !f.classList.contains('drag')) { const r = f.getBoundingClientRect(); if (r.width > 0 && (Math.abs(r.width - p.w) > 1 || Math.abs(r.height - p.h) > 1)) { p.w = Math.round(r.width); p.h = Math.round(r.height); if (p.snapped) { p.pref = p.h; SW[p.side] = stepW(p.w); } keepSoon(); clearTimeout(p.rT); p.rT = setTimeout(p.snapped ? all : makeRoom, 250); } } }).observe(f);
+    // only a resize you make (pulling the panel's corner) changes what it remembers; the layout's own changes do not
+    let userRz = false;
+    f.addEventListener('pointerdown', (e) => { const r = f.getBoundingClientRect(); if (e.clientX > r.right - 18 && e.clientY > r.bottom - 18) userRz = true; }, true);
+    addEventListener('pointerup', () => { if (userRz) setTimeout(() => { userRz = false; }, 300); });
+    new ResizeObserver(() => { if (ready && userRz && p.float && p.open && !f.classList.contains('drag')) { const r = f.getBoundingClientRect(); if (r.width > 0 && (Math.abs(r.width - p.w) > 1 || Math.abs(r.height - p.h) > 1)) { p.w = Math.round(r.width); p.h = Math.round(r.height); if (p.snapped) { p.pref = p.h; SW[p.side] = stepW(p.w); } keepSoon(); clearTimeout(p.rT); p.rT = setTimeout(p.snapped ? all : makeRoom, 250); } } }).observe(f);
     // drag by the title bar
     hd.onpointerdown = (e) => {
       if (e.button !== 0) return;
@@ -236,11 +249,15 @@
   });
 
   // once the bars above are in (they come in the next script), lay the panels out
-  setTimeout(() => {
+  let tries = 0;
+  const first = () => {
+    const a = area(); if (a.bottom - a.top < 200 && tries++ < 60) { setTimeout(first, 50); return; }   // the page is not its full height yet
     const ord = saved._order || {};
     ['left', 'right'].forEach((sd) => (ord[sd] || []).forEach((id) => { const p = P.get(id); if (p && !p.float && p.side === sd) (sd === 'left' ? dockL : dockR).append(p.frame); }));
     all(); ready = true;
-  }, 0);
+  };
+  setTimeout(first, 0);
+  addEventListener('load', () => { if (ready) all(); });   // fonts and styles all in: lay out once more
   let rzT = 0;
   addEventListener('resize', () => { if (quiet) return; clearTimeout(rzT); rzT = setTimeout(() => { tileAll(); P.forEach((p) => { if (p.float) place(p); }); makeRoom(); }, 120); });
 
