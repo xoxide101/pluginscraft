@@ -14,15 +14,25 @@
   let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { saved = {}; }
 
   const css = `
-  body { display: grid !important; grid-template-columns: auto auto minmax(0, 1fr) auto auto !important; }
-  .rail { width: 26px; background: #eceff4; display: flex; flex-direction: column; gap: 6px; padding: 8px 2px; align-items: center; border: 0 solid #d4d9e2; }
-  .rail.left { border-right-width: 1px; } .rail.right { border-left-width: 1px; }
-  .rail.hot { background: #dbe6fd; box-shadow: inset 0 0 0 2px #2453c7; }
-  .etab { writing-mode: vertical-rl; border: 0; border-radius: 6px; padding: 10px 3px; cursor: pointer; color: #fff; background: var(--acc);
-    font: 700 11.5px system-ui, "Segoe UI", sans-serif; letter-spacing: .04em; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
-  .rail.left .etab { transform: rotate(180deg); }
-  .etab:hover { filter: brightness(1.12); }
-  .dock { display: flex; flex-direction: column; min-height: 0; height: 100vh; gap: 4px; background: #e2e6ec; }
+  body { display: flex !important; flex-direction: column; height: 100vh; overflow: hidden; }
+  #abd-main { flex: 1; min-height: 0; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; grid-template-rows: minmax(0, 1fr); }
+  #abd-main > .stage { min-height: 0; }
+  /* the index strips: beside the page, never over it; the tabs sit in the middle, top to bottom */
+  .rail { width: 0; display: flex; flex-direction: column; justify-content: center; gap: 8px; background: #5f6670; overflow: visible; }
+  .rail:has(.etab:not([hidden])) { width: 30px; }
+  .rail.left { align-items: flex-start; } .rail.right { align-items: flex-end; }
+  .snapzone { position: fixed; top: 0; bottom: 0; width: 70px; z-index: 59; display: none; pointer-events: none;
+    background: linear-gradient(90deg, rgba(36,83,199,.28), rgba(36,83,199,0)); }
+  .snapzone.right { right: 0; transform: scaleX(-1); } .snapzone.left { left: 0; }
+  .snapzone.show { display: block; } .snapzone.hot { background: linear-gradient(90deg, rgba(36,83,199,.6), rgba(36,83,199,0)); }
+  /* a tab like an index tab on a binder page: flat where it joins its side, rounded where it sticks out */
+  .etab { writing-mode: vertical-rl; border: 1px solid color-mix(in srgb, var(--acc) 60%, #fff); cursor: pointer; color: #fff;
+    background: linear-gradient(90deg, var(--acc), color-mix(in srgb, var(--acc) 70%, #000)); padding: 12px 5px; width: 27px;
+    font: 700 11px/1 system-ui, "Segoe UI", sans-serif; letter-spacing: .07em; text-transform: uppercase; box-shadow: 0 3px 10px rgba(0,0,0,.35); }
+  .rail.left .etab { border-right: 0; border-radius: 8px 0 0 8px; transform: rotate(180deg); }   /* turned, so its flat side meets the panels */
+  .rail.right .etab { border-right: 0; border-radius: 8px 0 0 8px; }
+  .etab:hover { filter: brightness(1.15); width: 30px; }
+  .dock { display: flex; flex-direction: column; min-height: 0; height: 100%; gap: 4px; background: #e2e6ec; }
   .dock:empty { display: none; }
   .fp { display: flex; flex-direction: column; min-height: 0; background: #fff; border-top: 4px solid var(--acc); overflow: hidden; }
   .dock .fp { flex: 0 0 auto; } .dock .fp.grow { flex: 1 1 0; }
@@ -45,9 +55,9 @@
   const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   const railL = mk('div', 'rail left'), railR = mk('div', 'rail right'), dockL = mk('div', 'dock left'), dockR = mk('div', 'dock right');
   railL.title = 'Drop a panel here to snap it to the left'; railR.title = 'Drop a panel here to snap it to the right';
-  const stage = $('#stage');
-  document.body.prepend(railL, dockL);
-  stage.after(dockR, railR);
+  const stage = $('#stage'), main = mk('div'); main.id = 'abd-main';
+  stage.parentNode.insertBefore(main, stage); main.append(dockL, railL, stage, railR, dockR);
+  const zoneL = mk('div', 'snapzone left'), zoneR = mk('div', 'snapzone right'); document.body.append(zoneL, zoneR);
 
   const P = new Map();
   const keep = () => {
@@ -111,11 +121,12 @@
           if (!p.float) { p.float = true; p.w = r.width; p.h = Math.max(160, Math.min(r.height, innerHeight - 120)); }
           f.classList.add('drag'); }
         p.x = ev.clientX - dx; p.y = ev.clientY - dy; place(p);
-        railL.classList.toggle('hot', ev.clientX < SNAP); railR.classList.toggle('hot', ev.clientX > innerWidth - SNAP);
+        zoneL.classList.add('show'); zoneR.classList.add('show');
+        zoneL.classList.toggle('hot', ev.clientX < SNAP); zoneR.classList.toggle('hot', ev.clientX > innerWidth - SNAP);
       };
       const up = (ev) => {
         removeEventListener('pointermove', mv); removeEventListener('pointerup', up);
-        railL.classList.remove('hot'); railR.classList.remove('hot'); f.classList.remove('drag');
+        [zoneL, zoneR].forEach((z) => z.classList.remove('show', 'hot')); f.classList.remove('drag');
         if (!moving) return;
         if (ev.clientX < SNAP || ev.clientX > innerWidth - SNAP) {
           p.side = ev.clientX < SNAP ? 'left' : 'right'; p.float = false;

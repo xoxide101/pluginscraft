@@ -20,6 +20,7 @@
   const V = { zoom: 'fit', unit: 'infrac' };
   try { Object.assign(V, JSON.parse(localStorage.getItem(VKEY) || '{}')); } catch (e) { /* blocked */ }
   if (!UNITS[V.unit]) V.unit = 'infrac';
+  V.zoom = 'fit';   // it always opens with the whole page on the screen
   const keepV = () => { try { localStorage.setItem(VKEY, JSON.stringify(V)); } catch (e) { /* blocked */ } };
 
   const dpi = () => (DPIS.includes(+S.dpi) ? +S.dpi : 300);
@@ -171,6 +172,15 @@
     for (let i = 0; i < idat.length; i += 1 << 24) parts.push(...chunk('IDAT', idat.subarray(i, Math.min(idat.length, i + (1 << 24)))));
     parts.push(...chunk('IEND', new Uint8Array(0)));
     return { blob: new Blob(parts, { type: 'image/png' }), pw, ph };
+  };
+
+  // ---- for the menus, the ribbon and the status bar
+  window.ABD_view = {
+    zoom: (z) => setZoom(z), step: (d) => stepZoom(d), fit: () => setZoom('fit'),
+    get k() { return curK(); }, get fitted() { return V.zoom === 'fit'; },
+    get unit() { return V.unit; }, setUnit: (u) => { if (!UNITS[u]) return; V.unit = u; keepV(); rulers(); bar(); rebuildPanel(); },
+    get dpi() { return dpi(); }, setDpi: (d) => { if (!DPIS.includes(+d)) return; if (typeof snap === 'function') snap(); S.dpi = +d; draw(); bar(); if (V.unit === 'px') rebuildPanel(); },
+    units: () => Object.entries(UNITS).map(([k, u]) => [k, u.name]), DPIS, ZOOMS, info: () => infoText(),
   };
 
   // ---- wiring
