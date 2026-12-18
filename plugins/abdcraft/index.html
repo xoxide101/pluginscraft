@@ -21,6 +21,7 @@
   .row2 { display: flex; gap: 8px; }
   .row2 > label { flex: 1; }
   .val { min-width: 30px; text-align: right; color: var(--muted); font-size: 11px; }
+  input.lenbox { flex: none; width: 64px; font: 11px ui-monospace, Consolas, monospace; padding: 2px 4px; border: 1px solid #c9cedb; border-radius: 5px; text-align: right; }
   .btn { font: inherit; padding: 5px 10px; border: 1px solid #c9cedb; border-radius: 6px; background: #fff; cursor: pointer; }
   .btn.primary { background: #2453c7; border-color: #2453c7; color: #fff; font-weight: 600; }
   .stage { display: grid; grid-template-rows: auto 1fr; min-width: 0; min-height: 0; }
@@ -514,6 +515,16 @@ const icSel = (key, label) => { const s = el('select', { onchange: () => { snap(
   CATS.map((c) => el('optgroup', { label: c }, Object.keys(ICONS).filter((k) => CAT[k] === c).map((k) => el('option', { value: k, ...(S[key] === k ? { selected: '' } : {}) }, ICONS[k][0])))));
   const r = row(key, label, s); r.classList.add('slot'); r.dataset.key = key; r.title = `Pick here, or drag a picture onto this box: all the ${KN[SLOT_KIND[key]]}`; return r; };
 const rng = (key, label, min, max, step = 1) => { const v = el('span', { class: 'val' }, String(S[key])); const r = el('input', { type: 'range', min, max, step, value: S[key], onpointerdown: snap, onkeydown: snap, oninput: () => { S[key] = +r.value; v.textContent = r.value; draw(); markChg(); } }); return row(key, label, r, v); };
+// a measurement: the slider works in the stored unit (inches, or the drawing's 96 an inch); the box beside it shows and
+// takes the value in the unit chosen (the rulers' Units: inches, mm, cm, points or pixels at the design's DPI)
+const lenRng = (key, label, min, max, step, base) => {
+  const U = () => window.ABD_units || { short: 'in', dec: 3, to: (x) => x, from: (x) => x };
+  const perIn = base === 'in' ? 1 : IN, show = (x) => { const u = U(); return String(+u.to(x / perIn).toFixed(u.dec)); };
+  const r = el('input', { type: 'range', min, max, step, value: S[key], onpointerdown: snap, onkeydown: snap, oninput: () => { S[key] = +r.value; box.value = show(S[key]); draw(); markChg(); } });
+  const box = el('input', { type: 'number', class: 'lenbox', value: show(S[key]), title: 'Type the size in ' + U().name, onfocus: () => { snap(); setTimeout(() => box.select(), 0); },
+    onchange: () => { const u = U(), v = u.from(+box.value) * perIn; if (!isFinite(v)) return; S[key] = Math.max(+min, Math.min(+max, +v.toFixed(4))); r.value = S[key]; box.value = show(S[key]); draw(); markChg(); } });
+  return row(key, label + ' (' + U().short + ')', r, box);
+};
 const col = (key, label) => { const c = el('input', { type: 'color', value: S[key], onpointerdown: snap, oninput: () => { S[key] = c.value; draw(); markChg(); } }); return row(key, label, c); };
 const tick = (key, label) => { const c = el('input', { type: 'checkbox', ...(S[key] ? { checked: '' } : {}), onchange: () => { snap(); S[key] = c.checked; draw(); markChg(); } });
   (TABKEYS[optTab] = TABKEYS[optTab] || []).push(key); LABELS[key] = label; return el('label', { 'data-k': key, class: same(S[key], defOf(key)) ? '' : 'chg' }, c, label, el('button', { class: 'rs', type: 'button', title: 'Back to default', onclick: (e) => { e.preventDefault(); resetKeys([key]); } }, '↺')); };
@@ -527,16 +538,16 @@ const PANES = {
   page: () => [sel('paper', 'Paper', Object.keys(PAPERS).map((k) => [k, PAPER_NAMES[k] || k])), sel('orient', 'Turned', [['portrait', 'Portrait'], ['landscape', 'Landscape']]),
     tick('bw', 'Black and white (line art)'), tick('showPts', 'Show the 16 spots (C1, M1, O1…)'),
     sub('Made for'), sel('use', 'Page', USES.map(([k, l]) => [k, l]), false, () => { const u = USES.find((x) => x[0] === S.use); if (u[2]) S.room = u[2]; build(); }),
-    S.use === 'free' ? tiny('No limit. Pick a page to keep the border inside the room that page leaves.') : rng('room', 'Room (in)', 0.1, 1.5, 0.05),
-    sub('Size and fit'), rng('size', 'Whole border %', 30, 150), rng('slim', 'Lines %', 30, 250, 5), rng('margin', 'From the edge (in)', 0.2, 1, 0.01),
+    S.use === 'free' ? tiny('No limit. Pick a page to keep the border inside the room that page leaves.') : lenRng('room', 'Room', 0.1, 1.5, 0.05, 'in'),
+    sub('Size and fit'), rng('size', 'Whole border %', 30, 150), rng('slim', 'Lines %', 30, 250, 5), lenRng('margin', 'From the edge', 0.2, 1, 0.01, 'in'),
     tiny('Whole border: everything bigger or smaller, in proportion. Lines: slimmer or thicker lines only (pictures stay their size).')],
   lines: () => [sel('lines', 'Line set', Object.entries(LINESETS).map(([k, v]) => [k, v[0]])), col('color', 'Colour'), col('accent', 'Second colour'),
-    rng('weight', 'Weight', 0.5, 5, 0.1), rng('gap', 'Space between', 2, 16, 0.5), sel('dash', 'Drawn', [['solid', 'Solid'], ['dashed', 'Dashed'], ['dotted', 'Dotted']])],
-  shape: () => [sel('shape', 'Shape', SHAPES), rng('waves', 'How many', 1, 8), rng('amp', 'How deep', -40, 40, 0.5), tiny('Below 0 the shape turns the other way: scallops out become scallops in, waves start the other way.'), rng('offPos', 'Off-centre at %', 10, 40)],
-  spots: () => [sub('Pictures (all of each kind)'), icSel('icCorner', 'Corners'), rng('szCorner', '  size', 12, 90), icSel('icCenter', 'Centres'), rng('szCenter', '  size', 12, 80), icSel('icOff', 'Off-centres'), rng('szOff', '  size', 8, 60),
+    lenRng('weight', 'Weight', 0.5, 5, 0.1, 'u'), lenRng('gap', 'Space between', 2, 16, 0.5, 'u'), sel('dash', 'Drawn', [['solid', 'Solid'], ['dashed', 'Dashed'], ['dotted', 'Dotted']])],
+  shape: () => [sel('shape', 'Shape', SHAPES), rng('waves', 'How many', 1, 8), lenRng('amp', 'How deep', -40, 40, 0.5, 'u'), tiny('Below 0 the shape turns the other way: scallops out become scallops in, waves start the other way.'), rng('offPos', 'Off-centre at %', 10, 40)],
+  spots: () => [sub('Pictures (all of each kind)'), icSel('icCorner', 'Corners'), lenRng('szCorner', '  size', 12, 90, 1, 'u'), icSel('icCenter', 'Centres'), lenRng('szCenter', '  size', 12, 80, 1, 'u'), icSel('icOff', 'Off-centres'), lenRng('szOff', '  size', 8, 60, 1, 'u'),
     tiny('One spot only: use the Spots map in the Pictures panel, or right-click a spot.'),
-    sub('The line at the spots'), sel('corner', 'Corners', TREATS), rng('rCorner', '  room round', 6, 60), sel('center', 'Centres', TREATS.filter(([k]) => k !== 'round')), rng('rCenter', '  room round', 6, 60), sel('off', 'Off-centres', TREATS.filter(([k]) => k !== 'round')), rng('rOff', '  room round', 4, 50)],
-  flow: () => [sel('flow', 'Where', FLOWS), rng('szFlow', 'Size', 8, 40), tiny('Which pictures: the Flowing along tab in the Pictures panel →')],
+    sub('The line at the spots'), sel('corner', 'Corners', TREATS), lenRng('rCorner', '  room round', 6, 60, 1, 'u'), sel('center', 'Centres', TREATS.filter(([k]) => k !== 'round')), lenRng('rCenter', '  room round', 6, 60, 1, 'u'), sel('off', 'Off-centres', TREATS.filter(([k]) => k !== 'round')), lenRng('rOff', '  room round', 4, 50, 1, 'u')],
+  flow: () => [sel('flow', 'Where', FLOWS), lenRng('szFlow', 'Size', 8, 40, 1, 'u'), tiny('Which pictures: the Flowing along tab in the Pictures panel →')],
 };
 function setOptTab(key) { if (optTab === key) return; optTab = key; build(); }
 function build() {

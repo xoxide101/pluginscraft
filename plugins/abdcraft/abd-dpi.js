@@ -24,6 +24,13 @@
 
   const dpi = () => (DPIS.includes(+S.dpi) ? +S.dpi : 300);
   window.docDpi = dpi;
+  // the unit every measurement in the panel shows and takes (the same as the rulers'), inches in and out
+  const DEC = { infrac: 4, in: 3, mm: 2, cm: 3, pt: 2, px: 0 };
+  window.ABD_units = {
+    get short() { return UNITS[V.unit].short; }, get name() { return UNITS[V.unit].name.toLowerCase(); }, get dec() { return DEC[V.unit]; },
+    to: (inches) => inches * (UNITS[V.unit].per || dpi()), from: (v) => v / (UNITS[V.unit].per || dpi()),
+  };
+  const rebuildPanel = () => { if (typeof build === 'function') { const ob = $('#otbox'), keep = ob ? ob.scrollTop : 0; build(); const nb = $('#otbox'); if (nb) nb.scrollTop = keep; } };
   const perInch = (u) => (u.per || dpi());
   const RT = 22;   // ruler thickness (screen px)
 
@@ -54,9 +61,9 @@
   function bar() {
     const b = $('#dbar'); if (!b) return;
     const d = dpi();
-    const dsel = E('select', { 'aria-label': 'DPI', title: 'The resolution this design is made for and saved at (dots per inch). The drawing is vector: sharp at every DPI.', onchange: (e) => { S.dpi = +e.target.value; draw(); bar(); } },
+    const dsel = E('select', { 'aria-label': 'DPI', title: 'The resolution this design is made for and saved at (dots per inch). The drawing is vector: sharp at every DPI.', onchange: (e) => { S.dpi = +e.target.value; draw(); bar(); if (V.unit === 'px') rebuildPanel(); } },
       DPIS.map((x) => E('option', Object.assign({ value: x }, x === d ? { selected: '' } : {}), x + ' DPI')));
-    const usel = E('select', { 'aria-label': 'Ruler units', title: 'The rulers’ units', onchange: (e) => { V.unit = e.target.value; keepV(); rulers(); bar(); } },
+    const usel = E('select', { 'aria-label': 'Ruler units', title: 'The rulers’ units', onchange: (e) => { V.unit = e.target.value; keepV(); rulers(); bar(); rebuildPanel(); } },
       Object.entries(UNITS).map(([k, u]) => E('option', Object.assign({ value: k }, k === V.unit ? { selected: '' } : {}), u.name)));
     const k = curK(); zsel = E('select', { 'aria-label': 'Zoom', title: 'Zoom (Ctrl + mouse wheel on the page too). 100% = actual size.', onchange: (e) => setZoom(e.target.value) },
       E('option', Object.assign({ value: 'fit' }, V.zoom === 'fit' ? { selected: '' } : {}), 'Fit page' + (V.zoom === 'fit' ? ` (${Math.round(k * 100)}%)` : '')),
@@ -173,7 +180,7 @@
     view.addEventListener('pointermove', showPointer); view.addEventListener('pointerleave', () => showPointer(null));
     view.addEventListener('wheel', (e) => { if (!e.ctrlKey) return; e.preventDefault(); stepZoom(e.deltaY < 0 ? 1 : -1, { x: e.clientX, y: e.clientY }); }, { passive: false });
     window.addEventListener('resize', () => rulers());
-    bar(); draw();
+    bar(); rebuildPanel(); draw();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
