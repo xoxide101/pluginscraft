@@ -174,7 +174,7 @@
     return E('label', { title: 'A highlight behind the letters', style: 'display:flex;align-items:center;gap:4px;font-size:11.5px;margin:1px 0' }, ck, E('span', { style: 'min-width:0;color:#4b5366' }, 'Highlight'), c); });
 
   ABD.addTab('font', 'Font & Character', [
-    ['Text', ['t.add:big', 't.edit', 't.del']],
+    ['Text', ['t.add:big', 't.edit', 't.del', 'b.text']],
     ['Font', ['@t.font', '@t.size', '@t.weight']],
     ['Style & slant', ['t.regular', 't.italic', 't.back', '@t.slant', 't.bold']],
     ['Character width', ['@t.widths', '@t.hs', '@t.vs']],
@@ -196,6 +196,60 @@
     });
     document.querySelectorAll('#abd-top [data-w]').forEach((b) => { b.disabled = !t; b.classList.toggle('on', !!t && +b.dataset.w === t.hs); });
   });
+
+  // ---- the Text tab in the Settings panel: the picked text's words, font and size in pt, px, mm or inches
+  const SZU = { pt: ['pt', 'Points (72 an inch)', (p) => p, (v) => v, 1], px: ['px', 'Pixels at the design’s DPI', (p) => p / 72 * docDpi(), (v) => v * 72 / docDpi(), 0],
+    mm: ['mm', 'Millimetres', (p) => p / 72 * 25.4, (v) => v * 72 / 25.4, 2], in: ['in', 'Inches', (p) => p / 72, (v) => v * 72, 3] };
+  let szU = localStorage.getItem('abdcraft-textunit') || 'pt'; if (!SZU[szU]) szU = 'pt';
+  const row = (label, tip, ...ctl) => E('label', { title: tip, style: 'display:flex;align-items:center;gap:6px;margin:4px 0' }, E('span', { style: 'min-width:86px;color:#4b5366' }, label), ...ctl);
+  const inp = (key, attrs, tip, conv) => { const i = E('input', { ...attrs, 'data-tt': key, title: tip, style: 'width:70px;font:12px system-ui;padding:2px 4px;border:1px solid #c9cedb;border-radius:5px', onchange: () => { const v = +i.value; if (isFinite(v)) set(key, conv ? conv(v) : v); } }); return i; };
+  function textPane() {
+    const t = sel(), box2 = E('div', {});
+    box2.append(E('div', { style: 'display:flex;gap:6px;margin:2px 0 6px' }, E('button', { type: 'button', class: 'btn', title: 'A text box on the page', onclick: () => ABD.run('t.add') }, '＋ Add text'),
+      t ? E('button', { type: 'button', class: 'btn', title: 'Take the picked text off the page', onclick: () => ABD.run('t.del') }, 'Delete') : null));
+    const list = T();
+    if (list.length > 1 || (list.length && !t)) box2.append(row('Text on page', 'Pick a text to change it', E('select', { style: 'flex:1;min-width:0', onchange: (e) => pick(+e.target.value) },
+      E('option', { value: -1 }, list.length + ' text' + (list.length === 1 ? '' : 's') + ' — pick one'), list.map((x, i) => E('option', { value: i, ...(i === tc ? { selected: '' } : {}) }, (i + 1) + '. ' + String(x.text).split('\n')[0].slice(0, 30))))));
+    if (!t) { box2.append(E('div', { class: 'note', style: 'color:#6f7890;font-size:11.5px;margin-top:6px' }, 'Pick a text on the page (or add one) to set its words, font and size here. The Font & Character ribbon has every other setting.')); return box2; }
+    const ta = E('textarea', { 'data-tt': 'text', rows: 3, title: 'The words (Enter: a new line)', style: 'width:100%;box-sizing:border-box;font:13px system-ui;border:1px solid #c9cedb;border-radius:6px;padding:4px',
+      onchange: () => set('text', ta.value) }); ta.value = t.text;
+    box2.append(E('div', { class: 'note', style: 'font-weight:700;font-size:10.5px;text-transform:uppercase;color:#077568;margin-top:4px' }, 'Words'), ta);
+    const fs = E('select', { 'data-tt': 'font', title: 'The font', style: 'flex:1;min-width:0', onchange: () => set('font', fs.value) });
+    const groups = {}; (window.CRAFT_FONTS || []).forEach(([f, g]) => { (groups[g] = groups[g] || []).push(f); }); groups['On this computer'] = SYSTEM;
+    Object.entries(groups).forEach(([g, l]) => fs.append(E('optgroup', { label: g }, l.map((f) => E('option', { value: f, style: `font-family:'${f}'`, ...(f === t.font ? { selected: '' } : {}) }, f)))));
+    const u = SZU[szU];
+    const us = E('select', { title: 'The unit for the size', style: 'width:auto', onchange: () => { szU = us.value; localStorage.setItem('abdcraft-textunit', szU); build(); } },
+      Object.entries(SZU).map(([k, x]) => E('option', { value: k, title: x[1], ...(k === szU ? { selected: '' } : {}) }, x[0])));
+    const si = inp('size', { type: 'number', min: 0, step: szU === 'px' ? 1 : szU === 'pt' ? 0.5 : 0.1 }, `The size in ${u[1].toLowerCase()} (the letters’ em height)`, (v) => Math.max(1, Math.min(2000, u[3](v))));
+    si.value = +u[2](t.size).toFixed(u[4]); si.dataset.unit = szU;
+    const ws = E('select', { 'data-tt': 'weight', title: 'How heavy', onchange: () => set('weight', +ws.value) }, [[300, 'Light'], [400, 'Regular'], [500, 'Medium'], [600, 'Semi-bold'], [700, 'Bold'], [800, 'Extra-bold'], [900, 'Black']].map(([v, l]) => E('option', { value: v, ...(v === t.weight ? { selected: '' } : {}) }, `${v} ${l}`)));
+    const sizeNote = E('span', { 'data-tt': 'sizenote', style: 'color:#8a93a5;font-size:11px' });
+    box2.append(E('div', { class: 'note', style: 'font-weight:700;font-size:10.5px;text-transform:uppercase;color:#077568;margin-top:8px' }, 'Font and size'),
+      row('Font', 'The font', fs), row('Size', 'The size, in the unit you pick', si, us), E('div', { style: 'margin:-2px 0 4px 92px' }, sizeNote), row('Weight', 'How heavy', ws),
+      row('Italic', 'The font’s italic', E('input', { type: 'checkbox', 'data-tt': 'italic', ...(t.italic ? { checked: '' } : {}), onchange: (e) => set('italic', e.target.checked) })),
+      row('Kerning', 'The space between letters, in 1/1000 of the size', inp('track', { type: 'number', min: -120, max: 600, step: 5 }, 'Kerning / tracking (−120 to +600)')),
+      row('Leading', 'The space between lines, times the size', inp('lead', { type: 'number', min: 0.8, max: 2.5, step: 0.05 }, 'Leading (0.8 to 2.5)')),
+      row('Colour', 'The letters’ colour', E('input', { type: 'color', 'data-tt': 'color', value: t.color, oninput: (e) => set('color', e.target.value) })),
+      row('Align', 'How the lines line up', E('select', { 'data-tt': 'align', onchange: (e) => set('align', e.target.value) }, [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']].map(([v, l]) => E('option', { value: v, ...(v === t.align ? { selected: '' } : {}) }, l)))));
+    requestAnimationFrame(syncPane);
+    return box2;
+  }
+  function syncPane() {
+    const t = sel(); if (!t) return;
+    document.querySelectorAll('#otbox [data-tt]').forEach((i) => {
+      if (document.activeElement === i) return; const k = i.dataset.tt;
+      if (k === 'size') { const u = SZU[i.dataset.unit || szU]; i.value = +u[2](t.size).toFixed(u[4]); }
+      else if (k === 'sizenote') { const pt = t.size; i.textContent = `= ${+pt.toFixed(1)} pt · ${Math.round(pt / 72 * docDpi())} px at ${docDpi()} DPI · ${(pt / 72 * 25.4).toFixed(1)} mm`; }
+      else if (k === 'italic') i.checked = !!t.italic; else if (k in t) i.value = t[k];
+    });
+  }
+  if (typeof OTABS !== 'undefined' && typeof PANES !== 'undefined') {
+    OTABS.push(['text', 'Text']); PANES.text = textPane;
+    let lastPick = tc;
+    ABD.onUpdate(() => { if (typeof optTab === 'undefined' || optTab !== 'text') return; if (tc !== lastPick || T().length !== textPane.n) { lastPick = tc; textPane.n = T().length; build(); } else syncPane(); });
+    ABD.addCmd('b.text', { l: 'Text and fonts', i: 'text', tip: 'The Text tab of the Settings panel', run: () => { if (window.ABD_panels) ABD_panels.open('border'); setOptTab('text'); } });
+    if (typeof build === 'function') build();
+  }
 
   T().forEach(loadFont);
   window.ABD_text = { pick, edit, boxes: (W, H) => T().map((t) => box(t, W, H)), get picked() { return tc; }, list: () => T() };

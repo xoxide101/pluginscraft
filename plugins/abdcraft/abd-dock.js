@@ -9,9 +9,10 @@
   const PANELS = [
     { id: 'file', el: '#p-file', title: 'Design & save', tab: 'Design', side: 'left', accent: '#2453c7', grow: 0, w: 320, h: 250, tip: 'Your designs and the theme; save and print',
       tabs: [['design', '#p-design', 'Design', 'Your designs and the theme'], ['save', '#p-save', 'Save & print', 'Save as SVG, PDF or a picture; use on the printout']] },
-    { id: 'border', el: '#opts', title: 'Border settings', tab: 'Border', side: 'left', accent: '#12a594', grow: 1, w: 320, h: 0, tip: 'Page, lines, shape, spots and flow' },
+    { id: 'border', el: '#opts', title: 'Settings', tab: 'Settings', side: 'left', accent: '#12a594', grow: 1, w: 320, h: 0, tip: 'Page, lines, shape, text and fonts, spots and flow' },
     { id: 'info', el: '#p-info', title: 'Info', tab: 'Info', side: 'right', accent: '#0891b2', grow: 0, fit: true, w: 292, h: 380, tip: 'Pointer, anchor points and gaps of the picked object, margins and the border band (like Photoshop’s Info)' },
-    { id: 'pictures', el: '#pick', title: 'Pictures', tab: 'Pictures', side: 'right', accent: '#8e4ec6', grow: 1, w: 292, h: 0, tip: 'The pictures to put on the anchor points' },
+    { id: 'pictures', el: '#p-pics', title: 'Pictures', tab: 'Pictures', side: 'right', accent: '#8e4ec6', grow: 1, w: 292, h: 0, tip: 'Pictures, clip art and border segments to put on the anchor points',
+      tabs: [['pics', '#pick', 'Pictures', 'The pictures to put on the anchor points'], ['clip', '#p-clip', 'Clip art', 'Clip art from the ClipArtCraft library'], ['seg', '#p-seg', 'Segments', 'Border segments (coming)']] },
   ];
   let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { saved = {}; }
 
@@ -43,6 +44,7 @@
   .fp { display: flex; flex-direction: column; min-height: 0; background: #fff; border-top: 4px solid var(--acc); overflow: hidden; }
   .dock .fp { flex: 0 0 auto; position: relative; } .dock .fp.grow { flex: 1 1 0; } .dock .fp.sized { flex: 0 0 auto; }
   .dock .fp .fp-edge { display: block; }
+  .fp.grow .tabbox > .pane.on { display: flex; flex-direction: column; } .fp.grow .tabbox > .pane.on > .pick { flex: 1; min-height: 0; }
   .fp-hg { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; cursor: ns-resize; z-index: 3; display: none; } .dock .fp .fp-hg { display: block; }
   .fp-hg:hover, .fp-hg.on { background: var(--acc); opacity: .55; }
   .fp.float { position: fixed; z-index: 60; border: 1px solid #b9c0cc; border-top: 4px solid var(--acc); border-radius: 8px;
@@ -172,6 +174,8 @@
       tl.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.k === k))); Object.entries(panes).forEach(([n, d]) => d.classList.toggle('on', n === k)); };
     c.tabs.forEach(([k, sel, l, tip]) => { const t = mk('button', 'tab', l); t.type = 'button'; t.dataset.k = k; t.title = tip; t.style.whiteSpace = 'nowrap'; t.onclick = () => set(k); tl.append(t);
       const pn = mk('div', 'pane'); const part = $(sel); if (part) pn.append(part); panes[k] = pn; tb.append(pn); });
+    if (c.grow) { box.style.cssText += ';display:flex;flex-direction:column;height:100%;min-height:0'; tb.style.cssText += ';flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden';
+      Object.values(panes).forEach((pn) => { pn.style.minHeight = '0'; pn.style.flex = '1'; pn.style.overflow = 'auto'; }); }
     box.append(tl, tb); document.body.append(box);
     set(c.tabs.some((t) => t[0] === ptab[c.id]) ? ptab[c.id] : c.tabs[0][0]);
     tabSet[c.id] = set;
