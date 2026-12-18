@@ -66,18 +66,19 @@
       if (b) {
         // the band (amber) between the border's outer and inner reach, each side; its centre line (magenta) on top, bottom, left, right
         const { outer: a, inner: i, centre: c } = b;
-        o += `<path d="M${a} ${a}H${W - a}V${H - a}H${a}Z M${i} ${i}V${H - i}H${W - i}V${i}Z" fill="#f59e0b" fill-opacity=".13" fill-rule="evenodd"/>`;
-        o += `<rect x="${a}" y="${a}" width="${W - 2 * a}" height="${H - 2 * a}" fill="none" stroke="#d97706" stroke-width="${u}" stroke-dasharray="${3 * u} ${2 * u}"/>`;
-        o += `<rect x="${i}" y="${i}" width="${W - 2 * i}" height="${H - 2 * i}" fill="none" stroke="#d97706" stroke-width="${u}" stroke-dasharray="${3 * u} ${2 * u}"/>`;
+        // lines only (no fill): amber, or red as a redline
+        const bc = M.red ? '#dc2626' : '#d97706';
+        o += `<rect x="${a}" y="${a}" width="${W - 2 * a}" height="${H - 2 * a}" fill="none" stroke="${bc}" stroke-width="${1.2 * u}" stroke-dasharray="${5 * u} ${3 * u}"/>`;
+        o += `<rect x="${i}" y="${i}" width="${W - 2 * i}" height="${H - 2 * i}" fill="none" stroke="${bc}" stroke-width="${1.2 * u}" stroke-dasharray="${5 * u} ${3 * u}"/>`;
         o += `<rect x="${c}" y="${c}" width="${W - 2 * c}" height="${H - 2 * c}" fill="none" stroke="#db2777" stroke-width="${1.4 * u}" stroke-dasharray="${10 * u} ${3 * u} ${2 * u} ${3 * u}"/>`;
         // measured at the middle of each side: edge → outer reach → centre line → inner reach
         const tick = (x1, y1, x2, y2, t, tx, ty, an, col) => ln(x1, y1, x2, y2, col) + lbl(tx, ty, t, col, an);
         const mx = W * 0.62, my = H * 0.62, L = 2 * u;
         o += tick(mx, 0, mx, a, fmt(a), mx + 4 * u, a / 2 + 3 * u, 'start', '#0e7490');
-        o += tick(mx - 8 * u, a, mx - 8 * u, i, `band ${fmt(i - a)}`, mx - 12 * u, (a + i) / 2 + 3 * u, 'end', '#b45309');
+        o += tick(mx - 8 * u, a, mx - 8 * u, i, `band ${fmt(i - a)}`, mx - 12 * u, (a + i) / 2 + 3 * u, 'end', M.red ? '#b91c1c' : '#b45309');
         o += lbl(mx + 4 * u, c + 3 * u, `centre ${fmt(c)}`, '#db2777', 'start');
         o += tick(0, my, a, my, fmt(a), L, my - 5 * u, 'start', '#0e7490');
-        o += tick(a, my + 8 * u, i, my + 8 * u, `band ${fmt(i - a)}`, Math.max(L, a), my + 20 * u, 'start', '#b45309');
+        o += tick(a, my + 8 * u, i, my + 8 * u, `band ${fmt(i - a)}`, Math.max(L, a), my + 20 * u, 'start', M.red ? '#b91c1c' : '#b45309');
         o += lbl(c + 3 * u, my - 16 * u, `centre ${fmt(c)}`, '#db2777', 'start');
       }
     }
@@ -117,7 +118,7 @@
     if (!box) return;
     const [W, H] = size(), list = objects(W, H), f = focusObj(W, H, list), b = band(W, H), m = S.margin * IN;
     const parts = [E('div', { class: 'ig' }, chk('on', 'Show on the page', 'Guides and measurements on the page (never printed)'), chk('guides', 'Margins', 'The printer margin and the page’s centre lines'),
-      chk('band', 'Border band', 'The border’s centre line on each side, and how far it reaches either side of it'), chk('objs', 'Objects', 'Every object’s box and centre; the picked one measured'))];
+      chk('band', 'Border band', 'The border’s centre line on each side, and how far it reaches either side of it'), chk('red', 'Redline', 'Draw the border band’s lines in red'), chk('objs', 'Objects', 'Every object’s box and centre; the picked one measured'))];
     const txt = [];
     parts.push(E('h4', {}, E('i', {}, 'Pointer'), E('span', { class: 'px', title: 'The design’s resolution' }, `${docDpi()} DPI`)));
     if (ptr) { const r = [['X', fmt(ptr.x), pxOf(ptr.x)], ['Y', fmt(ptr.y), pxOf(ptr.y)]]; parts.push(rows(r)); txt.push(`Pointer X ${fmt(ptr.x)}, Y ${fmt(ptr.y)}`); }
