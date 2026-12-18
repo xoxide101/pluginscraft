@@ -88,7 +88,7 @@
     const pr = $('#paper').getBoundingClientRect(), [W, H] = size(), u = UNITS[V.unit];
     const pxIn = pr.width / (W / IN), upx = pxIn / perInch(u);                      // screen px per inch, per unit
     const o = horiz ? pr.left - rr.left : pr.top - rr.top, pl = (horiz ? W : H) / IN * pxIn;   // the page's start and length on this ruler
-    g.fillStyle = '#20262f'; g.fillRect(0, 0, len, th);                               // off the page
+    g.fillStyle = '#5f6670'; g.fillRect(0, 0, len, th);                               // off the page
     if (horiz) g.fillStyle = '#f7f8fa', g.fillRect(o, 0, pl, th); else g.fillStyle = '#f7f8fa', g.fillRect(0, o, th, pl);   // the page
     const major = u.major.find((m) => m * upx >= 64) || u.major[u.major.length - 1];
     const levels = [[major, 1]]; let s = major; const H6 = [0.62, 0.46, 0.34, 0.25];
@@ -106,13 +106,13 @@
         const pos = o + v * upx, onPage = v >= -1e-9 && v * upx <= pl + 0.5;
         line(pos, li === 0 ? 1 : frac); void onPage;
       }
-      g.strokeStyle = li === 0 ? '#5b6676' : '#8a94a3'; g.lineWidth = 1; g.stroke();
+      g.strokeStyle = li === 0 ? '#3a4049' : '#59616c'; g.lineWidth = 1; g.stroke();
     }
     // labels at the majors (on the page: dark; off it: light)
     g.font = '10px system-ui, "Segoe UI", sans-serif'; g.textBaseline = 'top';
     for (let n = Math.ceil(v0 / major); n * major <= v1; n++) {
       const v = n * major, pos = o + v * upx, on = v >= -1e-9 && v * upx <= pl + 0.5, txt = fmt(v, V.unit);
-      g.fillStyle = on ? '#1d2330' : '#a3adbb';
+      g.fillStyle = on ? '#1d2330' : '#eef1f5';
       if (horiz) g.fillText(txt, Math.round(pos) + 3, side === 'top' ? 2 : th - 12);
       else { g.save(); g.translate(side === 'left' ? 2 : th - 12, Math.round(pos) - 3); g.rotate(-Math.PI / 2); g.textBaseline = 'top'; g.fillText(txt, 0, 0); g.restore(); }
     }

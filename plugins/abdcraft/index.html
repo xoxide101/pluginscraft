@@ -28,9 +28,9 @@
   .dbar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 10px; background: #fff; border-bottom: 1px solid var(--line); }
   .dbar label { margin: 0; } .dbar label > span:first-child { min-width: 0; font-weight: 600; } .dbar select { flex: none; }
   .dbar .btn { padding: 3px 9px; } .dinfo { color: var(--muted); font-size: 12px; } .dread { margin-left: auto; font: 12px ui-monospace, Consolas, monospace; color: #2453c7; min-width: 230px; text-align: right; }
-  .rgrid { display: grid; grid-template-columns: 22px 1fr 22px; grid-template-rows: 22px 1fr 22px; min-width: 0; min-height: 0; background: #20262f; }
+  .rgrid { display: grid; grid-template-columns: 22px 1fr 22px; grid-template-rows: 22px 1fr 22px; min-width: 0; min-height: 0; background: #5f6670; }
   .rgrid canvas { width: 100%; height: 100%; display: block; }
-  .rc { background: #20262f; color: #a3adbb; font: 600 8px/1.05 system-ui; display: grid; place-items: center; text-align: center; }
+  .rc { background: #5f6670; color: #eef1f5; font: 600 8px/1.05 system-ui; display: grid; place-items: center; text-align: center; }
   .view { overflow: auto; display: flex; padding: 22px; background: var(--bg); min-width: 0; min-height: 0; }
   .view .paper { margin: auto; }   /* centred, and a page bigger than the view still scrolls from its edge */
   .paper { background: #fff; box-shadow: 0 3px 16px rgba(0, 0, 0, .22); flex: none; }
@@ -134,7 +134,9 @@
 </style>
 </head>
 <body>
+<div class="opts" id="p-design"></div>
 <div class="opts" id="opts"></div>
+<div class="opts" id="p-save"></div>
 <div class="stage" id="stage">
   <div class="dbar" id="dbar"></div>
   <div class="rgrid">
@@ -564,6 +566,8 @@ function build() {
       HOST ? el('button', { class: 'btn primary', id: 'useCur', onclick: useCurrent, 'aria-pressed': String(HOST.usingOnPrint()), title: 'Print with this border, then go back (to the print window you came from, or the Schedule)' }, HOST.usingOnPrint() ? '✓ Use current' : 'Use current') : null,
       el('div', { class: 'note' }, 'Pictures are saved at the DPI chosen above the page.'),
       el('div', { class: 'note', id: 'saveNote' })));
+  // three panels of their own: the design + theme, the border settings, saving
+  $('#p-design').replaceChildren(o.querySelector('.otop')); $('#p-save').replaceChildren(o.querySelector('.ofoot'));
   $('#otbox').scrollTop = keep;
 }
 
@@ -1027,5 +1031,6 @@ if (HOST) hostStart();
 build(); buildPicker(); draw();
 </script>
 <script src="abd-dpi.js"></script>
+<script src="abd-dock.js"></script>
 </body>
 </html>
