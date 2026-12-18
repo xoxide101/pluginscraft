@@ -15,7 +15,8 @@
     pt: { name: 'Points (72 an inch)', short: 'pt', per: 72, major: [36, 72, 144, 288], subs: [2, 3, 2] },
     px: { name: 'Pixels (at the design’s DPI)', short: 'px', per: 0, major: [50, 100, 200, 500, 1000, 2000, 5000], subs: [2, 5] },
   };
-  const ZOOMS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
+  const ZOOMS = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 16];
+  const ZMAX = 16;   // 1600%
   const VKEY = 'abdcraft-view';
   const V = { zoom: 'fit', unit: 'infrac' };
   try { Object.assign(V, JSON.parse(localStorage.getItem(VKEY) || '{}')); } catch (e) { /* blocked */ }
@@ -46,12 +47,14 @@
     const view = $('#view'), p = $('#paper'), r = p.getBoundingClientRect(), vr = view.getBoundingClientRect();
     const ax = at ? at.x : vr.left + vr.width / 2, ay = at ? at.y : vr.top + vr.height / 2;
     const fx = (ax - r.left) / r.width, fy = (ay - r.top) / r.height;   // the point under the pointer stays put
-    V.zoom = z === 'fit' ? 'fit' : Math.max(0.1, Math.min(8, +z)); keepV(); draw();
+    V.zoom = z === 'fit' ? 'fit' : Math.max(0.1, Math.min(ZMAX, +z)); keepV(); draw();
     if (V.zoom !== 'fit') { const r2 = p.getBoundingClientRect(); view.scrollLeft += (r2.left + fx * r2.width) - ax; view.scrollTop += (r2.top + fy * r2.height) - ay; }
     rulers(); bar();
   }
   const curK = () => { const [W] = size(); return $('#paper').getBoundingClientRect().width / W || fitK; };
+  let lastPt = null;   // where the pointer last was over the page area: the keys zoom there
   function stepZoom(dir, at) {
+    at = at || lastPt;
     const k = curK(), list = dir > 0 ? ZOOMS.filter((z) => z > k * 1.01) : ZOOMS.filter((z) => z < k * 0.99).reverse();
     setZoom(list.length ? list[0] : k, at);
   }
@@ -128,7 +131,7 @@
     const c = $('#r-corner'); if (c) { c.innerHTML = `${UNITS[V.unit].short}<br>${dpi()}`; c.title = `Rulers in ${UNITS[V.unit].name.toLowerCase()} · the design is ${dpi()} DPI`; }
   }
   function showPointer(e) {
-    ptr = e ? { x: e.clientX, y: e.clientY } : null; rulers();
+    ptr = e ? { x: e.clientX, y: e.clientY } : null; lastPt = ptr; rulers();
     if (!readout) return;
     if (!e) { readout.textContent = ''; return; }
     const pr = $('#paper').getBoundingClientRect(), [W, H] = size(), u = UNITS[V.unit], pxIn = pr.width / (W / IN);
@@ -189,7 +192,26 @@
     const view = $('#view');
     view.addEventListener('scroll', () => rulers(), { passive: true });
     view.addEventListener('pointermove', showPointer); view.addEventListener('pointerleave', () => showPointer(null));
-    view.addEventListener('wheel', (e) => { if (!e.ctrlKey) return; e.preventDefault(); stepZoom(e.deltaY < 0 ? 1 : -1, { x: e.clientX, y: e.clientY }); }, { passive: false });
+    // Ctrl + wheel (or a trackpad pinch): smooth zoom into the point under the pointer
+    view.addEventListener('wheel', (e) => { if (!e.ctrlKey) return; e.preventDefault();
+      const k = curK(), d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY; setZoom(Math.max(0.1, Math.min(ZMAX, k * Math.exp(-d * 0.0022))), { x: e.clientX, y: e.clientY }); }, { passive: false });
+    // pan when zoomed in: drag the desk round the page, hold Space and drag, or drag with the middle button
+    let space = false, pan = null;
+    addEventListener('keydown', (e) => { if (e.code === 'Space' && !/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.target.tagName)) { if (!space) { space = true; view.style.cursor = 'grab'; } e.preventDefault(); } });
+    addEventListener('keyup', (e) => { if (e.code === 'Space') { space = false; view.style.cursor = ''; } });
+    view.addEventListener('pointerdown', (e) => {
+      const desk = !e.target.closest('#paper');
+      if (!(e.button === 1 || (e.button === 0 && (space || desk)))) return;
+      if (view.scrollWidth <= view.clientWidth && view.scrollHeight <= view.clientHeight) return;   // nothing to pan
+      e.preventDefault(); e.stopPropagation();
+      pan = { x: e.clientX, y: e.clientY, l: view.scrollLeft, t: view.scrollTop }; view.style.cursor = 'grabbing'; view.setPointerCapture(e.pointerId);
+    }, true);
+    view.addEventListener('pointermove', (e) => { if (!pan) return; view.scrollLeft = pan.l - (e.clientX - pan.x); view.scrollTop = pan.t - (e.clientY - pan.y); });
+    const endPan = () => { if (pan) { pan = null; view.style.cursor = space ? 'grab' : ''; } };
+    view.addEventListener('pointerup', endPan); view.addEventListener('pointercancel', endPan);
+    // double-click the desk: the whole page again
+    view.addEventListener('dblclick', (e) => { if (!e.target.closest('#paper')) setZoom('fit'); });
+    view.title = 'Ctrl + wheel: zoom where you point · drag the desk (or Space + drag) to move round · double-click the desk: whole page';
     window.addEventListener('resize', () => rulers());
     bar(); rebuildPanel(); draw();
   }

@@ -46,6 +46,12 @@
     box-shadow: 0 8px 26px rgba(20,30,50,.24); resize: both; min-width: 220px; min-height: 90px; }
   .fp.float.front { z-index: 61; }
   .fp.min { display: none; }
+  /* a snapped panel's inner edge (the one facing the page): drag it to set that side's width */
+  .fp-edge { position: absolute; top: 0; bottom: 0; width: 7px; cursor: ew-resize; z-index: 3; display: none; }
+  .fp.snapped .fp-edge { display: block; } .fp.snapped { resize: vertical; }
+  .fp[data-side="left"] .fp-edge { right: 0; } .fp[data-side="right"] .fp-edge { left: 0; }
+  .fp-edge:hover, .fp-edge.on { background: color-mix(in srgb, var(--acc) 45%, transparent); }
+  .wtip { position: fixed; z-index: 70; background: #1d2330; color: #fff; font: 600 11px system-ui; padding: 3px 7px; border-radius: 5px; pointer-events: none; display: none; }
   .fp.drag { opacity: .92; box-shadow: 0 18px 44px rgba(20,30,50,.42); outline: 2px solid var(--acc); outline-offset: 1px; z-index: 62; }
   .fp-hd { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 4px; background: color-mix(in srgb, var(--acc) 12%, #fff);
     border-bottom: 1px solid #e3e7ee; cursor: move; user-select: none; flex: none; touch-action: none; }
@@ -66,7 +72,8 @@
   stage.parentNode.insertBefore(main, stage); main.append(dockL, railL, stage, railR, dockR);
   const zoneL = mk('div', 'snapzone left'), zoneR = mk('div', 'snapzone right'), ghost = mk('div', 'ghost');
   zoneL.append(mk('span', '', 'Snap left')); zoneR.append(mk('span', '', 'Snap right'));
-  document.body.append(zoneL, zoneR, ghost);
+  const wtip = mk('div', 'wtip');
+  document.body.append(zoneL, zoneR, ghost, wtip);
 
   // the room the panels can float in: the middle row, between the bars
   const area = () => { const r = main.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
@@ -74,6 +81,7 @@
   const P = new Map(); let ready = false;
   const keep = () => {
     const o = {}; P.forEach((p, id) => { o[id] = { pref: p.pref, side: p.side, float: p.float, open: p.open, x: p.x, y: p.y, w: p.w, h: p.h, snapped: p.snapped }; });
+    o._sideW = SW;
     o._order = { left: [...dockL.children].map((e) => e.dataset.id), right: [...dockR.children].map((e) => e.dataset.id) };
     try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* full */ }
   };
@@ -92,6 +100,7 @@
   function place(p) {
     const f = p.frame;
     f.classList.toggle('min', !p.open); f.classList.toggle('float', !!p.float); f.classList.toggle('grow', !!p.grow);
+    f.classList.toggle('snapped', !!(p.float && p.snapped)); f.dataset.side = p.side;
     if (p.float) {
       clampFloat(p);
       if (f.parentNode !== document.body) document.body.append(f);
@@ -128,6 +137,8 @@
   // likes (pref) when there is room, the big ones (grow) take what is left; when there is not room they all scale
   // down together, so every one stays in sight on the screen there is
   const MINH = 96;
+  const SW = Object.assign({ left: 320, right: 292 }, saved._sideW || {});   // each side's width (snapped panels share it)
+  const stepW = (w) => Math.max(220, Math.min(520, Math.round(w / 10) * 10));
   function tile(sd) {
     const a = area(), ps = [...P.values()].filter((p) => p.side === sd && p.float && p.snapped && p.open).sort((u, v) => (u.y + u.h / 2) - (v.y + v.h / 2));
     if (!ps.length) return;
@@ -141,7 +152,7 @@
         big.forEach(([d, i]) => { hs[i] -= over * d / Math.max(1, room); }); }
     }
     let y = a.top;
-    ps.forEach((p, i) => { p.h = Math.round(hs[i]); p.y = Math.round(y); p.x = snapX(p); y += hs[i] + GAP; });
+    ps.forEach((p, i) => { p.w = SW[sd]; p.h = Math.round(hs[i]); p.y = Math.round(y); p.x = snapX(p); y += hs[i] + GAP; });
   }
   const tileAll = () => { tile('left'); tile('right'); };
 
@@ -158,14 +169,24 @@
     hd.append(mk('span', 'grip', '⠿'), mk('b', '', c.title), p.flip, p.pin, minB);
     const bd = mk('div', 'fp-bd');
     body.parentNode.insertBefore(f, body); bd.append(body); f.append(hd, bd);
-    f.classList.add('float'); document.body.append(f);   // out of the page's flow at once (placed properly below)
+    f.classList.add('float'); document.body.append(f);
+    // the width grip: the whole side takes the width, in steps of 10 px
+    const eg = mk('div', 'fp-edge'); eg.title = 'Drag to make this side’s panels wider or narrower (they all take the same width)'; f.append(eg);
+    eg.onpointerdown = (e) => {
+      if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); eg.classList.add('on'); document.body.style.cursor = 'ew-resize';
+      const mv = (ev) => { const r = f.getBoundingClientRect(); SW[p.side] = stepW(p.side === 'left' ? ev.clientX - r.left : r.right - ev.clientX);
+        tile(p.side); P.forEach((q) => { if (q.side === p.side) place(q); });
+        Object.assign(wtip.style, { display: 'block', left: ev.clientX + 12 + 'px', top: ev.clientY + 12 + 'px' }); wtip.textContent = SW[p.side] + ' px wide'; };
+      const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); eg.classList.remove('on'); document.body.style.cursor = ''; wtip.style.display = 'none'; all(); };
+      addEventListener('pointermove', mv); addEventListener('pointerup', up);
+    };   // out of the page's flow at once (placed properly below)
     p.frame = f;
     p.tabEl = mk('button', 'etab', c.tab); p.tabEl.type = 'button'; p.tabEl.style.setProperty('--acc', c.accent);
     p.tabEl.title = `Open ${c.title} (${c.tip.toLowerCase()})`;
     p.tabEl.onclick = () => { p.open = true; all(); };
     f.addEventListener('pointerdown', () => { P.forEach((q) => q.frame.classList.toggle('front', q === p)); }, true);
     // a floating panel's size, as you pull its corner
-    new ResizeObserver(() => { if (ready && p.float && p.open && !f.classList.contains('drag')) { const r = f.getBoundingClientRect(); if (r.width > 0 && (Math.abs(r.width - p.w) > 1 || Math.abs(r.height - p.h) > 1)) { p.w = Math.round(r.width); p.h = Math.round(r.height); if (p.snapped) p.pref = p.h; keepSoon(); clearTimeout(p.rT); p.rT = setTimeout(p.snapped ? all : makeRoom, 250); } } }).observe(f);
+    new ResizeObserver(() => { if (ready && p.float && p.open && !f.classList.contains('drag')) { const r = f.getBoundingClientRect(); if (r.width > 0 && (Math.abs(r.width - p.w) > 1 || Math.abs(r.height - p.h) > 1)) { p.w = Math.round(r.width); p.h = Math.round(r.height); if (p.snapped) { p.pref = p.h; SW[p.side] = stepW(p.w); } keepSoon(); clearTimeout(p.rT); p.rT = setTimeout(p.snapped ? all : makeRoom, 250); } } }).observe(f);
     // drag by the title bar
     hd.onpointerdown = (e) => {
       if (e.button !== 0) return;

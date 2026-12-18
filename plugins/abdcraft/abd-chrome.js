@@ -230,7 +230,7 @@
   // ---- the status bar
   const st = { name: E('b'), paper: E('span', { class: 'it', title: 'The paper' }), dpi: E('span', { class: 'it', title: 'The design’s DPI and the page in pixels at it' }), ptr: E('span', { class: 'ptr', title: 'Where the pointer is on the page' }) };
   const zr = E('input', { type: 'range', min: '0', max: '100', title: 'Zoom', 'aria-label': 'Zoom' }), zp = E('span', { class: 'zp' });
-  const Z0 = Math.log(0.1), Z1 = Math.log(8); const toR = (k) => Math.round((Math.log(k) - Z0) / (Z1 - Z0) * 100), fromR = (r) => Math.exp(Z0 + (Z1 - Z0) * r / 100);
+  const Z0 = Math.log(0.1), Z1 = Math.log(16); const toR = (k) => Math.round((Math.log(k) - Z0) / (Z1 - Z0) * 100), fromR = (r) => Math.exp(Z0 + (Z1 - Z0) * r / 100);
   zr.addEventListener('input', () => { V().zoom(+fromR(+zr.value).toFixed(3)); });
   const status = E('footer', { id: 'abd-status' }, st.name, st.paper, st.dpi, E('span', { class: 'sp' }), st.ptr, E('span', { class: 'sp' }),
     E('button', { type: 'button', title: 'Zoom out (Ctrl+−)', onclick: () => run('z.out') }, '−'), zr, E('button', { type: 'button', title: 'Zoom in (Ctrl+=)', onclick: () => run('z.in') }, '+'), zp,
