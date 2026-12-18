@@ -198,6 +198,6 @@
   });
 
   T().forEach(loadFont);
-  window.ABD_text = { pick, edit, get picked() { return tc; }, list: () => T() };
+  window.ABD_text = { pick, edit, boxes: (W, H) => T().map((t) => box(t, W, H)), get picked() { return tc; }, list: () => T() };
   ABD.update();
 })();

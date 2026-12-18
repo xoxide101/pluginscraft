@@ -146,6 +146,7 @@
     <div class="rc"></div><canvas id="r-bottom"></canvas><div class="rc"></div>
   </div>
 </div>
+<div class="opts" id="p-info"></div>
 <div class="pick" id="anchors"></div>
 <div class="pick" id="pick"></div>
 <script src="abd-host.js"></script>
@@ -468,6 +469,7 @@ function drawSvg(W, H, screen) {
   S.stk.forEach((t, i) => { const b = iconAt(t.id, t.fx * W, t.fy * H, t.size, t.rot || 0); out += screen && drag && drag.kind === 'stk' && drag.i === i && drag.out ? `<g opacity=".3">${b}</g>` : b; });
   if (window.ABD_textSvg) out += ABD_textSvg(W, H, screen);   // text boxes (abd-text.js)
   if (screen) out += marks(W, H);
+  if (screen && window.ABD_overlay) out += ABD_overlay(W, H);   // guides and measurements (abd-measure.js)
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W / IN}in" height="${H / IN}in" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#fff"/>${out}</svg>`;
 }
 // on screen only: the room the border may use, the points while dragging, the chosen picture's box
@@ -1043,5 +1045,6 @@ build(); buildPicker(); draw();
 <script src="abd-chrome.js"></script>
 <script src="fonts/fonts-list.js"></script>
 <script src="abd-text.js"></script>
+<script src="abd-measure.js"></script>
 </body>
 </html>

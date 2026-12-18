@@ -1,0 +1,175 @@
+// ABDCraft guides, measurements and the Info panel (after PressCraft's measurement overlay, for every object we use):
+// · margins: the printer margin, the room line, and for the border on each side (top, bottom, left, right) its CENTRE line,
+//   with a band in its own colour showing how far the border reaches either side of that centre line, all measured;
+// · objects (spot pictures, placed pictures, text): each one's box, centre anchor and 9 anchor points; the one picked
+//   (or under the pointer) gets its gaps to the page edges and to the margin drawn and measured;
+// · the Info panel (like Photoshop's): pointer, the object's anchors and gaps, the border band per side; copy as text.
+// On screen only: never saved or printed.
+(() => {
+  'use strict';
+  const KEY = 'abdcraft-measure';
+  let M = { on: true, guides: true, objs: true, band: true };
+  try { Object.assign(M, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* defaults */ }
+  const keepM = () => { try { localStorage.setItem(KEY, JSON.stringify(M)); } catch { /* full */ } };
+  const U = () => window.ABD_units;
+  // a length (design units) in the chosen unit; inch fractions to the nearest 1/16
+  function fmt(d) {
+    const u = U(), inches = d / IN;
+    if (window.ABD_view && ABD_view.unit === 'infrac') { const s = inches < 0 ? '−' : '', a = Math.abs(inches), w = Math.floor(a + 1e-9), n = Math.round((a - w) * 16);
+      if (n === 16) return `${s}${w + 1}″`; if (!n) return `${s}${w}″`; let nu = n, de = 16; while (nu % 2 === 0) { nu /= 2; de /= 2; } return `${s}${w ? w + ' ' : ''}${nu}/${de}″`; }
+    return `${(+u.to(inches).toFixed(u.dec)).toLocaleString()} ${u.short}`;
+  }
+  const pxOf = (d) => Math.round(d / IN * docDpi());
+
+  // ---- every object on the page: {kind, name, x, y, w, h} in design units
+  function objects(W, H) {
+    const out = [];
+    try {
+      points(frame(W, H, 0)).forEach((p, j) => { if (!ICONS[ptId(j, p)]) return; const q = ptSpot(W, H, j), s = q.sz;   // ptSpot runs fitted itself: sizes as drawn
+        out.push({ kind: 'spot', j, name: `Spot ${ptName(j)}`, x: q.x - s / 2, y: q.y - s / 2, w: s, h: s }); });
+    } catch { /* engine busy */ }
+    (S.stk || []).forEach((t, i) => out.push({ kind: 'stk', i, name: `Placed picture ${i + 1}`, x: t.fx * W - t.size / 2, y: t.fy * H - t.size / 2, w: t.size, h: t.size }));
+    if (window.ABD_text) ABD_text.boxes(W, H).forEach((b, i) => out.push({ kind: 'txt', i, name: `Text ${i + 1}: “${String(S.txt[i].text).split('\n')[0].slice(0, 24)}”`, ...b }));
+    return out;
+  }
+  function ptName(j) { const P = points(frame(1000, 1300, 0)); let c = 0, m = 0, o = 0, n = ''; P.forEach((p, i) => { if (p.k === 'c') c++; else if (p.k === 'm') m++; else o++; if (i === j) n = p.k === 'c' ? 'C' + c : p.k === 'm' ? 'M' + m : 'O' + o; }); return n; }
+  const ANCH = [['TL', 0, 0], ['T', 0.5, 0], ['TR', 1, 0], ['L', 0, 0.5], ['C', 0.5, 0.5], ['R', 1, 0.5], ['BL', 0, 1], ['B', 0.5, 1], ['BR', 1, 1]];
+  const ANAME = { TL: 'Top left', T: 'Top middle', TR: 'Top right', L: 'Left middle', C: 'Centre', R: 'Right middle', BL: 'Bottom left', B: 'Bottom middle', BR: 'Bottom right' };
+
+  // ---- the border band on each side: its outer and inner reach and the centre line between (design units from that edge)
+  function band(W, H) {
+    try { return fitted(() => { const r = reach(), line = S.margin * IN + SHIFT, o = line - r.out, i = line + r.inn; return { outer: o, inner: i, centre: (o + i) / 2, width: i - o }; }); } catch { return null; }
+  }
+
+  // the picked object, or the one under the pointer
+  let hover = null, ptr = null;
+  function focusObj(W, H, list) {
+    if (window.ABD_text && ABD_text.picked >= 0) return list.find((o) => o.kind === 'txt' && o.i === ABD_text.picked);
+    if (typeof cur === 'number' && cur >= 0) return list.find((o) => o.kind === 'stk' && o.i === cur);
+    return hover ? list.find((o) => o.kind === hover.kind && (o.i === hover.i && o.j === hover.j)) : null;
+  }
+
+  // ---- drawn over the page (index.html calls this after its own marks)
+  window.ABD_overlay = (W, H) => {
+    if (!M.on) return '';
+    const k = $('#paper').getBoundingClientRect().width / W || 1, u = 1 / k, fs = 10.5 * u;
+    const lbl = (x, y, t, col, anchor = 'middle') => `<text x="${x}" y="${y}" font-size="${fs}" font-family="system-ui,sans-serif" font-weight="700" text-anchor="${anchor}" fill="${col}" stroke="#fff" stroke-width="${fs * 0.32}" paint-order="stroke">${t}</text>`;
+    const ln = (x1, y1, x2, y2, col, dash = '') => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${u}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
+    let o = '';
+    if (M.guides) {
+      const m = S.margin * IN;
+      // the printer margin, and the page's own centre lines
+      o += `<rect x="${m}" y="${m}" width="${W - 2 * m}" height="${H - 2 * m}" fill="none" stroke="#0e7490" stroke-width="${u}" stroke-dasharray="${6 * u} ${3 * u}"/>`;
+      o += ln(W / 2, 0, W / 2, H, '#94a3b8', `${2 * u} ${4 * u}`) + ln(0, H / 2, W, H / 2, '#94a3b8', `${2 * u} ${4 * u}`);
+      o += lbl(m + 4 * u, H * 0.3, `margin ${fmt(m)}`, '#0e7490', 'start');
+      const b = M.band && band(W, H);
+      if (b) {
+        // the band (amber) between the border's outer and inner reach, each side; its centre line (magenta) on top, bottom, left, right
+        const { outer: a, inner: i, centre: c } = b;
+        o += `<path d="M${a} ${a}H${W - a}V${H - a}H${a}Z M${i} ${i}V${H - i}H${W - i}V${i}Z" fill="#f59e0b" fill-opacity=".13" fill-rule="evenodd"/>`;
+        o += `<rect x="${a}" y="${a}" width="${W - 2 * a}" height="${H - 2 * a}" fill="none" stroke="#d97706" stroke-width="${u}" stroke-dasharray="${3 * u} ${2 * u}"/>`;
+        o += `<rect x="${i}" y="${i}" width="${W - 2 * i}" height="${H - 2 * i}" fill="none" stroke="#d97706" stroke-width="${u}" stroke-dasharray="${3 * u} ${2 * u}"/>`;
+        o += `<rect x="${c}" y="${c}" width="${W - 2 * c}" height="${H - 2 * c}" fill="none" stroke="#db2777" stroke-width="${1.4 * u}" stroke-dasharray="${10 * u} ${3 * u} ${2 * u} ${3 * u}"/>`;
+        // measured at the middle of each side: edge → outer reach → centre line → inner reach
+        const tick = (x1, y1, x2, y2, t, tx, ty, an, col) => ln(x1, y1, x2, y2, col) + lbl(tx, ty, t, col, an);
+        const mx = W * 0.62, my = H * 0.62, L = 2 * u;
+        o += tick(mx, 0, mx, a, fmt(a), mx + 4 * u, a / 2 + 3 * u, 'start', '#0e7490');
+        o += tick(mx - 8 * u, a, mx - 8 * u, i, `band ${fmt(i - a)}`, mx - 12 * u, (a + i) / 2 + 3 * u, 'end', '#b45309');
+        o += lbl(mx + 4 * u, c + 3 * u, `centre ${fmt(c)}`, '#db2777', 'start');
+        o += tick(0, my, a, my, fmt(a), L, my - 5 * u, 'start', '#0e7490');
+        o += tick(a, my + 8 * u, i, my + 8 * u, `band ${fmt(i - a)}`, Math.max(L, a), my + 20 * u, 'start', '#b45309');
+        o += lbl(c + 3 * u, my - 16 * u, `centre ${fmt(c)}`, '#db2777', 'start');
+      }
+    }
+    if (M.objs) {
+      const list = objects(W, H), f = focusObj(W, H, list);
+      const col = { spot: '#db2777', stk: '#8e4ec6', txt: '#2453c7' };
+      list.forEach((b) => { const cx = b.x + b.w / 2, cy = b.y + b.h / 2, cs = Math.min(b.w, b.h) * 0.14, cc = col[b.kind];
+        o += `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="none" stroke="${cc}" stroke-opacity=".55" stroke-width="${u}" stroke-dasharray="${2 * u} ${2 * u}"/>`;
+        o += `<path d="M${cx - cs} ${cy}H${cx + cs}M${cx} ${cy - cs}V${cy + cs}" stroke="${cc}" stroke-width="${u}"/>`; });
+      if (f) {
+        const cx = f.x + f.w / 2, cy = f.y + f.h / 2, m = S.margin * IN, c = '#c2410c';
+        ANCH.forEach(([, ax, ay]) => { const x = f.x + f.w * ax, y = f.y + f.h * ay, s = 3 * u;
+          o += `<rect x="${x - s}" y="${y - s}" width="${2 * s}" height="${2 * s}" fill="${ax === 0.5 && ay === 0.5 ? c : '#fff'}" stroke="${c}" stroke-width="${u}"/>`; });
+        o += ln(0, cy, f.x, cy, c, `${4 * u} ${2 * u}`) + lbl(f.x / 2, cy - 5 * u, fmt(f.x), c);
+        o += ln(f.x + f.w, cy, W, cy, c, `${4 * u} ${2 * u}`) + lbl((f.x + f.w + W) / 2, cy - 5 * u, fmt(W - f.x - f.w), c);
+        o += ln(cx, 0, cx, f.y, c, `${4 * u} ${2 * u}`) + lbl(cx + 5 * u, f.y / 2, fmt(f.y), c, 'start');
+        o += ln(cx, f.y + f.h, cx, H, c, `${4 * u} ${2 * u}`) + lbl(cx + 5 * u, (f.y + f.h + H) / 2, fmt(H - f.y - f.h), c, 'start');
+        o += lbl(cx, f.y + f.h + 14 * u, `${fmt(f.w)} × ${fmt(f.h)}`, c);
+        void m;
+      }
+    }
+    return o;
+  };
+
+  // ---- the Info panel
+  const box = $('#p-info');
+  const E = (t, a, ...k) => { const e = document.createElement(t); for (const n in a || {}) { const v = a[n]; if (v == null) continue; if (n.startsWith('on')) e.addEventListener(n.slice(2), v); else e.setAttribute(n, v); } e.append(...k.flat().filter((x) => x != null)); return e; };
+  const st = E('style', {}, `#p-info{font:12px system-ui;padding:6px 8px;overflow:auto}#p-info .ig{display:flex;flex-wrap:wrap;gap:4px 10px;margin:2px 0 6px}#p-info label{display:flex;gap:3px;align-items:center;font-size:11.5px}
+    #p-info h4{margin:8px 0 3px;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:#0e7490;display:flex;gap:6px;align-items:center}#p-info h4 i{font-style:normal;flex:1}
+    #p-info table{border-collapse:collapse;width:100%}#p-info td{padding:1px 3px;border-bottom:1px solid #eef0f4;white-space:nowrap}#p-info td:first-child{color:#5b6478}#p-info td+td{text-align:right;font-variant-numeric:tabular-nums}
+    #p-info .px{color:#8a93a5;font-size:10.5px}#p-info button{font:11px system-ui;padding:1px 7px;border:1px solid #c9cedb;border-radius:5px;background:#fff;cursor:pointer}#p-info .none{color:#8a93a5;font-style:italic}`);
+  document.head.append(st);
+  const chk = (key, label, tip) => E('label', { title: tip }, E('input', { type: 'checkbox', ...(M[key] ? { checked: '' } : {}), onchange: (e) => { M[key] = e.target.checked; keepM(); draw(); paint(); } }), label);
+  const rows = (list) => E('table', {}, list.map(([k, v, p]) => E('tr', {}, E('td', {}, k), E('td', {}, v, p != null ? E('span', { class: 'px' }, ` · ${p} px`) : null))));
+  let lastText = '';
+  function paint() {
+    if (!box) return;
+    const [W, H] = size(), list = objects(W, H), f = focusObj(W, H, list), b = band(W, H), m = S.margin * IN;
+    const parts = [E('div', { class: 'ig' }, chk('on', 'Show on the page', 'Guides and measurements on the page (never printed)'), chk('guides', 'Margins', 'The printer margin and the page’s centre lines'),
+      chk('band', 'Border band', 'The border’s centre line on each side, and how far it reaches either side of it'), chk('objs', 'Objects', 'Every object’s box and centre; the picked one measured'))];
+    const txt = [];
+    parts.push(E('h4', {}, E('i', {}, 'Pointer'), E('span', { class: 'px', title: 'The design’s resolution' }, `${docDpi()} DPI`)));
+    if (ptr) { const r = [['X', fmt(ptr.x), pxOf(ptr.x)], ['Y', fmt(ptr.y), pxOf(ptr.y)]]; parts.push(rows(r)); txt.push(`Pointer X ${fmt(ptr.x)}, Y ${fmt(ptr.y)}`); }
+    else parts.push(E('div', { class: 'none' }, 'Move over the page.'));
+    parts.push(E('h4', {}, E('i', {}, f ? f.name : 'Object')));
+    if (f) {
+      const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
+      const r = [['Size W × H', `${fmt(f.w)} × ${fmt(f.h)}`], ['Centre anchor', `${fmt(cx)}, ${fmt(cy)}`, `${pxOf(cx)}, ${pxOf(cy)}`],
+        ['Gap to page L / R', `${fmt(f.x)} / ${fmt(W - f.x - f.w)}`], ['Gap to page T / B', `${fmt(f.y)} / ${fmt(H - f.y - f.h)}`],
+        ['Gap to margin L / R', `${fmt(f.x - m)} / ${fmt(W - m - f.x - f.w)}`], ['Gap to margin T / B', `${fmt(f.y - m)} / ${fmt(H - m - f.y - f.h)}`]];
+      parts.push(rows(r));
+      parts.push(E('h4', {}, E('i', {}, 'Anchor points')));
+      const ar = ANCH.map(([n, ax, ay]) => [E('abbr', { title: ANAME[n] }, n), `${fmt(f.x + f.w * ax)}, ${fmt(f.y + f.h * ay)}`]);
+      parts.push(rows(ar));
+      txt.push(f.name, ...r.map((x) => `${x[0]}: ${x[1]}`), ...ANCH.map(([n, ax, ay]) => `${ANAME[n]}: ${fmt(f.x + f.w * ax)}, ${fmt(f.y + f.h * ay)}`));
+    } else parts.push(E('div', { class: 'none' }, 'Pick a picture or text, or point at one.'));
+    parts.push(E('h4', {}, E('i', {}, 'Margins and border band (each side)')));
+    const br = [['Printer margin', fmt(m), pxOf(m)]];
+    if (S.use !== 'free') br.push(['Room for the border', fmt(S.room * IN)]);
+    if (b) br.push(['Border reaches from', fmt(b.outer), pxOf(b.outer)], ['Border centre line', fmt(b.centre), pxOf(b.centre)], ['Border reaches to', fmt(b.inner), pxOf(b.inner)],
+      ['Band width', fmt(b.width), pxOf(b.width)], ['Either side of centre', fmt(b.width / 2)], ['Outer reach to margin', fmt(b.outer - m)]);
+    parts.push(rows(br)); txt.push(...br.map((x) => `${x[0]}: ${x[1]}`));
+    parts.push(E('div', { style: 'margin-top:6px' }, E('button', { type: 'button', title: 'Copy all of this as text', onclick: async (e) => { try { await navigator.clipboard.writeText(lastText); e.target.textContent = 'Copied'; setTimeout(() => { e.target.textContent = 'Copy'; }, 1200); } catch { e.target.textContent = 'Blocked'; } } }, 'Copy')));
+    lastText = txt.join('\n');
+    box.replaceChildren(...parts);
+  }
+
+  // follow the pointer (what is under it) and every redraw
+  let rq = 0; const soon = () => { if (!rq) rq = requestAnimationFrame(() => { rq = 0; paint(); }); };
+  $('#paper').addEventListener('pointermove', (e) => {
+    const p = toPage(e); ptr = { x: p.x, y: p.y };
+    const list = objects(p.W, p.H); let h = null;
+    for (let n = list.length - 1; n >= 0; n--) { const b = list[n]; if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) { h = b; break; } }
+    const same2 = (a, c) => (!a && !c) || (a && c && a.kind === c.kind && a.i === c.i && a.j === c.j);
+    if (!same2(h, hover)) { hover = h; if (M.on && M.objs) draw(); }
+    soon();
+  });
+  $('#paper').addEventListener('pointerleave', () => { ptr = null; if (hover) { hover = null; if (M.on) draw(); } soon(); });
+  if (window.ABD) ABD.onUpdate(soon);
+  const was = window.ABD_after; window.ABD_after = () => { if (was) was(); soon(); };
+
+  // commands: a View toggle and ribbon buttons
+  if (window.ABD) {
+    ABD.icons.ruler = 'M3 17l14-14 4 4-14 14zM7 13l2 2M10 10l2 2M13 7l2 2';
+    ABD.icons.info = 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v6M12 7.5v.5';
+    ABD.addCmd('m.show', { l: 'Guides & measurements', i: 'ruler', key: 'Ctrl+;', tip: 'Margins, the border’s centre lines and band, and every object’s anchors and gaps (on screen only)', run: () => { M.on = !M.on; keepM(); draw(); paint(); }, on: () => M.on });
+    ABD.addCmd('m.band', { l: 'Border band', i: 'ruler', tip: 'The border’s centre line on each side and how far it reaches either side', run: () => { M.band = !M.band; keepM(); draw(); paint(); }, on: () => M.band });
+    ABD.addCmd('pn.info', { l: 'Info', i: 'info', tip: 'The Info panel: pointer, anchors, gaps, margins', run: () => window.ABD_panels && ABD_panels.open('info', true) });
+    ABD.addMenuItem('View', 'm.show', 0); ABD.addMenuItem('View', 'pn.info', 1);
+    addEventListener('keydown', (e) => { if (e.ctrlKey && e.key === ';') { e.preventDefault(); ABD.run('m.show'); } });
+    ABD.addTab('measure', 'Measure', [['Show', ['m.show:big', 'm.band']], ['Panels', ['pn.info:big']]], 'page');
+  }
+  window.ABD_measure = { objects: () => { const [W, H] = size(); return objects(W, H); }, band: () => { const [W, H] = size(); return band(W, H); }, text: () => lastText, state: M };
+  paint(); draw();
+})();

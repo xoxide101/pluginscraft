@@ -10,6 +10,7 @@
     { id: 'design', el: '#p-design', title: 'Design', tab: 'Design', side: 'left', accent: '#2453c7', grow: 0, w: 320, h: 196, tip: 'Your designs and the theme' },
     { id: 'border', el: '#opts', title: 'Border settings', tab: 'Border', side: 'left', accent: '#12a594', grow: 1, w: 320, h: 0, tip: 'Page, lines, shape, spots and flow' },
     { id: 'save', el: '#p-save', title: 'Save & print', tab: 'Save', side: 'left', accent: '#d97706', grow: 0, w: 320, h: 158, tip: 'Save as SVG, PDF or a picture; use on the printout' },
+    { id: 'info', el: '#p-info', title: 'Info', tab: 'Info', side: 'right', accent: '#0891b2', grow: 0, w: 292, h: 300, tip: 'Pointer, anchor points and gaps of the picked object, margins and the border band (like Photoshop’s Info)' },
     { id: 'anchors', el: '#anchors', title: 'Anchor points', tab: 'Anchors', side: 'right', accent: '#db2777', grow: 0, w: 292, h: 330, tip: 'Where pictures go: the 16 spots, flowing along, placed' },
     { id: 'pictures', el: '#pick', title: 'Pictures', tab: 'Pictures', side: 'right', accent: '#8e4ec6', grow: 1, w: 292, h: 0, tip: 'The pictures to put on the anchor points' },
   ];
