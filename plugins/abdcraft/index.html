@@ -23,7 +23,15 @@
   .val { min-width: 30px; text-align: right; color: var(--muted); font-size: 11px; }
   .btn { font: inherit; padding: 5px 10px; border: 1px solid #c9cedb; border-radius: 6px; background: #fff; cursor: pointer; }
   .btn.primary { background: #2453c7; border-color: #2453c7; color: #fff; font-weight: 600; }
-  .view { overflow: auto; display: flex; align-items: center; justify-content: center; padding: 22px; }
+  .stage { display: grid; grid-template-rows: auto 1fr; min-width: 0; min-height: 0; }
+  .dbar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 10px; background: #fff; border-bottom: 1px solid var(--line); }
+  .dbar label { margin: 0; } .dbar label > span:first-child { min-width: 0; font-weight: 600; } .dbar select { flex: none; }
+  .dbar .btn { padding: 3px 9px; } .dinfo { color: var(--muted); font-size: 12px; } .dread { margin-left: auto; font: 12px ui-monospace, Consolas, monospace; color: #2453c7; min-width: 230px; text-align: right; }
+  .rgrid { display: grid; grid-template-columns: 22px 1fr 22px; grid-template-rows: 22px 1fr 22px; min-width: 0; min-height: 0; background: #20262f; }
+  .rgrid canvas { width: 100%; height: 100%; display: block; }
+  .rc { background: #20262f; color: #a3adbb; font: 600 8px/1.05 system-ui; display: grid; place-items: center; text-align: center; }
+  .view { overflow: auto; display: flex; padding: 22px; background: var(--bg); min-width: 0; min-height: 0; }
+  .view .paper { margin: auto; }   /* centred, and a page bigger than the view still scrolls from its edge */
   .paper { background: #fff; box-shadow: 0 3px 16px rgba(0, 0, 0, .22); flex: none; }
   .paper svg { display: block; width: 100%; height: 100%; }
   .gallery { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 6px; }
@@ -126,7 +134,14 @@
 </head>
 <body>
 <div class="opts" id="opts"></div>
-<div class="view" id="view"><div class="paper" id="paper"></div></div>
+<div class="stage" id="stage">
+  <div class="dbar" id="dbar"></div>
+  <div class="rgrid">
+    <div class="rc" id="r-corner" title="Ruler units">in</div><canvas id="r-top"></canvas><div class="rc"></div>
+    <canvas id="r-left"></canvas><div class="view" id="view"><div class="paper" id="paper"></div></div><canvas id="r-right"></canvas>
+    <div class="rc"></div><canvas id="r-bottom"></canvas><div class="rc"></div>
+  </div>
+</div>
 <div class="pick" id="pick"></div>
 <script src="abd-host.js"></script>
 <script src="border_icons.js"></script>
@@ -249,7 +264,7 @@ const USES = [['free', 'Any page (no limit)', 0], ['calendar', 'ShiftCraft month
 
 // ---------------- settings ----------------
 const S = { paper: 'letter', orient: 'portrait', theme: 'halloween', margin: 0.42, weight: 1.6, gap: 5, dash: 'solid', amp: 7, waves: 2, offPos: 25, bw: false, showPts: false,
-  rCorner: 22, rCenter: 18, rOff: 12, szCorner: 44, szCenter: 34, szOff: 24, szFlow: 24, use: 'free', room: 0.5, size: 100, slim: 100, pt: {}, stk: [], own: {} };
+  rCorner: 22, rCenter: 18, rOff: 12, szCorner: 44, szCenter: 34, szOff: 24, szFlow: 24, use: 'free', room: 0.5, size: 100, slim: 100, pt: {}, stk: [], own: {}, dpi: 300 };
 const BASE = JSON.parse(JSON.stringify(S)); // every setting's own default (a theme's values come first)
 const STK = 40; // a placed picture's starting size
 const themeVals = (k) => { const t = THEMES[k]; return { lines: t.lines, color: t.color, accent: t.accent, shape: t.shape, waves: t.waves || 2, corner: t.corner, center: t.center, off: t.off, icCorner: t.ic.corner, icCenter: t.ic.center, icOff: t.ic.off, flow: t.flow, list: t.list.join(',') }; };
@@ -536,7 +551,7 @@ function build() {
       el('button', { class: 'btn', onclick: () => saveOut('png'), title: 'A PNG picture at the resolution below (it keeps its DPI, so it prints at the paper’s size)' }, 'Save as image'),
       el('button', { class: 'btn', onclick: () => resetAll(), title: 'Every setting and picture back to the theme’s (placed pictures stay)' }, 'All back to theme'),
       HOST ? el('button', { class: 'btn primary', id: 'useCur', onclick: useCurrent, 'aria-pressed': String(HOST.usingOnPrint()), title: 'Print with this border, then go back (to the print window you came from, or the Schedule)' }, HOST.usingOnPrint() ? '✓ Use current' : 'Use current') : null,
-      el('label', { class: 'dpi' }, el('span', {}, 'Resolution'), (() => { const s = el('select', { 'aria-label': 'Resolution', onchange: () => { outDpi = +s.value; try { localStorage.setItem('border-lab-dpi', s.value); } catch (e) { /* blocked */ } } }, [150, 300, 600, 1200].map((d) => el('option', { value: d, ...(d === outDpi ? { selected: '' } : {}) }, d + ' DPI' + (d === 300 ? ' (print)' : '')))); return s; })()),
+      el('div', { class: 'note' }, 'Pictures are saved at the DPI chosen above the page.'),
       el('div', { class: 'note', id: 'saveNote' })));
   $('#otbox').scrollTop = keep;
 }
@@ -554,7 +569,7 @@ function hostStart() {
   const b = HOST.get(); let d = b.designs.find((x) => x.id === b.current) || b.designs[0];
   if (!d) { d = { id: newId(), name: 'My border', s: designOf() }; b.designs.push(d); b.current = d.id; HOST.put(b); }
   if (b.current !== d.id) { b.current = d.id; HOST.put(b); }
-  S.orient = 'landscape'; loadDesign(d);
+  S.paper = 'letter'; S.orient = 'portrait'; loadDesign(d);
   const u = HOST.opener && HOST.opener(); if (u && USES.some((x) => x[0] === u) && S.use !== u) { S.use = u; S.room = USES.find((x) => x[0] === u)[2] || S.room; }
 }
 function keepNow() { if (!HOST || !design) return; const b = HOST.get(), i = b.designs.findIndex((x) => x.id === design.id); design.s = designOf(); if (i >= 0) b.designs[i] = design; else b.designs.push(design); b.current = design.id; HOST.put(b); }
@@ -931,7 +946,7 @@ function onPaperHover(e) {
 function size() { const [a, b] = PAPERS[S.paper]; return S.orient === 'landscape' ? [b * IN, a * IN] : [a * IN, b * IN]; }
 function draw() {
   keepSoon();
-  const [W, H] = size(), view = $('#view'), k = Math.min((view.clientWidth - 44) / W, (view.clientHeight - 44) / H);
+  const [W, H] = size(), view = $('#view'), k = window.ABD_k ? ABD_k(W, H, view) : Math.min((view.clientWidth - 44) / W, (view.clientHeight - 44) / H);
   const p = $('#paper'); p.style.width = W * k + 'px'; p.style.height = H * k + 'px'; p.innerHTML = drawSvg(W, H, true);
   const n = $('#fitNote');
   if (n) { const f = fitted((t, fit) => fit), small = smallestPic();
@@ -940,9 +955,10 @@ function draw() {
     n.classList.toggle('warn', !!small && small < 0.2); }
   markChg();
   if (tilesBw !== null && tilesBw !== S.bw) { fillGrid(); fillStrip(); fillMap(); }
+  if (window.ABD_after) ABD_after();
 }
 // ---------------- saving: SVG (vector), PDF and PNG at a resolution, every paper size ----------------
-let outDpi = 300; try { outDpi = +localStorage.getItem('border-lab-dpi') || 300; } catch (e) { /* blocked */ }
+const outDpiF = () => (window.docDpi ? docDpi() : 300);   // the design's DPI (the bar above the page)
 const outName = () => `${HOST && design ? design.name : 'border ' + THEMES[S.theme].name} ${(PAPER_NAMES[S.paper] || S.paper).split(' ')[0]} ${S.orient}`.replace(/[\\/:*?"<>|]+/g, ' ');
 function download(blob, name) { const n = new Date(), q = (x) => String(x).padStart(2, '0'); name = name.replace(/(\.[a-z0-9]{1,5})$/i, (ext) => ` v${n.getFullYear()}.${q(n.getMonth() + 1)}.${q(n.getDate())}.${q(n.getHours())}.${q(n.getMinutes())}.${q(n.getSeconds())}${ext}`); const a = el('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
 const saveNote = (t) => { const n = $('#saveNote'); if (n) n.textContent = t; };
@@ -980,11 +996,15 @@ function pdfOfJpeg(bytes, wPx, hPx, wIn, hIn) {
 async function saveOut(kind) {
   saveNote('Making the file…');
   try {
-    const { c, dpi } = await pagePicture(kind === 'pdf' ? Math.min(outDpi, 600) : outDpi), [W, H] = size();
+    if (kind === 'png' && window.ABD_bigPng) {
+      const d = outDpiF(), r = await ABD_bigPng(d, (f) => saveNote(`Making the ${d} DPI picture… ${Math.round(f * 100)}%`));
+      download(r.blob, outName() + '.png'); saveNote(`Saved as PNG: ${r.pw.toLocaleString()} × ${r.ph.toLocaleString()} pixels, ${d} DPI (${(r.blob.size / 1048576).toFixed(1)} MB).`); return;
+    }
+    const { c, dpi } = await pagePicture(kind === 'pdf' ? Math.min(outDpiF(), 600) : outDpiF()), [W, H] = size();
     const blob = await new Promise((r) => c.toBlob(r, kind === 'pdf' ? 'image/jpeg' : 'image/png', 0.95)), bytes = new Uint8Array(await blob.arrayBuffer());
     if (kind === 'pdf') download(pdfOfJpeg(bytes, c.width, c.height, W / IN, H / IN), outName() + '.pdf');
     else download(new Blob([pngWithDpi(bytes, dpi)], { type: 'image/png' }), outName() + '.png');
-    saveNote(`Saved as ${kind === 'pdf' ? 'PDF' : 'PNG'}: ${c.width.toLocaleString()} × ${c.height.toLocaleString()} pixels, ${dpi} DPI` + (dpi < (kind === 'pdf' ? Math.min(outDpi, 600) : outDpi) - 1 ? ' (the most this browser can make at this paper size; Save as SVG is sharp at any size)' : kind === 'pdf' && outDpi > 600 ? ' (PDFs go up to 600 DPI)' : '') + '.');
+    saveNote(`Saved as ${kind === 'pdf' ? 'PDF' : 'PNG'}: ${c.width.toLocaleString()} × ${c.height.toLocaleString()} pixels, ${dpi} DPI` + (dpi < (kind === 'pdf' ? Math.min(outDpiF(), 600) : outDpiF()) - 1 ? ' (the most this browser can make at this paper size; Save as SVG is sharp at any size)' : kind === 'pdf' && outDpiF() > 600 ? ' (PDFs go up to 600 DPI)' : '') + '.');
   } catch (e) { saveNote('Could not make the file: ' + e.message); }
 }
 // Use current: printouts use this design
@@ -995,5 +1015,6 @@ window.__S = S; window.__menu = () => menuEl; window.__applyTheme = (k) => { app
 if (HOST) hostStart();
 build(); buildPicker(); draw();
 </script>
+<script src="abd-dpi.js"></script>
 </body>
 </html>
