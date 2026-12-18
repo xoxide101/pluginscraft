@@ -194,7 +194,7 @@
     view.addEventListener('pointermove', showPointer); view.addEventListener('pointerleave', () => showPointer(null));
     // Ctrl + wheel (or a trackpad pinch): smooth zoom into the point under the pointer
     view.addEventListener('wheel', (e) => { if (!e.ctrlKey) return; e.preventDefault();
-      const k = curK(), d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY; setZoom(Math.max(0.1, Math.min(ZMAX, k * Math.exp(-d * 0.0022))), { x: e.clientX, y: e.clientY }); }, { passive: false });
+      const k = curK(), d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY; setZoom(Math.max(0.1, Math.min(ZMAX, k * Math.exp(-d * 0.00095))), { x: e.clientX, y: e.clientY }); }, { passive: false });
     // pan when zoomed in: drag the desk round the page, hold Space and drag, or drag with the middle button
     let space = false, pan = null;
     addEventListener('keydown', (e) => { if (e.code === 'Space' && !/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.target.tagName)) { if (!space) { space = true; view.style.cursor = 'grab'; } e.preventDefault(); } });
