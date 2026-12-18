@@ -38,7 +38,8 @@
   // ---- zoom: screen px per design unit (1 = actual size: 96 px an inch)
   let fitK = 1;
   window.ABD_k = function (W, H, view) {
-    fitK = Math.max(0.05, Math.min((view.clientWidth - 44) / W, (view.clientHeight - 44) / H));
+    const cs = getComputedStyle(view), padW = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight), padH = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    fitK = Math.max(0.05, Math.min((view.clientWidth - padW) / W, (view.clientHeight - padH) / H));   // the room the panels leave
     return V.zoom === 'fit' ? fitK : +V.zoom;
   };
   function setZoom(z, at) {
