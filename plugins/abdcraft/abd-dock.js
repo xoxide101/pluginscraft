@@ -73,7 +73,7 @@
 
   const P = new Map(); let ready = false;
   const keep = () => {
-    const o = {}; P.forEach((p, id) => { o[id] = { side: p.side, float: p.float, open: p.open, x: p.x, y: p.y, w: p.w, h: p.h, snapped: p.snapped }; });
+    const o = {}; P.forEach((p, id) => { o[id] = { pref: p.pref, side: p.side, float: p.float, open: p.open, x: p.x, y: p.y, w: p.w, h: p.h, snapped: p.snapped }; });
     o._order = { left: [...dockL.children].map((e) => e.dataset.id), right: [...dockR.children].map((e) => e.dataset.id) };
     try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* full */ }
   };
@@ -122,23 +122,33 @@
     setTimeout(() => { quiet = true; window.dispatchEvent(new Event('resize')); quiet = false; }, 200);   // after the padding has moved: fit the page again
   }
   let quiet = false;
-  const all = () => { P.forEach(place); P.forEach(place); keep(); makeRoom(); };   // twice: an index strip that opens moves the snapped panels
+  const all = () => { tileAll(); P.forEach(place); tileAll(); P.forEach(place); keep(); makeRoom(); };   // twice: an index strip that opens moves the snapped panels
 
-  // first time: the panels float down each side, stacked to fill the height
-  function firstLayout() {
-    const a = area();
-    ['left', 'right'].forEach((sd) => {
-      const ps = [...P.values()].filter((p) => p.side === sd), fixed = ps.reduce((n, p) => n + (p.grow ? 0 : p.h), 0), grows = ps.filter((p) => p.grow).length;
-      const free = Math.max(160, (a.bottom - a.top) - fixed - GAP * (ps.length - 1)) / Math.max(1, grows);
-      let y = a.top;
-      ps.forEach((p) => { if (p.grow) p.h = Math.round(free); p.y = y; p.snapped = true; p.float = true; p.x = snapX(p); y += p.h + GAP; });
-    });
+  // the snapped panels on a side share its height, top to bottom in the order they sit: each gets the height it
+  // likes (pref) when there is room, the big ones (grow) take what is left; when there is not room they all scale
+  // down together, so every one stays in sight on the screen there is
+  const MINH = 96;
+  function tile(sd) {
+    const a = area(), ps = [...P.values()].filter((p) => p.side === sd && p.float && p.snapped && p.open).sort((u, v) => (u.y + u.h / 2) - (v.y + v.h / 2));
+    if (!ps.length) return;
+    const avail = (a.bottom - a.top) - GAP * (ps.length - 1), sum = ps.reduce((n, p) => n + p.pref, 0), grows = ps.filter((p) => p.grow);
+    let hs;
+    if (sum <= avail) { const extra = avail - sum, to = grows.length ? grows : [ps[ps.length - 1]]; hs = ps.map((p) => p.pref + (to.includes(p) ? extra / to.length : 0)); }
+    else {   // too tall: everyone smaller in proportion, none below the smallest useful height
+      const k = avail / sum; hs = ps.map((p) => Math.max(MINH, p.pref * k));
+      const over = hs.reduce((n, h) => n + h, 0) - avail;
+      if (over > 0) { const big = hs.map((h, i) => [h - MINH, i]).filter(([d]) => d > 0), room = big.reduce((n, [d]) => n + d, 0);
+        big.forEach(([d, i]) => { hs[i] -= over * d / Math.max(1, room); }); }
+    }
+    let y = a.top;
+    ps.forEach((p, i) => { p.h = Math.round(hs[i]); p.y = Math.round(y); p.x = snapX(p); y += hs[i] + GAP; });
   }
+  const tileAll = () => { tile('left'); tile('right'); };
 
   PANELS.forEach((c) => {
     const body = $(c.el); if (!body) return;
     const s = saved[c.id] || {};
-    const p = { ...c, side: s.side || c.side, float: s.float !== false, open: s.open !== false, snapped: s.snapped !== false, x: s.x ?? 160, y: s.y ?? 120, w: s.w || c.w, h: s.h || c.h || 400 };
+    const p = { ...c, side: s.side || c.side, float: s.float !== false, open: s.open !== false, snapped: s.snapped !== false, x: s.x ?? 160, y: s.y ?? PANELS.indexOf(c) * 1000, w: s.w || c.w, h: s.h || c.h || 400, pref: s.pref || c.h || 360 };
     const f = mk('section', 'fp'); f.dataset.id = c.id; f.style.setProperty('--acc', c.accent);
     const hd = mk('div', 'fp-hd'); hd.title = `${c.title}: ${c.tip}. Drag here to move it; let go at the left or right edge to snap it there`;
     const bt = (t, tip, fn) => { const b = mk('button', '', t); b.type = 'button'; b.title = tip; b.onclick = (e) => { e.stopPropagation(); fn(); }; b.onpointerdown = (e) => e.stopPropagation(); return b; };
@@ -155,7 +165,7 @@
     p.tabEl.onclick = () => { p.open = true; all(); };
     f.addEventListener('pointerdown', () => { P.forEach((q) => q.frame.classList.toggle('front', q === p)); }, true);
     // a floating panel's size, as you pull its corner
-    new ResizeObserver(() => { if (ready && p.float && p.open && !f.classList.contains('drag')) { const r = f.getBoundingClientRect(); if (r.width > 0 && (Math.abs(r.width - p.w) > 1 || Math.abs(r.height - p.h) > 1)) { p.w = Math.round(r.width); p.h = Math.round(r.height); keepSoon(); clearTimeout(p.rT); p.rT = setTimeout(makeRoom, 250); } } }).observe(f);
+    new ResizeObserver(() => { if (ready && p.float && p.open && !f.classList.contains('drag')) { const r = f.getBoundingClientRect(); if (r.width > 0 && (Math.abs(r.width - p.w) > 1 || Math.abs(r.height - p.h) > 1)) { p.w = Math.round(r.width); p.h = Math.round(r.height); if (p.snapped) p.pref = p.h; keepSoon(); clearTimeout(p.rT); p.rT = setTimeout(p.snapped ? all : makeRoom, 250); } } }).observe(f);
     // drag by the title bar
     hd.onpointerdown = (e) => {
       if (e.button !== 0) return;
@@ -174,11 +184,11 @@
           Object.assign(ghost.style, { display: 'block', left: gx + 'px', top: Math.max(a.top, Math.min(p.y, a.bottom - p.h)) + 'px', width: p.w + 'px', height: Math.min(p.h, a.bottom - a.top) + 'px' }); }
         else ghost.style.display = 'none';
       };
-      const up = () => {
+      const up = (ev) => {
         removeEventListener('pointermove', mv); removeEventListener('pointerup', up);
         [zoneL, zoneR].forEach((z) => z.classList.remove('show', 'hot')); ghost.style.display = 'none'; f.classList.remove('drag'); document.body.style.cursor = '';
         if (!moving) return;
-        if (snapTo) { p.side = snapTo; p.snapped = true; }
+        if (snapTo) { p.side = snapTo; p.snapped = true; p.y = ev.clientY - p.h / 2; }   // it goes in among that side's panels where you let go
         else { const a = area(); p.side = (p.x + p.w / 2) < (a.left + a.right) / 2 ? 'left' : 'right'; }
         all();
       };
@@ -189,13 +199,12 @@
 
   // once the bars above are in (they come in the next script), lay the panels out
   setTimeout(() => {
-    if (!Object.keys(saved).length) firstLayout();
     const ord = saved._order || {};
     ['left', 'right'].forEach((sd) => (ord[sd] || []).forEach((id) => { const p = P.get(id); if (p && !p.float && p.side === sd) (sd === 'left' ? dockL : dockR).append(p.frame); }));
-    P.forEach(place); P.forEach(place); keep(); makeRoom(); ready = true;
+    all(); ready = true;
   }, 0);
   let rzT = 0;
-  addEventListener('resize', () => { if (quiet) return; clearTimeout(rzT); rzT = setTimeout(() => { P.forEach((p) => { if (p.float) place(p); }); makeRoom(); }, 120); });
+  addEventListener('resize', () => { if (quiet) return; clearTimeout(rzT); rzT = setTimeout(() => { tileAll(); P.forEach((p) => { if (p.float) place(p); }); makeRoom(); }, 120); });
 
   window.ABD_panels = {
     open: (id, on = true) => { const p = P.get(id); if (p) { p.open = on; all(); } },
