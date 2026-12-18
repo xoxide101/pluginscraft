@@ -7,9 +7,9 @@
   const $ = (q) => document.querySelector(q);
   const KEY = 'abdcraft-panels-2', SNAP = 80, GAP = 6;
   const PANELS = [
-    { id: 'design', el: '#p-design', title: 'Design', tab: 'Design', side: 'left', accent: '#2453c7', grow: 0, w: 320, h: 196, tip: 'Your designs and the theme' },
+    { id: 'file', el: '#p-file', title: 'Design & save', tab: 'Design', side: 'left', accent: '#2453c7', grow: 0, w: 320, h: 250, tip: 'Your designs and the theme; save and print',
+      tabs: [['design', '#p-design', 'Design', 'Your designs and the theme'], ['save', '#p-save', 'Save & print', 'Save as SVG, PDF or a picture; use on the printout']] },
     { id: 'border', el: '#opts', title: 'Border settings', tab: 'Border', side: 'left', accent: '#12a594', grow: 1, w: 320, h: 0, tip: 'Page, lines, shape, spots and flow' },
-    { id: 'save', el: '#p-save', title: 'Save & print', tab: 'Save', side: 'left', accent: '#d97706', grow: 0, w: 320, h: 158, tip: 'Save as SVG, PDF or a picture; use on the printout' },
     { id: 'info', el: '#p-info', title: 'Info', tab: 'Info', side: 'right', accent: '#0891b2', grow: 0, fit: true, w: 292, h: 380, tip: 'Pointer, anchor points and gaps of the picked object, margins and the border band (like Photoshop’s Info)' },
     { id: 'pictures', el: '#pick', title: 'Pictures', tab: 'Pictures', side: 'right', accent: '#8e4ec6', grow: 1, w: 292, h: 0, tip: 'The pictures to put on the anchor points' },
   ];
@@ -159,6 +159,23 @@
   }
   const tileAll = () => { tile('left'); tile('right'); };
 
+  // a panel made of tabs (like Info): its parts are moved into panes, not copied
+  const TABK = 'abdcraft-paneltabs'; let ptab = {}; try { ptab = JSON.parse(localStorage.getItem(TABK) || '{}') || {}; } catch { ptab = {}; }
+  const tabSet = {};
+  PANELS.forEach((c) => {
+    if (!c.tabs || $(c.el)) return;
+    const first = $(c.tabs[0][1]); if (!first) return;
+    const box = mk('div', 'opts'); box.id = c.el.slice(1); box.style.padding = '0 8px 6px';
+    const tl = mk('div', 'tabs'), tb = mk('div', 'tabbox'), panes = {};
+    tl.setAttribute('role', 'tablist'); tl.style.cssText = 'margin-top:6px;flex-wrap:nowrap'; tb.style.padding = '6px 8px';
+    const set = (k) => { ptab[c.id] = k; try { localStorage.setItem(TABK, JSON.stringify(ptab)); } catch { /* full */ }
+      tl.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.k === k))); Object.entries(panes).forEach(([n, d]) => d.classList.toggle('on', n === k)); };
+    c.tabs.forEach(([k, sel, l, tip]) => { const t = mk('button', 'tab', l); t.type = 'button'; t.dataset.k = k; t.title = tip; t.style.whiteSpace = 'nowrap'; t.onclick = () => set(k); tl.append(t);
+      const pn = mk('div', 'pane'); const part = $(sel); if (part) pn.append(part); panes[k] = pn; tb.append(pn); });
+    box.append(tl, tb); document.body.append(box);
+    set(c.tabs.some((t) => t[0] === ptab[c.id]) ? ptab[c.id] : c.tabs[0][0]);
+    tabSet[c.id] = set;
+  });
   PANELS.forEach((c) => {
     const body = $(c.el); if (!body) return;
     const s = saved[c.id] || {};
@@ -266,5 +283,6 @@
     reset: () => { localStorage.removeItem(KEY); location.reload(); },
     list: () => [...P.values()].map((p) => ({ id: p.id, side: p.side, float: p.float, snapped: !!p.snapped, open: p.open })),
     relayout: () => { P.forEach(place); makeRoom(); },
+    tab: (id, k) => { if (tabSet[id]) tabSet[id](k); },
   };
 })();
