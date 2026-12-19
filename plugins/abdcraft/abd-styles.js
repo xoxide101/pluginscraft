@@ -135,10 +135,24 @@
     const P = pcs(), sty = ST[P.style]; if (!sty || !window.ABD_pieces) return '';
     const sub = (F, a, b) => ({ ...F, P: (x, y) => F.P(a + x, y), L: b - a });
     const G = ABD_pieces.geo(W, H), J = ABD_pieces.set;
-    return G.map((pc) => { if (pc.kind !== 'corner') return sty.seg(pc);
+    const one = (pc) => { if (pc.kind !== 'corner') return sty.seg(pc);
       let o = sty.corner(pc); legs(pc).forEach((F, n) => { const end = F.L - F.H * 1.55; if (end > F.H) o += sty.seg({ ...pc, side: n ? 'left' : 'top' }, sub(F, 0, end), true); });
-      return o; }).join('') + (J.weld.on ? welds(G, J.weld) : '');
+      return pc.fade ? fadeOver(pc, o) : o; };
+    // segments first, corners on top (a fading corner lies over the segment it meets)
+    return G.filter((p) => p.kind !== 'corner').map(one).join('') + G.filter((p) => p.kind === 'corner').map(one).join('') + (J.weld.on ? welds(G, J.weld) : '');
   }
+  // None: fade over: the corner (made longer by the join distance) fades out over that length, so the segment shows through
+  let fadeN = 0;
+  function fadeOver(pc, art) {
+    const id = 'abf-' + pc.id + '-' + (++fadeN % 1e6), f = pc.fade, big = 4000; let g = '', z = '';
+    [['A', 0], ['C', 1]].forEach(([e, n]) => { const end = pc[e].c, st = f[e], dx = end[0] - st[0], dy = end[1] - st[1], l = Math.hypot(dx, dy) || 1, vx = -dy / l * big, vy = dx / l * big;
+      g += `<linearGradient id="${id}g${n}" gradientUnits="userSpaceOnUse" x1="${f2(st[0])}" y1="${f2(st[1])}" x2="${f2(end[0])}" y2="${f2(end[1])}"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>`;
+      z += `<path d="M${f2(st[0] + vx)} ${f2(st[1] + vy)}L${f2(end[0] + vx + dx * 9)} ${f2(end[1] + vy + dy * 9)}L${f2(end[0] - vx + dx * 9)} ${f2(end[1] - vy + dy * 9)}L${f2(st[0] - vx)} ${f2(st[1] - vy)}Z" fill="url(#${id}g${n})"/>`;
+    });
+    // the gradient past the end stays black (spreadMethod pad), so nothing of the corner shows beyond its reach
+    return `<defs>${g}<mask id="${id}" maskUnits="userSpaceOnUse" x="-9999" y="-9999" width="29999" height="29999"><rect x="-9999" y="-9999" width="29999" height="29999" fill="#fff"/>${z}</mask></defs><g mask="url(#${id})">${art}</g>`;
+  }
+  const f2 = (v) => Math.round(v * 100) / 100;
   // Weld: decoration points on each join's three connectors (small: the centre ½ the band, the side ones ¼), hiding the seam
   function welds(G, w) {
     if (!ICONS[w.id] || typeof iconAt !== 'function') return ''; let o = '';

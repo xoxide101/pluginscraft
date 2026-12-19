@@ -32,11 +32,11 @@
   }
   function geo(W, H) {
     const P = pc(), R = room(), band = R.mi - R.mo, arm = Math.min(Math.min(W, H) / 2 - 1, R.mi + band * P.arm / 100);
-    const E = levels(P.ends, R), B = levels(P.bend, R), G = levels(P.seg, R), out = [];
+    const E = levels(P.ends, R), B = levels(P.bend, R), G = levels(P.seg, R), out = [], FO = P.join === 'fade' ? Math.min(jdist(P, R), Math.min(W, H) / 2 - 1 - arm) : 0, armC = arm + Math.max(0, FO);
     // the 4 corners, clockwise from the top left; sx, sy: which way is "into the page" from that corner
     [['tl', 0, 0, 1, 1], ['tr', W, 0, -1, 1], ['br', W, H, -1, -1], ['bl', 0, H, 1, -1]].forEach(([id, X, Y, sx, sy]) => {
-      const st = (lv, k) => Object.fromEntries(LV.map((n) => [n, k === 'A' ? [X + sx * arm, Y + sy * lv[n]] : k === 'C' ? [X + sx * lv[n], Y + sy * arm] : [X + sx * lv[n], Y + sy * lv[n]]]));
-      out.push({ kind: 'corner', id, lv: E, adj: {}, A: st(E, 'A'), B: st(B, 'B'), C: st(E, 'C') });
+      const st = (lv, k) => Object.fromEntries(LV.map((n) => [n, k === 'A' ? [X + sx * armC, Y + sy * lv[n]] : k === 'C' ? [X + sx * lv[n], Y + sy * armC] : [X + sx * lv[n], Y + sy * lv[n]]]));
+      out.push({ kind: 'corner', id, lv: E, adj: {}, fade: FO > 0 ? { len: FO, A: [X + sx * arm, Y + sy * E.c], C: [X + sx * E.c, Y + sy * arm] } : null, A: st(E, 'A'), B: st(B, 'B'), C: st(E, 'C') });
     });
     // the sides between the corners: N segments each (or the same size everywhere: the count follows the length)
     const sides = [['top', arm, 0, W - arm, 0, 0, 1], ['right', W, arm, W, H - arm, -1, 0], ['bottom', W - arm, H, arm, H, 0, -1], ['left', 0, H - arm, 0, arm, 1, 0]];
@@ -55,7 +55,7 @@
     const segs = out.filter((p) => p.kind === 'seg'), cor = Object.fromEntries(out.filter((p) => p.kind === 'corner').map((p) => [p.id, p]));
     const ends = { top: [['tl', 'A'], ['tr', 'A']], right: [['tr', 'C'], ['br', 'C']], bottom: [['br', 'A'], ['bl', 'A']], left: [['bl', 'C'], ['tl', 'C']] };
     const D = jdist(P, R), g = Math.max(0, Math.min(1, 0.5 + P.js / 100));   // g: the segment's share (0.5 = half each)
-    const pair = (sg, se, co, ce) => { if (P.join === 'none') return;
+    const pair = (sg, se, co, ce) => { if (P.join === 'none' || P.join === 'fade') return;
       const ds = Object.fromEntries(LV.map((n) => [n, (co.lv[n] - sg.lv[n]) * g])), dc = Object.fromEntries(LV.map((n) => [n, (sg.lv[n] - co.lv[n]) * (1 - g)]));
       sg.adj[se] = { len: D * g, d: ds }; co.adj[ce] = { len: D * (1 - g), d: dc }; };
     segs.forEach((sg) => { const [[c0, e0], [c1, e1]] = ends[sg.side]; if (sg.k === 0) pair(sg, 'A', cor[c0], e0); if (sg.k === sg.n - 1) pair(sg, 'C', cor[c1], e1); });
@@ -64,8 +64,8 @@
     const J = [], mid = (a, b) => Object.fromEntries(['oc', 'c', 'ic'].map((n) => [n, [(a[n][0] + b[n][0]) / 2, (a[n][1] + b[n][1]) / 2]]));
     const atEnd = (p, e) => { const L = p.legs[p.kind === 'seg' ? 0 : e === 'C' ? 1 : 0], x = p.kind === 'seg' && e === 'C' ? L.L : 0; return Object.fromEntries(['oc', 'c', 'ic'].map((n) => [n, at(L, n, x)])); };
     segs.forEach((sg) => { const [[c0, e0], [c1, e1]] = ends[sg.side];
-      J.push(sg.k === 0 ? (P.join === 'none' ? mid(sg.A, cor[c0][e0]) : atEnd(sg, 'A')) : atEnd(sg, 'A'));
-      if (sg.k === sg.n - 1) J.push(P.join === 'none' ? mid(sg.C, cor[c1][e1]) : atEnd(sg, 'C')); });
+      J.push(sg.k === 0 ? (P.join === 'none' || P.join === 'fade' ? mid(sg.A, cor[c0][e0]) : atEnd(sg, 'A')) : atEnd(sg, 'A'));
+      if (sg.k === sg.n - 1) J.push(P.join === 'none' || P.join === 'fade' ? mid(sg.C, cor[c1][e1]) : atEnd(sg, 'C')); });
     out.joins = J;
     return out;
   }
@@ -78,7 +78,8 @@
     ['soft-start', 'Soft start', 'Leaves its own level gently, comes into the join more steeply', (u) => u * u], ['soft-end', 'Soft end', 'Leaves its own level at once, settles gently into the join', (u) => 1 - (1 - u) * (1 - u)],
     ['arc', 'Arc', 'A round arc: like a quarter circle into the join', (u) => 1 - Math.sqrt(Math.max(0, 1 - u * u))],
     ['tiny', 'Tiny curve', 'Level almost to the join, then a small rounded step', (u) => SM(Math.max(0, Math.min(1, (u - 0.8) / 0.2)))],
-    ['none', 'None', 'Edge to edge: no join zone (use Weld to hide the seam)', () => 0]];
+    ['none', 'None', 'Edge to edge: no join zone (use Weld to hide the seam)', () => 0],
+    ['fade', 'None: fade over', 'No join: the corner reaches over the segment and fades out across the join distance', () => 0]];
   const ease = (u) => { const m = METHODS.find((x) => x[0] === pc().join) || METHODS[1]; return m[3](Math.max(0, Math.min(1, u))); };
   // a piece's leg (a segment has one, a corner two: each from an end to the bend) and a level's point on it at x along
   function leg(p, k) {
