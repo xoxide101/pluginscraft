@@ -72,9 +72,9 @@
   /* the 16 spots, laid out like the page: drop a picture on one to put it there */
   .map { display: grid; width: 100%; box-sizing: border-box; grid-template-columns: 19px repeat(5, minmax(0, 1fr)) 19px; grid-template-rows: 19px repeat(5, auto) 19px; gap: 3px; margin: 6px 0 2px; }
   /* the flowing pictures as they sit: outside row around the spots (over the line), inside row within them (under) */
-  .band { contain: size; display: flex; align-items: center; justify-content: space-around; gap: 1px; min-width: 0; min-height: 0; border-radius: 4px; overflow: hidden; }
-  .band.v { flex-direction: column; } .band.out { background: #fff4e6; } .band.in { background: #eef6ff; }
-  .band .fp { flex: 0 1 17px; max-width: 17px; max-height: 17px; aspect-ratio: 1; min-width: 0; min-height: 0; cursor: pointer; border-radius: 3px; background: #fff; display: flex; align-items: center; justify-content: center; } .band:not(.v) .fp { width: 17px; height: auto; } .band.v .fp { height: 17px; width: auto; } #map .band .fp svg { width: 100%; height: 100%; max-width: 17px; max-height: 17px; display: block; }
+  .band { contain: size; display: flex; flex-wrap: wrap; align-content: center; align-items: center; justify-content: space-around; gap: 1px; min-width: 0; min-height: 0; border-radius: 4px; overflow: hidden; }
+  .band.v { flex-direction: column; } .mapmid .band.v { flex-direction: row; } .band.out { background: #f4f5f8; } .band.in { background: #eef6ff; } .band .fp.fin { background: #dbeafe; } .band .fp.fout { background: #ffe8cc; } .band .fp.fon { background: #e5e7eb; }
+  .band .fp { flex: 0 1 17px; max-width: 17px; max-height: 17px; aspect-ratio: 1; min-width: 0; min-height: 0; cursor: pointer; border-radius: 3px; background: #fff; display: flex; align-items: center; justify-content: center; } .band:not(.v) .fp { width: 17px; height: auto; } .band.v .fp { height: 17px; width: auto; } .mapmid .band .fp { width: 17px; height: auto; flex: 0 1 17px; } #map .band .fp svg { width: 100%; height: 100%; max-width: 17px; max-height: 17px; display: block; }
   .band .fp.hid { opacity: .25; } .band .fp.sel { outline: 1.5px solid #8e4ec6; } .band .fp:hover { outline: 1.5px solid #d9480f; }
   .mapmid .mtxt { grid-area: 2 / 2 / 3 / 3; display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; overflow: hidden; }
   .spot { position: relative; aspect-ratio: 1; border: 1.5px dashed #c3cbdb; border-radius: 7px; background: #fbfcfe; cursor: pointer; touch-action: none; user-select: none; padding: 3px; }
@@ -86,7 +86,7 @@
   .spot.hot, .spot.chosen { box-shadow: 0 0 0 2px #2453c7; background: #eef3fe; }
   .spot .x { position: absolute; top: -5px; right: -5px; width: 14px; height: 14px; border-radius: 50%; background: #1d2330; color: #fff; font: 700 10px/14px system-ui; text-align: center; cursor: pointer; display: none; }
   .spot:hover .x { display: block; }
-  .mapmid { contain: size; font-size: 9.5px; line-height: 1.2; grid-column: 3 / 6; grid-row: 3 / 6; display: grid; grid-template-columns: 19px minmax(0, 1fr) 19px; grid-template-rows: 19px minmax(0, 1fr) 19px; gap: 3px; padding: 0; font-size: 10.5px; color: #4b5366; text-align: center; }
+  .mapmid { contain: size; font-size: 9.5px; line-height: 1.2; grid-column: 3 / 6; grid-row: 3 / 6; display: grid; grid-template-columns: 34% minmax(0, 1fr) 34%; grid-template-rows: 34% minmax(0, 1fr) 34%; gap: 2px; padding: 0; font-size: 10.5px; color: #4b5366; text-align: center; }
   .mapmid .row { display: flex; gap: 4px; justify-content: center; }
   .mapmid .btn { padding: 3px 9px; font-size: 12px; }
   .btn[disabled] { opacity: .45; cursor: default; }
@@ -442,12 +442,20 @@ function borderBody(W, H) {
       const a = Q[i], b = Q[(i + 1) % NQ], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy), nx = -dy / len, ny = dx / len;
       const spots = [];
       if (S.flow === 'line') { const c = Math.max(1, Math.round(len / (sz * 3.2))); for (let s = 0; s < c; s++) spots.push({ t: (s + 0.5) / c, side: 0 }); }
-      else if (S.shape === 'wave' || S.shape === 'zigzag') { const k = S.waves * 2; for (let s = 0; s < k; s++) { const t = (s + 0.5) / k, side = Math.sign(bend(t, len)); spots.push({ t, side }); } }
+      else if (S.shape === 'wave') { const k = S.waves * 2; for (let s = 0; s < k; s++) { const t = (s + 0.5) / k, side = Math.sign(bend(t, len)); spots.push({ t, side }); } }
+      // zigzag: its dips are at the tips (found by looking along the stretch), not where it crosses the middle
+      else if (S.shape === 'zigzag') { const N = 400, v = (t) => bend(t, len); for (let q = 1; q < N; q++) { const t = q / N, a0 = v((q - 1) / N), a1 = v(t), a2 = v((q + 1) / N);
+        if (Math.abs(a1) > 1e-6 && ((a1 > a0 && a1 >= a2) || (a1 < a0 && a1 <= a2))) spots.push({ t, side: Math.sign(a1) }); } }
       else if (S.shape === 'scallopOut' || S.shape === 'scallopIn' || S.shape === 'bumps') { const k = S.shape === 'bumps' ? Math.max(1, Math.round(len / ((Math.abs(S.amp) || 1) * 2.2))) : S.waves; for (let s = 0; s <= k; s++) spots.push({ t: s / k, side: (S.shape === 'scallopIn' ? -1 : 1) * (Math.sign(S.amp) || 1), edge: true }); }
       else { const c = Math.max(1, Math.round(len / (sz * 3.2))); for (let s = 0; s < c; s++) spots.push({ t: (s + 0.5) / c, side: 1 }); }
+      // scallops and bumps only make room on one side, straight lines only on the other: the missing side gets the same places,
+      // flipped across the line (added after the first ones, so pictures already there keep their place and their changes)
+      if (S.shape !== 'wave' && S.shape !== 'zigzag') { const one = spots.length, wantOut = S.flow === 'dips-out' || S.flow === 'dips-alt', wantIn = S.flow === 'dips-in' || S.flow === 'dips-alt';
+        const firstIn = spots.length && (spots[0].side < 0 || (spots[0].edge && spots[0].side > 0));
+        if ((firstIn && wantOut) || (!firstIn && wantIn)) for (let s = 0; s < one; s++) spots.push({ ...spots[s], flip: true }); }
       spots.forEach((sp, si) => {
         // a dip on the inside is where the line bulges out (side −1 means bend outward → room inside), and the other way
-        const roomIn = sp.side < 0 || (sp.edge && sp.side > 0), roomOut = !roomIn;
+        let roomIn = sp.side < 0 || (sp.edge && sp.side > 0); if (sp.flip) roomIn = !roomIn; const roomOut = !roomIn;
         if (S.flow === 'dips-in' && !roomIn && sp.side !== 0) return;
         if (S.flow === 'dips-out' && !roomOut && sp.side !== 0) return;
         if (sp.edge && (sp.t === 0 || sp.t === 1) && Q[(i + 1) % NQ].k === 'c' && sp.t === 1) return;
@@ -458,8 +466,9 @@ function borderBody(W, H) {
         let off = o; if (sp.side !== 0) off = o + (roomIn ? sz * 0.62 + S.weight * 2 + inDepth : -(sz * 0.62 + S.weight * 2));
         if (S.flow === 'line') off = 0;
         const x = x0 + nx * off, y = y0 + ny * off, id = list[n++ % list.length];
-        const rr = (px, py) => Math.max(Math.abs(px - W / 2) / (W / 2), Math.abs(py - H / 2) / (H / 2));   // how far out toward the page edge
-        const io = S.flow === 'line' ? 'on' : rr(x, y) < rr(x0, y0) - 1e-4 ? 'in' : rr(x, y) > rr(x0, y0) + 1e-4 ? 'out' : 'on';
+        // which side of the line it sits: toward the page middle (inside) or the page edge (outside)
+        const inward = nx * (W / 2 - x0) + ny * (H / 2 - y0) > 0 ? 1 : -1, dOff = off - o;
+        const io = S.flow === 'line' || Math.abs(dOff) < 1e-6 ? 'on' : dOff * inward > 0 ? 'in' : 'out';
         out += flowPic(id, x, y, sz, S.flow === 'line' ? sz * 0.62 : 0, Q[i].k === 'p' ? `p${Q[i].id}.${si}` : `${Q[i].j}.${si}`, io);
       });
     }
@@ -773,7 +782,7 @@ function buildPicker() {
   k.append(el('div', { class: 'hd' }, el('h2', {}, 'Pictures'),
     el('div', { class: 'tabs', role: 'tablist' }, tab('spots', 'Spots'), tab('flow', 'Flowing along'), tab('placed', 'Placed')),
     el('div', { class: 'tabbox' },
-      el('div', { class: 'pane', 'data-pane': 'spots' }, el('div', { class: 'tiny' }, 'As on the page: C corners, M centres, O off-centres. Drop a picture on a spot to replace just that one, or click a spot, then a picture.'), el('div', { class: 'map', id: 'map' })),
+      el('div', { class: 'pane', 'data-pane': 'spots' }, el('div', { class: 'tiny' }, 'As on the page: C corners, M centres, O off-centres (faded = same picture as its kind). Drop a picture on a spot to replace just that one, or click a spot, then a picture. Outer row: the flowing pictures in page order (blue tile inside the line, orange outside) — click one to pick it.'), el('div', { class: 'map', id: 'map' })),
       el('div', { class: 'pane', 'data-pane': 'flow' }, el('div', { class: 'tiny' }, 'These take turns along the border. Click a picture below to add it; drag to reorder; drag one off to take it out.'), el('div', { class: 'strip', id: 'strip' })),
       el('div', { class: 'pane', 'data-pane': 'placed', id: 'foot' })),
     el('div', { class: 'find' }, lens, q), el('div', { class: 'found', id: 'found' }), el('label', {}, c),
@@ -814,18 +823,18 @@ function fillMap() {
   const [Wp, Hp] = size(); try { drawSvg(Wp, Hp, false); } catch (er) { /* drawn later */ }
   const sideOf = (f) => { const d = [f.hy, Wp - f.hx, Hp - f.hy, f.hx]; return d.indexOf(Math.min(...d)); };   // 0 top, 1 right, 2 bottom, 3 left
   const band = (io, side, style) => { const v = side === 1 || side === 3, b = el('div', { class: `band ${io === 'in' ? 'in' : 'out'}${v ? ' v' : ''}`, style: style || '',
-      title: io === 'in' ? 'Inside the line (under): flowing pictures on this side, as on the page. Click one to pick it.' : 'Outside the line or on it (over): flowing pictures on this side, as on the page. Click one to pick it.' });
-    FLOWPOS.filter((f) => sideOf(f) === side && (io === 'in' ? f.io === 'in' : f.io !== 'in')).sort((a, c) => (v ? a.hy - c.hy : a.hx - c.hx)).forEach((f) => {
+      title: 'Flowing pictures on this side, in page order. Blue tile: inside the line (under). Orange: outside (over). Grey: on the line. Click one to pick it.' });
+    FLOWPOS.filter((f) => sideOf(f) === side).sort((a, c) => (v ? a.hy - c.hy : a.hx - c.hx)).forEach((f) => {
       const g = (S.flo && S.flo[f.key]) || {}, c = 1000 + f.i, sel = window.ABD_points && ABD_points.pic === c;
-      const x = el('span', { class: 'fp' + (g.hide ? ' hid' : '') + (sel ? ' sel' : ''), title: `Flowing picture ${f.i + 1}: ${ICONS[f.id] ? ICONS[f.id][0] : f.id} · ${f.io === 'in' ? 'inside the line (under)' : f.io === 'out' ? 'outside the line (over)' : 'on the line'}${g.hide ? ' · deleted (right-click it on the page › Bring it back)' : ''}${g.o || g.s || g.r ? ' · changed by hand' : ''}`,
+      const x = el('span', { class: 'fp ' + (f.io === 'in' ? 'fin' : f.io === 'out' ? 'fout' : 'fon') + (g.hide ? ' hid' : '') + (sel ? ' sel' : ''), title: `Flowing picture ${f.i + 1}: ${ICONS[f.id] ? ICONS[f.id][0] : f.id} · ${f.io === 'in' ? 'inside the line (under)' : f.io === 'out' ? 'outside the line (over)' : 'on the line'}${g.hide ? ' · deleted (right-click it on the page › Bring it back)' : ''}${g.o || g.s || g.r ? ' · changed by hand' : ''}`,
         onclick: () => { if (window.ABD_points && ABD_points.pick) ABD_points.pick(c); } });
       x.innerHTML = ICONS[f.id] ? svgOf(f.id) : ''; b.append(x); });
     return b; };
   [[0, 'grid-row:1;grid-column:2/7'], [1, 'grid-row:2/7;grid-column:7'], [2, 'grid-row:7;grid-column:2/7'], [3, 'grid-row:2/7;grid-column:1']].forEach(([sd, st]) => m.append(band('out', sd, st)));
-  m.append(el('div', { class: 'mapmid' }, band('in', 0, 'grid-area:1/2/2/3'), band('in', 3, 'grid-area:1/1/4/2'), el('div', { class: 'mtxt' }, pickSpot >= 0 ? `Now click a picture for ${LBL[pickSpot]}` : el('span', { title: 'Faded spot: the same picture as all of its kind. Solid: its own picture.' }, 'Faded = same as its kind'),
-    // the pictures between the spots are not on this map: say where they come from (the Flowing along strip)
-    flowList().length ? el('a', { href: '#', style: 'font-size:10px;color:#2453c7', title: 'The pictures in the inside and outside rows repeat from the Flowing along strip (not from these spots). Click to open it.', onclick: (e) => { e.preventDefault(); setTab('flow'); } },
-      'Rows: ' + [...new Set(flowList())].map((x) => (ICONS[x] ? ICONS[x][0] : x)).join(', ') + ' ›') : null), band('in', 1, 'grid-area:1/3/4/4'), band('in', 2, 'grid-area:3/2/4/3')));
+  m.append(el('div', { class: 'mapmid', style: 'display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:4px' },
+    pickSpot >= 0 ? `Now click a picture for ${LBL[pickSpot]}` : el('span', { title: 'Faded spot: the same picture as all of its kind. Solid: its own picture.' }, 'Faded = same as its kind'),
+    el('span', { title: 'The outer row shows the flowing pictures in page order. Blue tile: inside the line (under). Orange: outside (over).' }, el('b', { style: 'color:#2563eb' }, '■'), ' in  ', el('b', { style: 'color:#ea8c00' }, '■'), ' out'),
+    flowList().length ? el('a', { href: '#', style: 'color:#2453c7', title: 'The flowing pictures repeat from the Flowing along strip, once per segment (between two spots). Click to open it.', onclick: (e) => { e.preventDefault(); setTab('flow'); } }, 'Strip: ' + [...new Set(flowList())].map((x) => (ICONS[x] ? ICONS[x][0] : x)).join(', ') + ' ›') : null));
 }
 function fillGrid() {
   const g = $('#grid'); g.innerHTML = ''; tilesBw = S.bw;
