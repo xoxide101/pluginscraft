@@ -862,8 +862,10 @@ function foot() {
 const state = () => JSON.stringify(S);
 let fut = [];
 const snap = () => { const st = state(); if (hist[hist.length - 1] !== st) { hist.push(st); if (hist.length > 120) hist.shift(); } fut = []; };
-function undo() { const h = hist.pop(); if (!h) return; fut.push(state()); Object.assign(S, JSON.parse(h)); cur = -1; refresh(); }
-function redo() { const h = fut.pop(); if (!h) return; hist.push(state()); Object.assign(S, JSON.parse(h)); cur = -1; refresh(); }
+// put a saved state back exactly: settings added since (a first move, a first zone…) are taken away too
+function restore(h) { const o = JSON.parse(h); for (const k of Object.keys(S)) if (!(k in o)) delete S[k]; Object.assign(S, o); }
+function undo() { const h = hist.pop(); if (!h) return; fut.push(state()); restore(h); cur = -1; refresh(); }
+function redo() { const h = fut.pop(); if (!h) return; hist.push(state()); restore(h); cur = -1; refresh(); }
 let ownSeen = ''; // (the picture list is made again when your own pictures change: added, taken out, undone, another design)
 function refresh() { ownSync(); const ow = Object.keys(S.own || {}).join(','); if (ow !== ownSeen) { ownSeen = ow; if (document.getElementById('pick')) buildPicker(); } build(); fillStrip(); fillMap(); foot(); draw(); }
 function toPage(e) { const r = $('#paper').getBoundingClientRect(), [W, H] = size(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H, k: r.width / W, W, H, inside: e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom }; }
