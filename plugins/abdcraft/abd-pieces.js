@@ -126,7 +126,7 @@
   C('pc.home', 'Pieces home', 'reset', 'Every corner and segment back to HOME (the symmetric start)', () => { snap(); delete S.pc; draw(); ABD.update(); }, null, isHome);
   ABD.addCtl('@pc.n', nCtl); ABD.addCtl('@pc.lv', lvCtl);
   ABD.onUpdate(() => { paintLv(); paintN(); });
-  ABD.addTab('pieces', 'Segments', [['Show', ['pc.show:big', 'pc.all', 'pc.ports']], ['Segments', ['@pc.n']], ['Levels', ['@pc.lv']], ['Home', ['pc.home:big']]], 'points');
+  ABD.addTab('pieces', 'Segments', [['Style', ['@pc.style']], ['Show', ['pc.show:big', 'pc.all', 'pc.ports']], ['Segments', ['@pc.n']], ['Levels', ['@pc.lv']], ['Home', ['pc.home:big']]], 'points');
   window.ABD_pieces = { geo, levels, room, HOME, get set() { return pc(); }, show: (v) => { V.show = v !== false; keepV(); draw(); ABD.update(); } };
   draw();
 })();
