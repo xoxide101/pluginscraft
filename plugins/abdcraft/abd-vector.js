@@ -162,6 +162,69 @@
     return res.map((r) => r.filter((p, i) => { const a = r[(i - 1 + r.length) % r.length], b = r[(i + 1) % r.length]; return Math.abs((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) > size * size * 1e-12; })).filter((r) => r.length > 2);
   }
   const ringPath = (R) => R.map((r) => ({ s: r.map(([x, y]) => ({ x, y, ix: x, iy: y, ox: x, oy: y })), c: true }));
+  // ------------------------------------------------------------------ merge zones: both ends of an art bend its lines to meet the neighbour
+  // A zone is w % of the art at one end. Across it a weight runs 0 (inner edge) → 1 (the end), shaped by a curve. Each point's
+  // offset across the band = weight × (the effects added up), so lines bend and shapes stay whole. Curves cut through a zone are
+  // split first, so a long line bends smoothly. The drawing itself never changes: the merge is worked out from it every time.
+  function ptsCurve(pts, t) {
+    const K = [[0, 0], ...(pts || [[0.33, 0.1], [0.66, 0.9]]).map(([a, b]) => [Math.max(0.001, Math.min(0.999, a)), b]).sort((a, b) => a[0] - b[0]), [1, 1]], n = K.length;
+    const d = K.slice(0, -1).map((k, i) => (K[i + 1][1] - k[1]) / (K[i + 1][0] - k[0])), m = K.map((_, i) => (i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2));
+    for (let i = 0; i < n - 1; i++) { if (d[i] === 0) { m[i] = m[i + 1] = 0; continue; } const a = m[i] / d[i], b = m[i + 1] / d[i], h = a * a + b * b; if (h > 9) { const t3 = 3 / Math.sqrt(h); m[i] = t3 * a * d[i]; m[i + 1] = t3 * b * d[i]; } }
+    let i = 0; while (i < n - 2 && t > K[i + 1][0]) i++; const x0 = K[i][0], x1 = K[i + 1][0], hh = x1 - x0, u = (t - x0) / hh, u2 = u * u, u3 = u2 * u;
+    return (2 * u3 - 3 * u2 + 1) * K[i][1] + (u3 - 2 * u2 + u) * hh * m[i] + (-2 * u3 + 3 * u2) * K[i + 1][1] + (u3 - u2) * hh * m[i + 1]; }
+  const CURVES = {
+    pts: ['Your own (2–3 points)', (t, k, cfg) => ptsCurve(cfg && cfg.pts, t)],
+    smooth: ['Smooth (S-curve)', (t) => t * t * (3 - 2 * t)], smoother: ['Smoother', (t) => t * t * t * (t * (6 * t - 15) + 10)], linear: ['Straight (linear)', (t) => t],
+    cosine: ['Cosine', (t) => (1 - Math.cos(Math.PI * t)) / 2], in: ['Late (power k)', (t, k) => Math.pow(t, k)], out: ['Early (power k)', (t, k) => 1 - Math.pow(1 - t, k)],
+    expo: ['Exponential (k)', (t, k) => (Math.abs(k) < 1e-6 ? t : (Math.exp(k * t) - 1) / (Math.exp(k) - 1))], bell: ['Bell (middle of the zone)', (t) => Math.sin(Math.PI * t)], step: ['Step (hard, half way)', (t) => (t >= 0.5 ? 1 : 0)] };
+  const MZ0 = () => ({ on: false, link: true, edgeOnly: true, lv: 'ports', s: { a: { w: 15, curve: 'smooth', k: 2 }, b: { w: 15, curve: 'smooth', k: 2 } }, fx: { pull: 0, match: 0, pinch: 0, lift: 0 } });
+  const mzLevels = (c0, c1, lv) => (window.ABD_styles && ABD_styles.CAN ? ABD_styles.CAN : [[1], [0.75], [0.375], [0], [-0.375], [-0.75], [-1]]).filter(([v]) => lv === 'all' || Math.abs(Math.abs(v) - 0.375) < 1e-6 || v === 0).map(([v]) => c0 + (1 - v) / 2 * (c1 - c0));
+  const nearestOf = (L, v) => { let b = null, d = Infinity; L.forEach((x) => { const e = Math.abs(x - v); if (e < d) { d = e; b = x; } }); return b; };
+  function mzSides(kind, R, MZ) {
+    const [x, y, w, h] = R, sa = MZ.s.a, sb = MZ.link ? MZ.s.a : MZ.s.b;
+    if (kind === 'corner') return { a: { axis: 'x', edge: x + w, inward: -1, len: sa.w / 100 * w, cfg: sa, ref: w }, b: { axis: 'y', edge: y + h, inward: -1, len: sb.w / 100 * h, cfg: sb, ref: h } };   // drawn for the top-left: the top leg ends right, the left leg ends at the bottom
+    return { a: { axis: 'x', edge: x, inward: 1, len: sa.w / 100 * w, cfg: sa, c0: y, c1: y + h, ref: w }, b: { axis: 'x', edge: x + w, inward: -1, len: sb.w / 100 * w, cfg: sb, c0: y, c1: y + h, ref: w } };
+  }
+  const alongOf = (S, x, y) => (S.axis === 'x' ? x : y), crossOf = (S, x, y) => (S.axis === 'x' ? y : x);
+  const weightOf = (S, x, y) => { if (!(S.len > 0)) return 0; const d = (alongOf(S, x, y) - S.edge) * S.inward; if (d > S.len) return 0; if (d <= 0) return 1; const c = CURVES[S.cfg.curve] || CURVES.smooth; return Math.max(-1, Math.min(2, c[1](1 - d / S.len, S.cfg.k ?? 2, S.cfg))); };
+  function mzSplit(sp, sides) {
+    const s = sp.s, n = s.length, m = sp.c ? n : n - 1, out = [];
+    for (let i = 0; i < n; i++) { out.push(s[i]); if (i >= m) continue; const a = s[i], b = s[(i + 1) % n]; let cnt = 1;
+      Object.values(sides).forEach((S) => { if (!(S.len > 0)) return; const v = [[a.x, a.y], [a.ox, a.oy], [b.ix, b.iy], [b.x, b.y]].map(([x, y]) => (alongOf(S, x, y) - S.edge) * S.inward), lo = Math.min(...v), hi = Math.max(...v);
+        if (lo > S.len) return; const ov = Math.min(hi, S.len) - Math.max(lo, -S.len); cnt = Math.max(cnt, Math.min(24, Math.ceil(ov / (S.len / 8)))); });
+      let A = a; for (let j = cnt; j > 1; j--) { const N = splitAt(A, b, 1 / j); out.push(N); A = N; } }
+    sp.s = out; }
+  // the merged copy of a drawing, with how well the ends meet (seam) and how much it bent (bend), both in % of the band
+  function mzWarp(doc0, MZ, kind, R) {
+    const doc = clone(doc0), sides = mzSides(kind, R, MZ), fx = MZ.fx, P = []; let kept = 0;
+    const dig = (it) => { if (it.t === 'path') P.push(it); else if (it.t === 'g') it.kids.forEach(dig); else kept++; }; doc.items.forEach(dig);
+    P.forEach((p) => p.sub.forEach((sp) => mzSplit(sp, sides)));
+    const nodes = P.flatMap((p) => p.sub.flatMap((sp) => sp.s)), keys = Object.keys(sides);
+    keys.forEach((k) => { const S = sides[k]; S.tol = Math.max(S.len * 0.15, S.ref * 0.01);
+      if (S.c0 == null) { const cs = nodes.filter((n) => (alongOf(S, n.x, n.y) - S.edge) * S.inward <= S.len).map((n) => crossOf(S, n.x, n.y)); S.c0 = cs.length ? Math.min(...cs) : 0; S.c1 = cs.length ? Math.max(...cs) : 0; }
+      S.ends = nodes.filter((n) => Math.abs(alongOf(S, n.x, n.y) - S.edge) <= S.tol).map((n) => crossOf(S, n.x, n.y)); S.lev = mzLevels(S.c0, S.c1, MZ.lv); S.ports = mzLevels(S.c0, S.c1, 'ports'); });
+    // who each end meets: a strip meets its own other end (it repeats); a corner or design meets the band's levels
+    keys.forEach((k) => { const S = sides[k]; S.nbr = kind === 'seg' && sides[k === 'a' ? 'b' : 'a'].ends.length ? sides[k === 'a' ? 'b' : 'a'].ends : S.ports; });
+    let bend = 0, nb = 0;
+    P.forEach((p) => p.sub.forEach((sp) => {
+      const info = {}; keys.forEach((k) => { const S = sides[k]; let best = null, bd = Infinity; sp.s.forEach((n) => { const d = Math.abs(alongOf(S, n.x, n.y) - S.edge); if (d < bd) { bd = d; best = n; } });
+        const reach = best && bd <= S.tol; if (MZ.edgeOnly && !reach) return; const a = best ? crossOf(S, best.x, best.y) : 0, b = nearestOf(S.nbr, a); info[k] = { shift: b == null ? 0 : (kind === 'seg' ? (a + b) / 2 : b) - a }; });
+      const off = (x, y) => { let dx = 0, dy = 0; keys.forEach((k) => { const S = sides[k], I = info[k]; if (!I) return; const w = weightOf(S, x, y); if (!w) return; const c = crossOf(S, x, y); let d = 0;
+        if (fx.pull) d += fx.pull / 100 * (nearestOf(S.lev, c) - c); if (fx.match) d += fx.match / 100 * I.shift; if (fx.pinch) d += fx.pinch / 100 * (c - (S.c0 + S.c1) / 2); if (fx.lift) d -= fx.lift / 100 * (S.c1 - S.c0) * 0.5;
+        if (S.axis === 'x') dy += w * d; else dx += w * d; }); return [dx, dy]; };
+      const moves = sp.s.map((n) => [off(n.x, n.y), off(n.ix, n.iy), off(n.ox, n.oy)]);
+      sp.s.forEach((n, i) => { const [a, b, c] = moves[i]; if (a[0] || a[1]) { bend += Math.hypot(a[0], a[1]); nb++; } n.x += a[0]; n.y += a[1]; n.ix += b[0]; n.iy += b[1]; n.ox += c[0]; n.oy += c[1]; }); }));
+    // how well it meets, measured on the result
+    const ends = (S) => P.flatMap((p) => p.sub.flatMap((sp) => sp.s)).filter((n) => Math.abs(alongOf(S, n.x, n.y) - S.edge) <= S.tol).map((n) => crossOf(S, n.x, n.y));
+    const gap = (A, B) => (A.length && B.length ? A.reduce((t, v) => t + Math.abs(nearestOf(B, v) - v), 0) / A.length : null);
+    const band = Math.max(1e-9, ...keys.map((k) => sides[k].c1 - sides[k].c0)); let seam = null;
+    if (kind === 'seg') { const A = ends(sides.a), B = ends(sides.b), g1 = gap(A, B), g2 = gap(B, A); if (g1 != null) seam = (g1 + g2) / 2 / band * 100; }
+    else { const g = keys.map((k) => gap(ends(sides[k]), sides[k].ports)).filter((v) => v != null); if (g.length) seam = g.reduce((a, b) => a + b, 0) / g.length / band * 100; }
+    return { doc, seam, bend: nb ? bend / nb / band * 100 : 0, kept, sides }; }
+  const MZ_TRY = [
+    ['Soft seam', 'smooth', 15, { match: 100 }], ['Long soft seam', 'smoother', 28, { match: 100 }], ['Snap to the ports', 'cosine', 12, { pull: 100 }], ['Ports and seam', 'smooth', 18, { pull: 50, match: 60 }],
+    ['Gentle pull', 'out', 22, { pull: 60 }, 2], ['Late, firm seam', 'in', 12, { match: 100 }, 3], ['Pinched join', 'smooth', 16, { pinch: -40, match: 60 }], ['Flared join', 'smooth', 16, { pinch: 30, match: 60 }],
+    ['Exponential seam', 'expo', 22, { match: 100 }, 3], ['Bell (ends stay put)', 'bell', 20, { pull: 50 }], ['Straight blend', 'linear', 20, { match: 100, pull: 30 }], ['Hard step', 'step', 10, { match: 100 }]];
   // ------------------------------------------------------------------ the editor
   let W = null;
   function close() { if (W) { W.root.remove(); removeEventListener('keydown', W.key, true); removeEventListener('keyup', W.keyup); W = null; } }
@@ -177,7 +240,8 @@
   function open(def, after, opt = {}) {
     close(); if (!def || !def.art) return;
     const base = def.art, kind = def.kind;
-    let doc = readArt(base); const undoS = [], redoS = [];
+    let doc = readArt(base.src ? { ...base, body: base.src } : base); const undoS = [], redoS = [];
+    let MZ = base.mz ? { ...MZ0(), ...clone(base.mz) } : MZ0(), mzView = true, mzGal = null;
     let VB = base.vb.slice(), UB = base.u && base.u.slice(), BB = base.box && base.box.slice(), cropped = false, parts = 0, snapOn = true, levelsOn = true, snapMark = '';
     let setMode = null, gapPct = 0.5;   // the import-set review: [{it, kind, for, name}]
     let tool = 'v', V = null, sel = new Set(), selP = new Set(), selN = new Set(), PID = [], drag = null, pen = null, clip = null, space = false, dirty = false;
@@ -196,6 +260,7 @@
       E('span', { style: 'flex:1' }),
       (() => { const b = btn('Snap ✓', 'Snap to the band levels, the ports, the repeat unit / margin box and other points (hold Ctrl while dragging to stop it)', () => { snapOn = !snapOn; b.textContent = snapOn ? 'Snap ✓' : 'Snap'; }); return b; })(),
       kind === 'seg' ? (() => { const b = btn('Levels ✓', 'Show the band’s 7 levels and the ports at both ends (where joins meet)', () => { levelsOn = !levelsOn; b.textContent = levelsOn ? 'Levels ✓' : 'Levels'; draw(); }); return b; })() : null,
+      btn('⟷ Merge zones', 'Merge zones: both ends of the art bend its lines to meet the neighbour (set in the panel on the right)', () => { MZ.on = true; sel.clear(); selN.clear(); setTool('v'); panelKey = ''; draw(); right.scrollTop = 0; }),
       btn('↶', 'Undo (Ctrl+Z)', undo), btn('↷', 'Redo (Ctrl+Y)', redo), zoomL, btn('Fit', 'Fit the art in the view (Ctrl+0)', () => fitView()),
       btn('Cancel', 'Close without saving (Esc twice)', () => { if (!dirty || confirm('Close without saving the changes?')) close(); }),
       btn('Save', 'Save the art and close', () => save(false), 'background:#7c3aed;color:#fff;border-color:#7c3aed'),
@@ -232,6 +297,7 @@
         ABD_styles.CAN.forEach(([v, k]) => { const ly = y + (1 - v) / 2 * h; o += `<line x1="${V[0]}" x2="${V[0] + V[2]}" y1="${ly}" y2="${ly}" stroke="${col[k]}" stroke-width="${0.6 * u}" stroke-opacity=".7"/><text x="${V[0] + 4 * u}" y="${ly - 2 * u}" font-size="${8 * u}" fill="${col[k]}">${NM[k]}</text>`;
           if (k === 'oc' || k === 'c' || k === 'ic') [x, x + w].forEach((px) => { o += `<circle cx="${px}" cy="${ly}" r="${3.5 * u}" fill="#fff" stroke="${col[k]}" stroke-width="${1.2 * u}"><title>Port: ${NM[k]}</title></circle>`; }); }); }
       if (kind === 'seg' && UB) { const [x, y, w, h] = UB; o += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#7c3aed" stroke-width="${u}" stroke-dasharray="${5 * u} ${3 * u}"/><text x="${x}" y="${y - 4 * u}" font-size="${10 * u}" fill="#7c3aed">repeat unit</text>`; }
+      o += mzGuides(u);
       if (kind !== 'seg' && BB) { const [x, y, w, h] = BB; o += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#7c3aed" stroke-width="${u}" stroke-dasharray="${5 * u} ${3 * u}"/><text x="${x}" y="${y - 4 * u}" font-size="${10 * u}" fill="#7c3aed">margin box</text>`; }
       return o;
     }
@@ -239,9 +305,10 @@
     function draw() {
       if (!V) { V = VB.slice(); }
       sv.setAttribute('viewBox', V.join(' ')); zoomL.textContent = Math.round(100 / U()) / 100 >= 10 ? Math.round(1 / U() * 100) + '%' : Math.round(1 / U() * 100) + '%';
-      PID = []; const tag = (it) => { if (it.t === 'path') { PID.push(it); return ` data-p="${PID.length - 1}"`; } return ''; };
+      PID = []; let tag = (it) => { if (it.t === 'path') { PID.push(it); return ` data-p="${PID.length - 1}"`; } return ''; };
       const top = (it) => ` data-i="${doc.items.indexOf(it)}"`;
-      const body = doc.items.map((it) => { const s = itemSvg(it, tag); return s.replace(/^<(\w+)/, (m) => m + top(it)); }).join('');
+      let src = doc.items; if (MZ.on && mzView) { try { const r = mzR(); if (r) { const wd = mzWarp(doc, MZ, kind, r).doc.items, SP = []; doc.items.forEach((it) => pathsIn(it, SP)); src = wd; const tg = tag; tag = (it) => (it.t === 'path' ? (PID.push(SP[PID.length]), ` data-p="${PID.length - 1}"`) : tg(it)); } } catch (er) { console.warn('merge', er); } }
+      const body = src.map((it, i) => { const s = itemSvg(it, tag); return s.replace(/^<(\w+)/, (m) => m + top(doc.items[i])); }).join('');
       const ghosts = kind === 'seg' && UB ? `<g opacity=".35" pointer-events="none"><use href="#vdoc" x="${-UB[2]}"/><use href="#vdoc" x="${UB[2]}"/></g>` : '';
       sv.innerHTML = `<style>${base.css || ''}</style>${guides()}${doc.defs ? `<defs>${doc.defs}</defs>` : ''}<g id="vdoc">${body}</g>${ghosts}<g id="vov" pointer-events="none"></g>`;
       overlay(); panel(); TB && Object.entries(TB).forEach(([k, b]) => { b.style.background = k === tool ? '#ede5ff' : 'none'; });
@@ -381,6 +448,83 @@
       right.append(L); }
     function setLabels() { if (!setMode) return ''; const u = U(), col = { seg: '#0d9488', corner: '#c2410c', design: '#7c3aed', skip: '#9aa3b5' }; let o = '';
       setMode.forEach((m, n) => { if (!doc.items.includes(m.it)) return; const b = bbOf([m.it]); if (!b) return; o += `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="none" stroke="${col[m.kind]}" stroke-width="${u}" stroke-dasharray="${4 * u} ${3 * u}"/><text x="${b.x + 2 * u}" y="${b.y + 11 * u}" font-size="${11 * u}" font-weight="700" fill="${col[m.kind]}">${n + 1}</text>`; }); return o; }
+    // ---- merge zones in the editor
+    const mzR = () => (kind === 'seg' ? UB : BB) || VB;
+    function mzGuides(u) {
+      if (!MZ.on) return ''; const R0 = mzR(), sides = mzSides(kind, R0, MZ); let o = '';
+      Object.entries(sides).forEach(([k, S]) => { if (!(S.len > 0)) S.len = 0; const inner = S.edge + S.inward * S.len, gid = 'mzg' + k, c = CURVES[S.cfg.curve] || CURVES.smooth;
+        const stops = Array.from({ length: 9 }, (_, i) => { const t = i / 8, w = Math.max(0, Math.min(1, c[1](t, S.cfg.k ?? 2, S.cfg))); return `<stop offset="${t}" stop-color="#db2777" stop-opacity="${(0.05 + 0.3 * w).toFixed(3)}"/>`; }).join('');
+        const [gx1, gx2] = S.axis === 'x' ? [inner, S.edge] : [0, 0], [gy1, gy2] = S.axis === 'y' ? [inner, S.edge] : [0, 0];
+        o += `<defs><linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="${S.axis === 'x' ? gx1 : 0}" x2="${S.axis === 'x' ? gx2 : 0}" y1="${S.axis === 'y' ? gy1 : 0}" y2="${S.axis === 'y' ? gy2 : 0}">${stops}</linearGradient></defs>`;
+        const [x, y, w, h] = R0, lo = Math.min(inner, S.edge), L = Math.abs(S.len);
+        if (S.axis === 'x') { const yy = kind === 'seg' ? V[1] : y, hh = kind === 'seg' ? V[3] : (kind === 'corner' ? h * 0.5 : h);
+          o += `<rect x="${lo}" y="${yy}" width="${L}" height="${hh}" fill="url(#${gid})"/><line x1="${inner}" x2="${inner}" y1="${yy}" y2="${yy + hh}" stroke="#db2777" stroke-width="${u}" stroke-dasharray="${4 * u} ${3 * u}"/>`;
+          o += `<rect data-mz="${k}" x="${inner - 5 * u}" y="${y - 22 * u}" width="${10 * u}" height="${14 * u}" rx="${2 * u}" fill="#db2777" style="cursor:ew-resize"><title>Drag: how deep this merge zone goes (${r3(S.cfg.w)} %)</title></rect><text x="${inner + 7 * u}" y="${y - 11 * u}" font-size="${9 * u}" fill="#db2777">${r3(S.cfg.w)}%</text>`; }
+        else { const xx = x, ww = w * 0.5;
+          o += `<rect x="${xx}" y="${lo}" width="${ww}" height="${L}" fill="url(#${gid})"/><line y1="${inner}" y2="${inner}" x1="${xx}" x2="${xx + ww}" stroke="#db2777" stroke-width="${u}" stroke-dasharray="${4 * u} ${3 * u}"/>`;
+          o += `<rect data-mz="${k}" y="${inner - 5 * u}" x="${x - 22 * u}" height="${10 * u}" width="${14 * u}" rx="${2 * u}" fill="#db2777" style="cursor:ns-resize"><title>Drag: how deep this merge zone goes (${r3(S.cfg.w)} %)</title></rect><text y="${inner - 7 * u}" x="${x - 22 * u}" font-size="${9 * u}" fill="#db2777">${r3(S.cfg.w)}%</text>`; } });
+      Object.entries(sides).forEach(([k, S]) => { if (S.cfg.curve !== 'pts' || !(S.len > 0)) return; const P = mzPtsXY(k, S); const pl = mzPtsXY(k, S, true);
+        o += `<polyline points="${pl.map((q) => q.join(',')).join(' ')}" fill="none" stroke="#db2777" stroke-width="${1.2 * u}" stroke-opacity=".8"/>`;
+        P.forEach(([x, y], i) => { o += `<circle data-mzp="${k}:${i}" cx="${x}" cy="${y}" r="${5 * u}" fill="#fff" stroke="#db2777" stroke-width="${2 * u}" style="cursor:move"><title>Point ${i + 1}: ${Math.round(S.cfg.pts[i][0] * 100)} % into the zone, weight ${Math.round(S.cfg.pts[i][1] * 100)} %. Drag it.</title></circle>`; }); });
+      return o; }
+    // where the zone's curve sits on the canvas: the band across the zone, 0 at its bottom (inner side), 1 at the top
+    function mzBand(k, S) { const r = mzR(); if (S.axis === 'x') { const [x, y, w, h] = r; return kind === 'corner' ? [y + h * 0.5, y] : [y + h, y]; } const [x, y, w, h] = r; return [x + w * 0.5, x]; }
+    function mzPtsXY(k, S, line) { const inner = S.edge + S.inward * S.len, [lo, hi] = mzBand(k, S), at = (t, w) => { const a = inner + (S.edge - inner) * t, c = lo + (hi - lo) * w; return S.axis === 'x' ? [a, c] : [c, a]; };
+      if (line) return Array.from({ length: 33 }, (_, i) => { const t = i / 32; return at(t, ptsCurve(S.cfg.pts, t)); }); return S.cfg.pts.map(([t, w]) => at(t, w)); }
+    const mzScore = () => { const r = mzR(); if (!r) return null; try { return mzWarp(doc, MZ, kind, r); } catch (e) { return null; } };
+    const mzText = (w) => (w ? `Seam ${w.seam == null ? '–' : r3(Math.round(w.seam * 10) / 10) + ' %'} · bend ${r3(Math.round(w.bend * 10) / 10)} %` : '');
+    // how two ends meet: two copies side by side (strips), or the end on its own
+    function mzThumb(W2) { const r = mzR(), S = W2.sides, body = docSvg({ defs: doc.defs, items: W2.doc.items });
+      if (kind === 'seg') { const [x, y, w, h] = r, L = Math.max(S.b.len, S.a.len, w * 0.08) * 1.6;
+        return `<svg viewBox="${x + w - L} ${y - h * 0.15} ${2 * L} ${h * 1.3}" width="120" height="${Math.round(Math.min(60, Math.max(24, 120 * h * 1.3 / (2 * L))))}" style="background:#fff;border:1px solid #e3e7ee;border-radius:4px"><style>${base.css || ''}</style>${body}<g transform="translate(${w} 0)">${body}</g><line x1="${x + w}" x2="${x + w}" y1="${y - h}" y2="${y + 2 * h}" stroke="#db2777" stroke-width="${h * 0.01}" stroke-dasharray="${h * 0.04}"/></svg>`; }
+      const [x, y, w, h] = r; return `<svg viewBox="${x} ${y} ${w} ${h}" width="60" height="60" style="background:#fff;border:1px solid #e3e7ee;border-radius:4px"><style>${base.css || ''}</style>${body}</svg>`; }
+    function mzFind() { const r = mzR(); if (!r) return; const keep = clone(MZ), res = [];
+      const now = mzScore(); if (now) res.push({ name: 'As set now', mz: clone(MZ), w: now });
+      const own = (() => { try { return JSON.parse(localStorage.getItem('abdcraft-merge') || '[]'); } catch (e) { return []; } })();
+      own.map((o) => [o.name + ' (yours)', o]).concat(MZ_TRY.map(([n, c, w, fx, k]) => [n, { s: { a: { w, curve: c, k: k ?? 2 }, b: { w, curve: c, k: k ?? 2 } }, fx: { pull: 0, match: 0, pinch: 0, lift: 0, ...fx }, link: true }])).forEach(([name, o]) => {
+        const m = { ...keep, ...clone(o), on: true }; try { res.push({ name, mz: m, w: mzWarp(doc, m, kind, r) }); } catch (e) { /* skip */ } });
+      res.forEach((x) => { x.score = (x.w.seam ?? 50) + 0.25 * x.w.bend; }); res.sort((a, b) => (a.name === 'As set now' ? -1 : b.name === 'As set now' ? 1 : a.score - b.score)); mzGal = res; panelKey = ''; draw(); }
+    function mzPanel(H, row, sb) {
+      const ck = (label, tip, val, on) => E('label', { title: tip, style: 'display:flex;gap:3px;align-items:center' }, E('input', { type: 'checkbox', checked: !!val, onchange: (e) => { on(e.target.checked); panelKey = ''; draw(); } }), label);
+      right.append(H('Merge zones'), row(ck('On', 'Both ends of the art get a zone where its lines bend to meet the neighbour', MZ.on, (v) => { MZ.on = v; }),
+        MZ.on ? ck('Show merged', 'Show the merged result (off: your drawing as it is)', mzView, (v) => { mzView = v; }) : '', MZ.on ? ck('Same both ends', 'Both ends use one zone', MZ.link, (v) => { MZ.link = v; }) : ''));
+      if (!MZ.on) { right.append(E('div', { style: 'color:#6b7385;line-height:1.4' }, 'Each end of the art gets a zone (a % of its length). Inside it the lines bend, by a curve you pick, to meet the neighbour: lines, not whole shapes. Your drawing stays as it is; the merge is worked out from it.')); return; }
+      const score = E('div', { style: 'color:#4a5266;font-weight:600' }, mzText(mzScore()));
+      const live = () => { draw(); score.textContent = mzText(mzScore()); };
+      const NMS = kind === 'corner' ? { a: 'Top leg end', b: 'Left leg end' } : { a: 'Left end', b: 'Right end' };
+      (MZ.link ? ['a'] : ['a', 'b']).forEach((k) => { const C = MZ.s[k];
+        const wR = E('input', { type: 'range', min: 0, max: 50, step: 0.5, value: C.w, title: 'How deep the zone goes, in % of the art (0 = no zone)', style: 'flex:1' }), wN = E('input', { type: 'number', min: 0, max: 50, step: 0.5, value: C.w, style: 'width:56px;flex:none', title: 'Zone depth %' });
+        const setW = (v) => { v = Math.max(0, Math.min(50, +v || 0)); C.w = v; if (MZ.link) MZ.s.b.w = v; wR.value = v; wN.value = v; live(); }; wR.oninput = () => setW(wR.value); wN.onchange = () => setW(wN.value);
+        const cv = E('select', { title: 'The curve the bending follows across the zone (inner edge → end)' }, ...Object.entries(CURVES).map(([v, [l]]) => E('option', { value: v, selected: C.curve === v }, l)));
+        const kk = E('input', { type: 'number', step: 0.5, value: C.k ?? 2, title: 'k: how strong the power or exponential curve is', style: 'width:46px' });
+        const plot = E('span'); const drawPlot = () => { const f = CURVES[C.curve] || CURVES.smooth, pts = Array.from({ length: 41 }, (_, i) => { const t = i / 40; return `${(t * 100).toFixed(1)},${(42 - Math.max(-0.2, Math.min(1.2, f[1](t, C.k ?? 2, C))) * 36).toFixed(1)}`; }).join(' ');
+          plot.innerHTML = `<svg width="104" height="48" viewBox="-2 0 104 48" style="background:#fff;border:1px solid #e3e7ee;border-radius:4px"><title>The weight across the zone: inner edge (left) to the end (right)</title><line x1="0" x2="100" y1="42" y2="42" stroke="#d5dae4"/><line x1="0" x2="100" y1="6" y2="6" stroke="#eef0f4"/><polyline points="${pts}" fill="none" stroke="#db2777" stroke-width="2"/></svg>`; };
+        const setC = () => { C.curve = cv.value; C.k = +kk.value; if (C.curve === 'pts' && !C.pts) C.pts = [[0.33, 0.1], [0.66, 0.9]]; if (MZ.link) Object.assign(MZ.s.b, { curve: C.curve, k: C.k, pts: clone(C.pts || null) }); panelKey = ''; draw(); }; cv.onchange = setC; kk.onchange = setC; drawPlot();
+        let ptsUI = '';
+        if (C.curve === 'pts' && C.pts) { const upd = () => { if (MZ.link) MZ.s.b.pts = clone(C.pts); drawPlot(); live(); };
+          ptsUI = E('div', { style: 'display:flex;flex-direction:column;gap:2px' }, ...C.pts.map((q, i) => { const tI = E('input', { type: 'number', min: 1, max: 99, value: Math.round(q[0] * 100), style: 'width:46px', title: 'Where: % of the way from the zone’s inner edge to the end' }), wI = E('input', { type: 'number', min: -50, max: 150, value: Math.round(q[1] * 100), style: 'width:46px', title: 'How strong the merge is here: 0 = none, 100 = full' });
+              const ch = () => { q[0] = Math.max(0.01, Math.min(0.99, (+tI.value || 0) / 100)); q[1] = Math.max(-0.5, Math.min(1.5, (+wI.value || 0) / 100)); C.pts.sort((a, b) => a[0] - b[0]); upd(); }; tI.onchange = ch; wI.onchange = ch;
+              return row(E('b', { style: 'color:#db2777;min-width:14px' }, String(i + 1)), 'at', tI, '%  weight', wI, '%'); }),
+            row(sb(C.pts.length === 2 ? '3 points' : '2 points', C.pts.length === 2 ? 'Add a third point for finer contouring' : 'Back to two points', () => { C.pts = C.pts.length === 2 ? [[0.25, 0.08], [0.5, 0.5], [0.75, 0.92]] : [[0.33, 0.1], [0.66, 0.9]]; upd(); panelKey = ''; draw(); }),
+              sb('Straight', 'Put the points on a straight line (even blend)', () => { C.pts = C.pts.map(([t]) => [t, t]); upd(); panelKey = ''; draw(); })),
+            E('div', { style: 'color:#6b7385' }, 'Drag the pink points inside the zone on the canvas too: across = where, up = how strong.')); }
+        right.append(E('div', { style: 'color:#6b7385;margin-top:2px' }, MZ.link ? 'Both ends' : NMS[k]), row('Depth', wR, wN, '%'), row(cv, /in|out|expo/.test(C.curve) ? kk : ''), row(plot), ptsUI); });
+      // the effects: every slider 0 in the middle (none), − one way, + the other
+      const zc = (key, label, tip) => { const r = E('input', { type: 'range', min: -100, max: 100, step: 1, value: MZ.fx[key] || 0, title: tip + ' (0 = none; double-click: back to 0)', style: 'flex:1' }), n = E('input', { type: 'number', min: -100, max: 100, value: MZ.fx[key] || 0, style: 'width:52px', title: label + ' %' });
+        const set = (v) => { v = Math.max(-100, Math.min(100, Math.round(+v || 0))); MZ.fx[key] = v; r.value = v; n.value = v; live(); }; r.oninput = () => set(r.value); n.onchange = () => set(n.value); r.ondblclick = () => set(0);
+        return E('div', {}, E('div', { style: 'color:#4a5266' }, label), row(r, n, '%')); };
+      const lv = E('select', { title: 'Which levels the lines are pulled to' }, E('option', { value: 'ports', selected: MZ.lv !== 'all' }, 'The 3 ports (connectors, centre)'), E('option', { value: 'all', selected: MZ.lv === 'all' }, 'All 7 levels')); lv.onchange = () => { MZ.lv = lv.value; live(); };
+      right.append(zc('match', 'Meet the neighbour', kind === 'seg' ? 'Lines at one end move to meet the lines at the other end (the strip repeats): + meets, − spreads apart' : 'Lines at the ends move onto the band’s ports, where the next piece joins: + meets, − away'),
+        zc('pull', 'Pull to the levels', 'Lines in the zone are pulled onto the nearest level: + pulls, − pushes off'), row(lv),
+        zc('pinch', 'Pinch / flare', 'Towards the band’s centre (−) or out from it (+) at the ends'), zc('lift', 'Lift', 'Shift the ends out (+) or in (−) across the band'),
+        ck('Only lines that reach the end', 'Bend only the lines that run into the end (the ones that join); lines that stop before it stay as drawn', MZ.edgeOnly, (v) => { MZ.edgeOnly = v; }), score,
+        row(sb('Find ones that work', 'Try many curves and effects on this art and list them by how well the ends meet (seam) and how little they bend', mzFind),
+          sb('Save as preset…', 'Keep these settings to try on other art (in this browser)', () => { const nm = prompt('Name for this merge', 'My merge'); if (!nm) return; let L = []; try { L = JSON.parse(localStorage.getItem('abdcraft-merge') || '[]'); } catch (e) { /* none */ } L = L.filter((x) => x.name !== nm); L.push({ name: nm, s: clone(MZ.s), fx: clone(MZ.fx), lv: MZ.lv, edgeOnly: MZ.edgeOnly, link: MZ.link }); localStorage.setItem('abdcraft-merge', JSON.stringify(L)); status.textContent = `Saved the merge “${nm}”: it is in Find ones that work`; }),
+          sb('All to 0', 'Every effect back to 0 (none)', () => { MZ.fx = { pull: 0, match: 0, pinch: 0, lift: 0 }; panelKey = ''; draw(); })));
+      if (mzGal) { const G = E('div', { style: 'display:flex;flex-direction:column;gap:4px' });
+        mzGal.forEach((x) => { const b = E('button', { title: 'Use this merge', style: 'display:flex;gap:6px;align-items:center;text-align:left;border:1px solid #e3e7ee;border-radius:6px;background:#fff;padding:3px;cursor:pointer;font:11.5px system-ui' }); b.innerHTML = mzThumb(x.w) + `<span><b>${x.name}</b><br><span style="color:#6b7385">${mzText(x.w)}</span></span>`;
+          b.onclick = () => { MZ = { ...MZ, ...clone(x.mz), on: true }; mzGal = null; panelKey = ''; draw(); status.textContent = `Merge: ${x.name}. Change anything; the sliders show it.`; }; G.append(b); });
+        right.append(H('Merges that work (best first)'), E('div', { style: 'color:#6b7385' }, 'Seam: how far the lines miss each other where the ends meet. Bend: how much the lines moved. Lower is better for both.'), G, sb('Close the list', 'Hide the list', () => { mzGal = null; panelKey = ''; draw(); })); } }
     // ---- right panel: Properties, Align, Layers
     let panelKey = '';
     function panel() {
@@ -436,7 +580,7 @@
         right.append(H(`${selN.size} point${selN.size === 1 ? '' : 's'} picked`), row(sb('Corner', 'Make the picked points corners (no handles)', ptCorner), sb('Smooth', 'Make the picked points smooth (handles in line)', ptSmooth), sb('Delete', 'Delete the picked points (Del)', del)),
           row(sb('Cut', 'Cut the path at the picked points (scissors)', ptCut), sb('Join', 'Join two picked end points (of open paths), or close a path whose two ends are picked', ptJoin), sb('Close', 'Close the picked points’ paths', ptClose)),
           E('div', { style: 'color:#6b7385' }, 'Pen tool on a picked path: click the line to add a point, click a point to delete it.'));
-      } else { right.append(H('Nothing picked'), E('div', { style: 'color:#6b7385;line-height:1.4' }, 'V picks whole objects, A picks points. Draw with P (pen), N (pencil), M, L and the shape tools. The fill and stroke chips on the left set the colours. Ctrl+A picks everything.'));
+      } else { if (kind) mzPanel(H, row, sb); right.append(H('Nothing picked'), E('div', { style: 'color:#6b7385;line-height:1.4' }, 'V picks whole objects, A picks points. Draw with P (pen), N (pencil), M, L and the shape tools. The fill and stroke chips on the left set the colours. Ctrl+A picks everything.'));
         const gp = E('input', { type: 'number', min: 0, max: 10, step: 0.1, value: gapPct, title: 'Shapes closer than this (in % of the sheet) count as one piece', style: 'width:52px' }); gp.onchange = () => { gapPct = Math.max(0, +gp.value || 0); };
         right.append(H('A sheet of many pieces'), row(sb('Separate into pieces', 'Split the sheet into its pieces: shapes that touch (within the gap) become one piece, in reading order', separate), 'gap %', gp),
           row(sb('Make an import set…', 'Separate (if not yet), guess what each piece is (segment, corner, design), check them, and save them all as one set of your own', startSet))); }
@@ -483,6 +627,8 @@
     function down(e) {
       if (e.button === 1 || tool === 'h' || space) { drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, V: V.slice() }; sv.setPointerCapture(e.pointerId); sv.style.cursor = 'grabbing'; return; }
       if (e.button) return; const p = pt(e); sv.setPointerCapture(e.pointerId);
+      { const mt = e.target.closest && e.target.closest('[data-mz]'); if (mt) { drag = { kind: 'mz', side: mt.dataset.mz }; return; } }
+      { const mp = e.target.closest && e.target.closest('[data-mzp]'); if (mp) { const [sd, i] = mp.dataset.mzp.split(':'); drag = { kind: 'mzp', side: sd, i: +i }; return; } }
       if (tool === 'z') { zoomAt(e.altKey ? 1.5 : 1 / 1.5, p); return; }
       if (tool === 'i') { const t = topOf(e.target), P = t && (t.t === 'path' ? t : pathsIn(t)[0]); if (P) { const ps = [...sel].flatMap((x) => pathsIn(x)); push(); ps.forEach((q) => { q.fill = P.fill; q.stroke = P.stroke; q.sw = P.sw; }); paint.fill = P.fill; paint.stroke = P.stroke; panelKey = ''; draw(); } return; }
       if (tool === 'v') {
@@ -513,6 +659,12 @@
       if (!drag) { if (tool === 'p' && pen && pen.sp.s.length) { const p = pt(e), L = pen.sp.s[pen.sp.s.length - 1], u = U(); ovl = `<path d="M${L.x} ${L.y}C${L.ox} ${L.oy} ${p.x} ${p.y} ${p.x} ${p.y}" fill="none" stroke="#2f6bff" stroke-width="${u}" stroke-dasharray="${4 * u} ${3 * u}"/>`; overlay(); }
         else if (tool === 'v' && sel.size) { const h = hitHandle(pt(e)); sv.style.cursor = h ? (h.kind === 'rotate' ? 'alias' : ['nwse-resize', 'ns-resize', 'nesw-resize', 'ew-resize'][h.i % 4]) : 'default'; } return; }
       const p = pt(e);
+      if (drag.kind === 'mzp') { const S = mzSides(kind, mzR(), MZ)[drag.side], C = MZ.s[MZ.link ? 'a' : drag.side], inner = S.edge + S.inward * S.len, [lo, hi] = mzBand(drag.side, S);
+        const a = S.axis === 'x' ? p.x : p.y, c = S.axis === 'x' ? p.y : p.x, P = C.pts, i = drag.i, tMin = i ? P[i - 1][0] + 0.02 : 0.02, tMax = i < P.length - 1 ? P[i + 1][0] - 0.02 : 0.98;
+        P[i] = [Math.round(Math.max(tMin, Math.min(tMax, (a - inner) / (S.edge - inner))) * 100) / 100, Math.round(Math.max(-0.5, Math.min(1.5, (c - lo) / (hi - lo))) * 100) / 100];
+        if (MZ.link) MZ.s.b.pts = clone(P); panelKey = ''; draw(); return; }
+      if (drag.kind === 'mz') { const r = mzR(), S = mzSides(kind, r, MZ)[drag.side], v = Math.max(0, Math.min(50, Math.round(((S.axis === 'x' ? p.x : p.y) - S.edge) * S.inward / S.ref * 200) / 2));
+        MZ.s[MZ.link ? 'a' : drag.side].w = v; if (MZ.link) MZ.s.b.w = v; panelKey = ''; draw(); return; }
       if (drag.kind === 'pan') { const r = sv.getBoundingClientRect(); V = [drag.V[0] - (e.clientX - drag.sx) * V[2] / r.width, drag.V[1] - (e.clientY - drag.sy) * V[3] / r.height, V[2], V[3]]; draw(); return; }
       let dx = p.x - drag.p0?.x, dy = p.y - drag.p0?.y;
       if (drag.kind === 'move' || drag.kind === 'pmove') { if (e.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
@@ -563,7 +715,7 @@
     // ---- keys (VectorCraft / Illustrator shortcuts)
     const KEYS = { v: 'v', a: 'a', p: 'p', n: 'n', m: 'm', l: 'l', '\\': '\\', i: 'i', h: 'h', z: 'z', t: 't' };
     let escOnce = 0;
-    W = { root, get doc() { return doc; }, get set() { return setMode; }, sel, selN, api: { separate, startSet, saveSet, pathfind, crop, savePart, ptCorner, ptSmooth, ptCut, ptJoin, ptClose, setTool, draw, save, pick: (items) => { sel.clear(); items.forEach((x) => sel.add(x)); panelKey = ''; draw(); } }, key: (e) => {
+    W = { root, get doc() { return doc; }, get set() { return setMode; }, get mz() { return MZ; }, set mz(v) { MZ = { ...MZ0(), ...v }; panelKey = ''; draw(); }, mzFind: () => mzFind(), get mzGal() { return mzGal; }, sel, selN, api: { separate, startSet, saveSet, pathfind, crop, savePart, ptCorner, ptSmooth, ptCut, ptJoin, ptClose, setTool, draw, save, pick: (items) => { sel.clear(); items.forEach((x) => sel.add(x)); panelKey = ''; draw(); } }, key: (e) => {
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'range') { if (e.key === 'Escape') e.target.blur(); return; }
       e.stopPropagation(); const c = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
       if (e.key === ' ') { space = true; sv.style.cursor = 'grab'; e.preventDefault(); return; }
@@ -590,12 +742,13 @@
     // ---- save
     function save(margins) {
       if (pen) endPen();
-      const art = { vb: VB.slice(), css: base.css || '', body: docSvg(doc) };
+      const art = { vb: VB.slice(), css: base.css || '', body: docSvg(doc), src: null, mz: clone(MZ) };
+      if (MZ.on && mzR()) { const fxOn = Object.values(MZ.fx).some((v) => v); if (fxOn) { art.src = art.body; art.body = docSvg({ defs: doc.defs, items: mzWarp(doc, MZ, kind, mzR()).doc.items }); } }
       if (cropped) { if (UB) art.u = UB.slice(); if (BB) art.box = BB.slice(); if (window.ABD_fit && ABD_fit.forget) ABD_fit.forget(def.id); }
       close(); if (after) after(art, margins);
     }
     draw(); requestAnimationFrame(() => { fitView(); setTool('v'); status.textContent = `${doc.items.length} object${doc.items.length === 1 ? '' : 's'} read from the art. ` + TOOLS[0][3]; });
     return { get doc() { return doc; } };
   }
-  window.ABD_vector = { open, close, readArt, parseD, pathD, docSvg, get state() { return W; } };
+  window.ABD_vector = { open, close, readArt, parseD, pathD, docSvg, mzWarp, CURVES, MZ0, get state() { return W; } };
 })();
