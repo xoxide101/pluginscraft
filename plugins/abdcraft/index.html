@@ -70,7 +70,13 @@
   #foot .btn { padding: 3px 8px; font-size: 12px; }
   .paper { touch-action: none; }
   /* the 16 spots, laid out like the page: drop a picture on one to put it there */
-  .map { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin: 6px 0 2px; }
+  .map { display: grid; width: 100%; box-sizing: border-box; grid-template-columns: 19px repeat(5, minmax(0, 1fr)) 19px; grid-template-rows: 19px repeat(5, auto) 19px; gap: 3px; margin: 6px 0 2px; }
+  /* the flowing pictures as they sit: outside row around the spots (over the line), inside row within them (under) */
+  .band { contain: size; display: flex; align-items: center; justify-content: space-around; gap: 1px; min-width: 0; min-height: 0; border-radius: 4px; overflow: hidden; }
+  .band.v { flex-direction: column; } .band.out { background: #fff4e6; } .band.in { background: #eef6ff; }
+  .band .fp { flex: 0 1 17px; max-width: 17px; max-height: 17px; aspect-ratio: 1; min-width: 0; min-height: 0; cursor: pointer; border-radius: 3px; background: #fff; display: flex; align-items: center; justify-content: center; } .band:not(.v) .fp { width: 17px; height: auto; } .band.v .fp { height: 17px; width: auto; } #map .band .fp svg { width: 100%; height: 100%; max-width: 17px; max-height: 17px; display: block; }
+  .band .fp.hid { opacity: .25; } .band .fp.sel { outline: 1.5px solid #8e4ec6; } .band .fp:hover { outline: 1.5px solid #d9480f; }
+  .mapmid .mtxt { grid-area: 2 / 2 / 3 / 3; display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; overflow: hidden; }
   .spot { position: relative; aspect-ratio: 1; border: 1.5px dashed #c3cbdb; border-radius: 7px; background: #fbfcfe; cursor: pointer; touch-action: none; user-select: none; padding: 3px; }
   .spot svg { width: 100%; height: 100%; display: block; pointer-events: none; }
   .spot .lb { position: absolute; left: 2px; bottom: 1px; font: 700 9px/1 system-ui; color: #6f7890; background: rgba(255, 255, 255, .85); border-radius: 3px; padding: 1px 2px; pointer-events: none; }
@@ -80,7 +86,7 @@
   .spot.hot, .spot.chosen { box-shadow: 0 0 0 2px #2453c7; background: #eef3fe; }
   .spot .x { position: absolute; top: -5px; right: -5px; width: 14px; height: 14px; border-radius: 50%; background: #1d2330; color: #fff; font: 700 10px/14px system-ui; text-align: center; cursor: pointer; display: none; }
   .spot:hover .x { display: block; }
-  .mapmid { grid-column: 2 / 5; grid-row: 2 / 5; display: flex; flex-direction: column; justify-content: center; gap: 5px; padding: 2px 4px; font-size: 10.5px; color: #4b5366; text-align: center; }
+  .mapmid { contain: size; font-size: 9.5px; line-height: 1.2; grid-column: 3 / 6; grid-row: 3 / 6; display: grid; grid-template-columns: 19px minmax(0, 1fr) 19px; grid-template-rows: 19px minmax(0, 1fr) 19px; gap: 3px; padding: 0; font-size: 10.5px; color: #4b5366; text-align: center; }
   .mapmid .row { display: flex; gap: 4px; justify-content: center; }
   .mapmid .btn { padding: 3px 9px; font-size: 12px; }
   .btn[disabled] { opacity: .45; cursor: default; }
@@ -394,8 +400,8 @@ function iconAt(id, x, y, size, rot = 0) {
 // stacking (abd-points.js): z orders pictures inside their layer; back: true draws it behind the lines, outside any fade
 let FLOWPOS = [], ZITEMS = [], ZBACK = '';
 function zEmit() { const by = (a, b) => a.z - b.z || a.n - b.n; let fr = ''; ZITEMS.filter((o) => o.back).sort(by).forEach((o) => { ZBACK += o.h; }); ZITEMS.filter((o) => !o.back).sort(by).forEach((o) => { fr += o.h; }); ZITEMS = []; return fr; }
-function flowPic(id, x, y, sz, disc, key) {
-  const i = FLOWPOS.length, f = (S.flo && S.flo[key]) || {}; FLOWPOS.push({ i, key, id, hx: x, hy: y, hsz: sz, disc });
+function flowPic(id, x, y, sz, disc, key, io) {
+  const i = FLOWPOS.length, f = (S.flo && S.flo[key]) || {}; FLOWPOS.push({ i, key, id, hx: x, hy: y, hsz: sz, disc, io: io || 'on' });
   if (f.hide) return '';
   const o = f.o || [0, 0], k = f.s || 1, X = x + o[0], Y = y + o[1];
   ZITEMS.push({ n: i, z: +f.z || 0, back: !!f.back, h: (disc ? `<circle cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${(disc * k).toFixed(1)}" fill="#fff"/>` : '') + iconAt(id, X, Y, sz * k, f.r || 0) });
@@ -426,7 +432,7 @@ function borderBody(W, H) {
         const dx = pb.x - pa.x, dy = pb.y - pa.y, len = Math.hypot(dx, dy), nx = -dy / len, ny = dx / len, off = bend(t, len) + depth / 2;
         const x = pa.x + dx * t + nx * off, y = pa.y + dy * t + ny * off;
         if (P.some((p, j) => zones[j] && Math.hypot(p.x - x, p.y - y) < zones[j])) continue;
-        out += flowPic(list[n++ % list.length], x, y, sz, disc, `L${e}.${s2}`);
+        out += flowPic(list[n++ % list.length], x, y, sz, disc, `L${e}.${s2}`, 'on');
       }
     }
   }
@@ -452,7 +458,9 @@ function borderBody(W, H) {
         let off = o; if (sp.side !== 0) off = o + (roomIn ? sz * 0.62 + S.weight * 2 + inDepth : -(sz * 0.62 + S.weight * 2));
         if (S.flow === 'line') off = 0;
         const x = x0 + nx * off, y = y0 + ny * off, id = list[n++ % list.length];
-        out += flowPic(id, x, y, sz, S.flow === 'line' ? sz * 0.62 : 0, Q[i].k === 'p' ? `p${Q[i].id}.${si}` : `${Q[i].j}.${si}`);
+        const rr = (px, py) => Math.max(Math.abs(px - W / 2) / (W / 2), Math.abs(py - H / 2) / (H / 2));   // how far out toward the page edge
+        const io = S.flow === 'line' ? 'on' : rr(x, y) < rr(x0, y0) - 1e-4 ? 'in' : rr(x, y) > rr(x0, y0) + 1e-4 ? 'out' : 'on';
+        out += flowPic(id, x, y, sz, S.flow === 'line' ? sz * 0.62 : 0, Q[i].k === 'p' ? `p${Q[i].id}.${si}` : `${Q[i].j}.${si}`, io);
       });
     }
   }
@@ -794,7 +802,7 @@ function fillMap() {
   const P = points(frame(1000, 1300, 0));
   P.forEach((p, j) => {
     const id = ptId(j, p), own = S.pt[j] != null, t = LBL[j];
-    const b = el('div', { class: `spot ${t[0].toLowerCase()}${own ? ' own' : ' kind'}${pickSpot === j ? ' chosen' : ''}`, 'data-j': j, style: `grid-row:${CELL[j][0]};grid-column:${CELL[j][1]}`,
+    const b = el('div', { class: `spot ${t[0].toLowerCase()}${own ? ' own' : ' kind'}${pickSpot === j ? ' chosen' : ''}`, 'data-j': j, style: `grid-row:${CELL[j][0] + 1};grid-column:${CELL[j][1] + 1}`,
       title: `${NAME[t[0]]} ${t.slice(1)} (${PLACE[j]}): ${ICONS[id] ? ICONS[id][0] : 'nothing'}${own ? '' : ICONS[id] ? ' (same as all ' + NAME[t[0]].toLowerCase() + 's)' : ''}`,
       onpointerdown: (e) => { if (e.target.classList.contains('x')) return; if (ICONS[id]) startDrag(e, { kind: 'pic', from: 'point', id, j }); else if (!e.button) { pickSpot = pickSpot === j ? -1 : j; fillMap(); } } });
     b.innerHTML = ICONS[id] ? svgOf(id) : '';
@@ -802,11 +810,22 @@ function fillMap() {
     if (ICONS[id]) b.append(el('span', { class: 'x', title: 'Nothing on this spot', onpointerdown: (e) => { e.stopPropagation(); snap(); S.pt[j] = ''; refresh(); } }, '×'));
     m.append(b);
   });
-  m.append(el('div', { class: 'mapmid' }, pickSpot >= 0 ? `Now click a picture for ${LBL[pickSpot]}` : 'Faded: the same as its kind. Solid: its own picture.',
+  // the flowing pictures, side by side as on the page: outside the line in the outer row, inside it in the inner row
+  const [Wp, Hp] = size(); try { drawSvg(Wp, Hp, false); } catch (er) { /* drawn later */ }
+  const sideOf = (f) => { const d = [f.hy, Wp - f.hx, Hp - f.hy, f.hx]; return d.indexOf(Math.min(...d)); };   // 0 top, 1 right, 2 bottom, 3 left
+  const band = (io, side, style) => { const v = side === 1 || side === 3, b = el('div', { class: `band ${io === 'in' ? 'in' : 'out'}${v ? ' v' : ''}`, style: style || '',
+      title: io === 'in' ? 'Inside the line (under): flowing pictures on this side, as on the page. Click one to pick it.' : 'Outside the line or on it (over): flowing pictures on this side, as on the page. Click one to pick it.' });
+    FLOWPOS.filter((f) => sideOf(f) === side && (io === 'in' ? f.io === 'in' : f.io !== 'in')).sort((a, c) => (v ? a.hy - c.hy : a.hx - c.hx)).forEach((f) => {
+      const g = (S.flo && S.flo[f.key]) || {}, c = 1000 + f.i, sel = window.ABD_points && ABD_points.pic === c;
+      const x = el('span', { class: 'fp' + (g.hide ? ' hid' : '') + (sel ? ' sel' : ''), title: `Flowing picture ${f.i + 1}: ${ICONS[f.id] ? ICONS[f.id][0] : f.id} · ${f.io === 'in' ? 'inside the line (under)' : f.io === 'out' ? 'outside the line (over)' : 'on the line'}${g.hide ? ' · deleted (right-click it on the page › Bring it back)' : ''}${g.o || g.s || g.r ? ' · changed by hand' : ''}`,
+        onclick: () => { if (window.ABD_points && ABD_points.pick) ABD_points.pick(c); } });
+      x.innerHTML = ICONS[f.id] ? svgOf(f.id) : ''; b.append(x); });
+    return b; };
+  [[0, 'grid-row:1;grid-column:2/7'], [1, 'grid-row:2/7;grid-column:7'], [2, 'grid-row:7;grid-column:2/7'], [3, 'grid-row:2/7;grid-column:1']].forEach(([sd, st]) => m.append(band('out', sd, st)));
+  m.append(el('div', { class: 'mapmid' }, band('in', 0, 'grid-area:1/2/2/3'), band('in', 3, 'grid-area:1/1/4/2'), el('div', { class: 'mtxt' }, pickSpot >= 0 ? `Now click a picture for ${LBL[pickSpot]}` : el('span', { title: 'Faded spot: the same picture as all of its kind. Solid: its own picture.' }, 'Faded = same as its kind'),
     // the pictures between the spots are not on this map: say where they come from (the Flowing along strip)
-    flowList().length ? el('button', { class: 'btn', style: 'display:block;width:100%;margin:4px 0;font-size:11px;white-space:normal;line-height:1.25', title: 'The pictures between the spots repeat from the Flowing along strip, not from these spots. Click to open it.', onclick: () => setTab('flow') },
-      'Between the spots: ' + [...new Set(flowList())].map((x) => (ICONS[x] ? ICONS[x][0] : x)).join(', ') + ' ›') : null,
-    el('div', { class: 'row' }, el('button', { class: 'btn', title: 'Undo (Ctrl+Z)', ...(hist.length ? {} : { disabled: '' }), onclick: undo }, '↶ Undo'), el('button', { class: 'btn', title: 'Redo (Ctrl+Y)', ...(fut.length ? {} : { disabled: '' }), onclick: redo }, 'Redo ↷'))));
+    flowList().length ? el('a', { href: '#', style: 'font-size:10px;color:#2453c7', title: 'The pictures in the inside and outside rows repeat from the Flowing along strip (not from these spots). Click to open it.', onclick: (e) => { e.preventDefault(); setTab('flow'); } },
+      'Rows: ' + [...new Set(flowList())].map((x) => (ICONS[x] ? ICONS[x][0] : x)).join(', ') + ' ›') : null), band('in', 1, 'grid-area:1/3/4/4'), band('in', 2, 'grid-area:3/2/4/3')));
 }
 function fillGrid() {
   const g = $('#grid'); g.innerHTML = ''; tilesBw = S.bw;
