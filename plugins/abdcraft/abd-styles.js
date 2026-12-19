@@ -132,15 +132,19 @@
 
   // ---------------------------------------------------------------- drawing all pieces in the chosen style
   function svg(W, H) {
-    const P = pcs(), sty = ST[P.style]; if (!sty || !window.ABD_pieces) return '';
-    const sub = (F, a, b) => ({ ...F, P: (x, y) => F.P(a + x, y), L: b - a });
+    if (!window.ABD_pieces || !anyStyle()) return '';
     const G = ABD_pieces.geo(W, H), J = ABD_pieces.set;
-    const one = (pc) => { if (pc.kind !== 'corner') return sty.seg(pc);
-      let o = sty.corner(pc); legs(pc).forEach((F, n) => { const end = F.L - F.H * 1.55; if (end > F.H) o += sty.seg({ ...pc, side: n ? 'left' : 'top' }, sub(F, 0, end), true); });
-      return pc.fade ? fadeOver(pc, o) : o; };
+    const one = (pc) => { const sty = ST[styleOf(pc)]; if (!sty) return ''; const o = piece(sty, pc); return pc.fade && pc.kind === 'corner' ? fadeOver(pc, o) : o; };
     // segments first, corners on top (a fading corner lies over the segment it meets)
     return G.filter((p) => p.kind !== 'corner').map(one).join('') + G.filter((p) => p.kind === 'corner').map(one).join('') + (J.weld.on ? welds(G, J.weld) : '');
   }
+  // one piece in a design: a segment, or a corner (its ornament plus the design's segment pattern along both legs)
+  const sub = (F, a, b) => ({ ...F, P: (x, y) => F.P(a + x, y), L: b - a });
+  function piece(sty, pc) { if (pc.kind !== 'corner') return sty.seg(pc);
+    let o = sty.corner(pc); legs(pc).forEach((F, n) => { const end = F.L - F.H * 1.55; if (end > F.H) o += sty.seg({ ...pc, side: n ? 'left' : 'top' }, sub(F, 0, end), true); }); return o; }
+  // which design a piece has: its own (by), else the one for all corners / all segments, else the base style
+  function styleOf(pc) { const P = pcs(), by = P.by || {}; return by[pc.id] || (pc.kind === 'corner' ? P.corner : P.seg) || P.style; }
+  const anyStyle = () => { const P = pcs(); return [P.style, P.corner, P.seg, ...Object.values(P.by || {})].some((k) => ST[k]); };
   // None: fade over: the corner (made longer by the join distance) fades out over that length, so the segment shows through
   let fadeN = 0;
   function fadeOver(pc, art) {
@@ -175,6 +179,51 @@
     E('label', { title: 'See it as print: black and white line art', style: 'display:flex;gap:4px;align-items:center' }, E('input', { type: 'checkbox', checked: !!S.bw, style: 'margin:0', onchange: (e) => { snap(); S.bw = e.target.checked; refresh(); } }), 'Black and white'));
   }
   ABD.addCtl('@pc.style', ctl); ABD.onUpdate(paint);
-  window.ABD_styles = { svg, list: () => LIST.map((x) => x[0]), get style() { return pcs().style; }, replaces: () => { const P = pcs(); return P.style !== 'none' && !!ST[P.style] && P.replace; },
+  // ---------------------------------------------------------------- the Segments home (Pictures panel › Segments): a selector + the library
+  let selP = 'all', libKey = '';
+  const NM = (id) => ({ tl: 'Top-left corner', tr: 'Top-right corner', br: 'Bottom-right corner', bl: 'Bottom-left corner' }[id] || id.replace(/^([a-z]+)(\d+)$/, (m, a, n) => a[0].toUpperCase() + a.slice(1) + ' segment ' + n));
+  const svgOf = (vb, inner, w, h) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.map(f2).join(' ')}" width="${w}" height="${h}">${inner}</svg>`;
+  function assign(kind, k) {
+    snap(); const P = { ...pcs() }, by = { ...(P.by || {}) };
+    if (selP === 'all') { if (kind === 'corner') { P.corner = k; Object.keys(by).forEach((id) => { if (id.length === 2) delete by[id]; }); } else { P.seg = k; Object.keys(by).forEach((id) => { if (id.length > 2) delete by[id]; }); } }
+    else by[selP] = k;
+    P.by = by; S.pcs = P; refresh();
+  }
+  function segHome() {
+    const host = document.getElementById('p-seg'); if (!host || !window.ABD_pieces) return;
+    if (!host.offsetParent && host.dataset.built) return;   // hidden: built again when shown
+    const P = pcs(), key = JSON.stringify([S.pc, S.pcs, S.bw, S.margin, S.room, selP]); if (host.dataset.built && key === libKey) return; libKey = key; host.dataset.built = 1;
+    host.className = ''; const G = ABD_pieces.geo(816, 1056), k = 0.2, pick = G.find((p) => p.id === selP);
+    // the map: the page with every piece, click one to pick it
+    const poly = (pc) => { const s = pc.kind === 'corner' ? ['A', 'B', 'C'] : ['A', 'C']; return [...s.map((q) => pc[q].mo), ...s.reverse().map((q) => pc[q].mi)].map((p) => f2(p[0] * k) + ',' + f2(p[1] * k)).join(' '); };
+    const map = `<svg class="sgmap" viewBox="-2 -2 ${816 * k + 4} ${1056 * k + 4}" width="${816 * k + 4}" height="${1056 * k + 4}"><rect width="${816 * k}" height="${1056 * k}" fill="#fff" stroke="#c9cfdb"/>` +
+      G.map((pc) => { const own = (P.by || {})[pc.id], on = selP === pc.id || selP === 'all'; return `<polygon data-id="${pc.id}" points="${poly(pc)}" fill="${selP === pc.id ? '#7c3aed' : own ? '#c4b5fd' : on ? '#ddd6fe' : '#e5e7eb'}" stroke="#6d28d9" stroke-width="${selP === pc.id ? 1.4 : 0.5}" style="cursor:pointer"><title>${NM(pc.id)}: ${(LIST.find((x) => x[0] === styleOf(pc)) || [, 'None'])[1]}${own ? ' (its own)' : ''}</title></polygon>`; }).join('') + '</svg>';
+    // the library tiles, drawn from a real piece of this border (so they follow every level)
+    const tl = G.find((p) => p.id === 'tl'), sg = G.find((p) => p.kind === 'seg' && p.side === 'top' && p.k === Math.min(1, p.n - 1)) || G.find((p) => p.kind === 'seg');
+    const box = (pc) => { const xs = [], ys = []; ['A', 'B', 'C'].forEach((q) => ['mo', 'mi'].forEach((l) => { xs.push(pc[q][l][0]); ys.push(pc[q][l][1]); })); const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, m = Math.max(w, h) * 0.06; return [x0 - m, y0 - m, w + 2 * m, h + 2 * m]; };
+    const cur = (kind) => { if (pick) return styleOf(pick); const v = kind === 'corner' ? P.corner : P.seg; return v || P.style; };
+    const tiles = (kind, pc) => { const vb = box(pc), c = cur(kind), tw = kind === 'corner' ? 70 : 140, th = Math.round(tw * vb[3] / vb[2]);
+      return `<div class="sgrow">` + LIST.map(([v, l, t]) => `<button class="sgt${c === v ? ' on' : ''}" data-kind="${kind}" data-v="${v}" title="${l}: ${t}"><span>${v === 'none' ? `<svg width="${tw}" height="${Math.min(th, 70)}"><text x="50%" y="55%" text-anchor="middle" font-size="11" fill="#8a93a5">None</text></svg>` : svgOf(vb, '<rect x="-9999" y="-9999" width="29999" height="29999" fill="#fff"/>' + piece(ST[v], pc), tw, Math.min(th, 70))}</span><b>${l.replace(/ \(.*\)/, '')}</b></button>`).join('') + '</div>'; };
+    const showC = !pick || pick.kind === 'corner', showS = !pick || pick.kind !== 'corner';
+    host.innerHTML = `<style>#p-seg{font:12px system-ui;color:#1d2330;padding:2px}#p-seg .sghd{display:flex;gap:8px;align-items:flex-start}#p-seg .sgsel{display:flex;flex-direction:column;gap:4px;font-size:11.5px}
+      #p-seg .sgsel button,#p-seg .sgall{font:11.5px system-ui;border:1px solid #c9cfdb;background:#fff;border-radius:5px;padding:3px 6px;cursor:pointer}#p-seg .sgall.on{background:#ede9fe;border-color:#7c3aed}
+      #p-seg h4{margin:8px 0 3px;font-size:11.5px;color:#4b5366;text-transform:uppercase;letter-spacing:.04em}#p-seg .sgrow{display:flex;flex-wrap:wrap;gap:4px}
+      #p-seg .sgt{display:flex;flex-direction:column;align-items:center;gap:1px;border:1px solid #d5d9e2;background:#fff;border-radius:6px;padding:3px;cursor:pointer;font:10.5px system-ui;color:#3b4150}
+      #p-seg .sgt.on{border-color:#7c3aed;box-shadow:0 0 0 2px #ddd6fe}#p-seg .sgt b{font-weight:500}</style>
+      <div class="sghd">${map}<div class="sgsel"><b>${pick ? NM(pick.id) : 'Everything'}</b><span style="color:#6b7385">${pick ? 'Pick a design for this piece only' : 'Click a piece on the map to give it its own design'}</span>
+      <button class="sgall${selP === 'all' ? ' on' : ''}" data-act="all" title="Corner tiles go to every corner, segment tiles to every segment">Everything</button>
+      ${pick && (P.by || {})[pick.id] ? '<button data-act="same" title="This piece takes the same design as the others again">Same as the others</button>' : ''}
+      <button data-act="home" title="One design for everything again: every piece’s own design and the corner/segment choices are cleared">Home (one design)</button></div></div>
+      ${showC ? '<h4>Corners</h4>' + tiles('corner', pick && pick.kind === 'corner' ? pick : tl) : ''}${showS ? '<h4>Segments</h4>' + tiles('seg', pick && pick.kind !== 'corner' ? pick : sg) : ''}`;
+    host.onclick = (e) => { const pg = e.target.closest('polygon[data-id]'), t = e.target.closest('.sgt'), a = e.target.closest('[data-act]');
+      if (pg) { selP = selP === pg.dataset.id ? 'all' : pg.dataset.id; segHome(); return; }
+      if (t) { assign(t.dataset.kind, t.dataset.v); return; }
+      if (a) { const A = a.dataset.act; if (A === 'all') { selP = 'all'; segHome(); } else if (A === 'same') { snap(); const Q = { ...pcs() }, by = { ...(Q.by || {}) }; delete by[selP]; Q.by = by; S.pcs = Q; refresh(); }
+        else { snap(); const Q = { ...pcs() }; if (Q.style === 'none') Q.style = Q.corner || Q.seg || 'none'; delete Q.corner; delete Q.seg; delete Q.by; S.pcs = Q; refresh(); } } };
+  }
+  // built when its tab is shown, and again when anything changes while it shows
+  ABD.onUpdate(segHome);
+  setTimeout(() => { const h = document.getElementById('p-seg'); if (!h) return; const mo = new MutationObserver(() => segHome()); for (let e = h; e && e !== document.body; e = e.parentElement) mo.observe(e, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] }); segHome(); }, 300);
+  window.ABD_styles = { svg, list: () => LIST.map((x) => x[0]), get style() { return pcs().style; }, replaces: () => anyStyle() && pcs().replace, any: () => anyStyle(), styleOf, piece, names: () => Object.fromEntries(LIST),
     use: (k) => { if (k !== 'none' && !ST[k]) return false; setP({ style: k }); return true; } };
 })();

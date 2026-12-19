@@ -16,7 +16,7 @@
   function ids() { const seen = new Set(); [S.stk, S.txt || []].forEach((l) => l.forEach((t) => { if (!t.lid || seen.has(t.lid)) t.lid = uid(); seen.add(t.lid); })); }
   // the layers now, top first: known ones keep their place, new ones go on top (as in Photoshop)
   function order() {
-    ids(); const L = lay(), have = [...(S.txt || []).map((t) => 'txt:' + t.lid), ...S.stk.map((t) => 'stk:' + t.lid), ...(S.pl || []).map((l) => 'pnt:' + l.lid), ...(S.ink && S.ink.some((s) => !s.L) ? ['ink'] : []), ...(S.pcs && S.pcs.style && S.pcs.style !== 'none' ? ['pieces'] : []), 'spots', 'flow', 'lines', 'paper'];
+    ids(); const L = lay(), have = [...(S.txt || []).map((t) => 'txt:' + t.lid), ...S.stk.map((t) => 'stk:' + t.lid), ...(S.pl || []).map((l) => 'pnt:' + l.lid), ...(S.ink && S.ink.some((s) => !s.L) ? ['ink'] : []), ...(window.ABD_styles && ABD_styles.any() ? ['pieces'] : []), 'spots', 'flow', 'lines', 'paper'];
     const set = new Set(have), kept = L.order.filter((k) => set.has(k)), fresh = have.filter((k) => !kept.includes(k));
     const items = fresh.filter((k) => k.includes(':')), fixed = fresh.filter((k) => !k.includes(':'));
     let o = [...items, ...kept];

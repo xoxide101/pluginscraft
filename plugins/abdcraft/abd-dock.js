@@ -13,7 +13,7 @@
     { id: 'layers', el: '#p-layers', title: 'Layers', tab: 'Layers', side: 'left', accent: '#d9480f', grow: 0, w: 320, h: 190, tip: 'Every text, picture and part of the border as a layer: show, hide, lock, fade, blend, reorder (F7)' },
     { id: 'info', el: '#p-info', title: 'Info', tab: 'Info', side: 'right', accent: '#0891b2', grow: 0, fit: true, w: 292, h: 380, tip: 'Pointer, anchor points and gaps of the picked object, margins and the border band (like Photoshop’s Info)' },
     { id: 'pictures', el: '#p-pics', title: 'Pictures', tab: 'Pictures', side: 'right', accent: '#8e4ec6', grow: 1, w: 292, h: 0, tip: 'Pictures, clip art and border segments to put on the anchor points',
-      tabs: [['pics', '#pick', 'Pictures', 'The pictures to put on the anchor points'], ['clip', '#p-clip', 'Clip art', 'Clip art from the ClipArtCraft library'], ['seg', '#p-seg', 'Segments', 'Border segments (coming)']] },
+      tabs: [['pics', '#pick', 'Pictures', 'The pictures to put on the anchor points'], ['clip', '#p-clip', 'Clip art', 'Clip art from the ClipArtCraft library'], ['seg', '#p-seg', 'Segments', 'Border segments: pick a corner or segment on the map, then its design (each its own, or all the same)']] },
     { id: 'brush', el: '#p-brush', title: 'Brushes', tab: 'Brushes', side: 'right', accent: '#c026d3', grow: 1, open: false, w: 340, h: 470, tip: 'Brushes and Brush Settings, like Photoshop’s: greyscale tips, dynamics, scattering, texture, transfer (B: the brush)',
       tabs: [['presets', '#p-brushes', 'Brushes', 'The brush presets: tips and sizes, or brush strokes'], ['settings', '#p-bset', 'Brush Settings', 'Tip shape, shape dynamics, scattering, texture, colour dynamics, transfer…']] },
   ];
