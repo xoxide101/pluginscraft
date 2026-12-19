@@ -316,7 +316,8 @@ function bend(t, len) {
     default: return 0;
   }
 }
-const treatOf = (p) => (p.k === 'c' ? S.corner : p.k === 'm' ? S.center : p.k === 'p' ? (p.tr || 'through') : S.off);
+// a point whose picture was moved off it lets the lines run through whole (the picture's clear zone masks them instead)
+const treatOf = (p) => (p.j >= 0 && S.ptOff && S.ptOff[p.j] ? 'through' : p.k === 'c' ? S.corner : p.k === 'm' ? S.center : p.k === 'p' ? (p.tr || 'through') : S.off);
 const radOf = (p) => (p.k === 'c' ? S.rCorner : p.k === 'm' ? S.rCenter : S.rOff);
 // one line of the border, d in from the outermost: a list of runs (each a list of [x, y]) and rings ([cx, cy, r])
 function lineGeometry(W, H, d) {
@@ -443,7 +444,7 @@ function borderBody(W, H) {
     const depth = set.length ? set[set.length - 1][0] / 2 : 0, cx = W / 2, cy = H / 2;
     const off = (S.ptOff && S.ptOff[j]) || [0, 0];   // moved off its home anchor by hand (abd-points.js)
     const x = off[0] + p.x + (p.k === 'c' || Math.abs(p.x - cx) > W / 2 - S.margin * IN - SHIFT - 2 ? Math.sign(cx - p.x) * depth : 0), y = off[1] + p.y + (p.k === 'c' || Math.abs(p.y - cy) > H / 2 - S.margin * IN - SHIFT - 2 ? Math.sign(cy - p.y) * depth : 0);
-    if (treatOf(p) === 'through') out += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${Math.max(sz * 0.55, depth + w * 2 + 2).toFixed(1)}" fill="#fff"/>`;
+    if (treatOf(p) === 'through' && !(S.ptOff && S.ptOff[j])) out += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${Math.max(sz * 0.55, depth + w * 2 + 2).toFixed(1)}" fill="#fff"/>`;
     out += iconAt(id, x, y, sz);
   });
   out += '\u0001';
@@ -488,7 +489,9 @@ function drawSvg(W, H, screen) {
   // pictures placed anywhere on the page (not scaled: they stay where you put them)
   const stkSvg = (i) => { const t = S.stk[i], b = iconAt(t.id, t.fx * W, t.fy * H, t.size, t.rot || 0); return screen && drag && drag.kind === 'stk' && drag.i === i && drag.out ? `<g opacity=".3">${b}</g>` : b; };
   let out;
-  if (window.ABD_layers) out = ABD_layers.compose(W, H, screen, { lines: bLines, flow: bFlow, spots: bSpots, stk: stkSvg });   // in layer order (abd-layers.js)
+  // clear zones (abd-wrap.js): the art behind stays whole; a mask fades it out round the objects on top
+  const wz = window.ABD_wrap ? ABD_wrap.mask(W, H) : null, mk = (s) => (wz && s ? `<g mask="url(#abdWrap)">${s}</g>` : s);
+  if (window.ABD_layers) out = (wz ? wz.defs : '') + ABD_layers.compose(W, H, screen, { lines: mk(bLines), flow: mk(bFlow), spots: bSpots, stk: stkSvg });   // in layer order (abd-layers.js)
   else { out = `<rect width="${W}" height="${H}" fill="#fff"/>` + bLines + bFlow + bSpots; S.stk.forEach((t, i) => { out += stkSvg(i); }); if (window.ABD_textSvg) out += ABD_textSvg(W, H, screen); }
   out += bPts;
   if (screen && window.ABD_text && ABD_text.marks) out += ABD_text.marks(W, H);   // the picked text's box
@@ -660,6 +663,7 @@ function spotItems(j) {
     { sep: 1 },
     { label: 'Snap back to its home anchor', dis: !(S.ptOff && S.ptOff[j]), act: () => { snap(); delete S.ptOff[j]; refresh(); } },
     { label: 'Move it: drag the picture (Alt+drag: to another spot)', dis: true },
+    ...(window.ABD_wrapItems ? ABD_wrapItems({ kind: 'spot', j }) : []),
     { label: 'All pictures back to their home anchors', dis: !(S.ptOff && Object.keys(S.ptOff).length), act: () => { snap(); delete S.ptOff; refresh(); } },
     { sep: 1 },
     { label: `Use ${ICONS[id] ? nm : 'it'} on all the ${KN[p.k]}`, dis: !ICONS[id], act: () => { snap(); setSlot(key, id); refresh(); } },
@@ -692,6 +696,7 @@ function stkItems(i) {
   const t = S.stk[i], n = S.stk.length;
   return [{ head: ICONS[t.id][0] + ' (placed)' },
     { label: 'Copy', act: () => { snap(); S.stk.push({ ...t, fx: t.fx + 0.03, fy: t.fy + 0.03 }); cur = S.stk.length - 1; refresh(); } },
+    ...(window.ABD_wrapItems ? ABD_wrapItems({ kind: 'stk', i }) : []), { sep: 1 },
     { label: 'To the front', dis: i === n - 1, act: () => { snap(); S.stk.push(S.stk.splice(i, 1)[0]); cur = n - 1; refresh(); } },
     { label: 'To the back', dis: i === 0, act: () => { snap(); S.stk.unshift(S.stk.splice(i, 1)[0]); cur = 0; refresh(); } },
     { label: `Size back to default (${STK})`, dis: t.size === STK, act: () => { snap(); t.size = STK; refresh(); } },
@@ -1081,5 +1086,6 @@ build(); buildPicker(); draw();
 <script src="abd-clip.js"></script>
 <script src="abd-layers.js"></script>
 <script src="abd-points.js"></script>
+<script src="abd-wrap.js"></script>
 </body>
 </html>
