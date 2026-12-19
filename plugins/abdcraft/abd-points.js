@@ -101,8 +101,12 @@
   const mirrors = (j) => [[mV(j), -1, 1], [mH(j), 1, -1], [mV(mH(j)), -1, -1]].filter(([m], n, a) => m !== j && a.findIndex((x) => x[0] === m) === n);
   // ---- one picked picture, either kind: code 0–15 a spot picture, 1000+i the i-th flowing picture (S.flo[i])
   const FL = 1000, isF = (c) => c >= FL;
-  const flo = (c) => (S.flo && S.flo[c - FL]) || {};
-  function floSet(c, patch) { S.flo = S.flo || {}; const f = { ...flo(c), ...patch }; for (const k in f) if (f[k] == null) delete f[k]; if (Object.keys(f).length) S.flo[c - FL] = f; else delete S.flo[c - FL]; }
+  const fkey = (c) => { const f = FLOWPOS[c - FL]; return f ? f.key : null; };   // where it belongs in the pattern
+  const flo = (c) => (S.flo && S.flo[fkey(c)]) || {};
+  function floSet(c, patch) { const k0 = fkey(c); if (!k0) return; S.flo = S.flo || {}; const f = { ...flo(c), ...patch }; for (const k in f) if (f[k] == null) delete f[k]; if (Object.keys(f).length) S.flo[k0] = f; else delete S.flo[k0]; }
+  // designs saved before keys: changes kept by number are moved onto the picture at that number (the layout they were made on)
+  function migrateFlo(W, H) { if (!S.flo || !Object.keys(S.flo).some((k) => /^\d+$/.test(k))) return; drawSvgOnce(W, H); const n = {};
+    for (const k in S.flo) { if (/^\d+$/.test(k)) { const f = FLOWPOS[+k]; if (f) n[f.key] = S.flo[k]; } else n[k] = S.flo[k]; } S.flo = n; memoK = ''; FLOWPOS.__w = 0; }
   function objPos(W, H, c, home) {
     if (!isF(c)) return ptSpot(W, H, c, home);
     drawSvgOnce(W, H); const f = FLOWPOS[c - FL]; if (!f) return null; const g = flo(c);
@@ -210,10 +214,31 @@
       ...(window.ABD_wrapItems ? ABD_wrapItems({ kind: 'flow', c }) : []),
       { sep: 1 }, { label: 'All flowing pictures back to the pattern', dis: !any, act: ch(() => { delete S.flo; }) }];
   }
+  // ---- stacking: front / back inside its layer, and behind the lines (never faded there) ----
+  const zOf = (t) => (t.kind === 'flow' ? flo(t.c) : (S.ptZ && S.ptZ[t.j]) || {});
+  function zSet(t, patch) {
+    if (t.kind === 'flow') return floSet(t.c, patch);
+    S.ptZ = S.ptZ || {}; const f = { ...(S.ptZ[t.j] || {}), ...patch }; for (const k in f) if (f[k] == null || f[k] === 0 || f[k] === false) delete f[k];
+    if (Object.keys(f).length) S.ptZ[t.j] = f; else delete S.ptZ[t.j]; if (!Object.keys(S.ptZ).length) delete S.ptZ;
+  }
+  function zAll(t) { const a = []; if (t.kind === 'flow') { for (const k in S.flo || {}) a.push(+S.flo[k].z || 0); } else for (const k in S.ptZ || {}) a.push(+S.ptZ[k].z || 0); return a.concat(0); }
+  window.ABD_orderItems = (t) => {
+    const ch = (f) => () => { snap(); f(); refresh(); };
+    if (t.kind === 'stk') { const n = S.stk.length, i = t.i, mv = (to) => ch(() => { const [x] = S.stk.splice(i, 1); S.stk.splice(to, 0, x); cur = to; });
+      return [{ head: 'Arrange' }, { label: 'Bring to front', dis: i >= n - 1, act: mv(n - 1) }, { label: 'Bring forward', dis: i >= n - 1, act: mv(i + 1) },
+        { label: 'Send backward', dis: i <= 0, act: mv(i - 1) }, { label: 'Send to back', dis: i <= 0, act: mv(0) }]; }
+    if (t.kind !== 'spot' && t.kind !== 'flow') return [];
+    const g = zOf(t), z = +g.z || 0, all = zAll(t);
+    return [{ head: 'Arrange (among the ' + (t.kind === 'flow' ? 'flowing' : 'spot') + ' pictures)' },
+      { label: 'Bring to front', act: ch(() => zSet(t, { z: Math.max(...all) + 1 })) }, { label: 'Bring forward', act: ch(() => zSet(t, { z: z + 1 })) },
+      { label: 'Send backward', act: ch(() => zSet(t, { z: z - 1 })) }, { label: 'Send to back', act: ch(() => zSet(t, { z: Math.min(...all) - 1 })) },
+      { label: (g.back ? '✓ ' : '') + 'Behind the border lines (the fade never touches it)', act: ch(() => zSet(t, { back: g.back ? null : true })) },
+      { label: 'Order back to normal', dis: !z && !g.back, act: ch(() => zSet(t, { z: null, back: null })) }];
+  };
   window.ABD_pointsMenu = (e) => {
     const p = toPage(e); let q = hitPoint(p);
     { const j = objAt(p);
-      if (j >= 0) { const c = objPos(p.W, p.H, j); if (!q || Math.hypot(p.x - c.x, p.y - c.y) < Math.hypot(p.x - q.x, p.y - q.y)) { pic = j; setTimeout(draw); return isF(j) ? flowItems(j) : null; } } }   // a spot picture (redraw later: the clicked element must stay for the page menu): its own menu (with Snap back)   // a spot picture: its own menu (with Snap back)
+      if (j >= 0) { const c = objPos(p.W, p.H, j); if (!q || !O.on || Math.hypot(p.x - c.x, p.y - c.y) <= Math.hypot(p.x - q.x, p.y - q.y)) { pic = j; setTimeout(draw); return isF(j) ? flowItems(j) : null; } } }   // a spot picture (redraw later: the clicked element must stay for the page menu): its own menu (with Snap back)   // a spot picture: its own menu (with Snap back)
     const near = nearOutline(p) < 14 / p.k;
     if (q) {
       const sel = q.k === 'p' ? { id: q.id } : { j: q.j }; picked = sel; setTimeout(draw);
@@ -265,7 +290,7 @@
       o += snapAt.kind === 'pt' ? `<circle cx="${snapAt.x}" cy="${snapAt.y}" r="${9 * u3}" fill="none" stroke="${c}" stroke-width="${1.5 * u3}"/>` : snapAt.kind === 'v' ? `<line x1="${snapAt.x}" y1="0" x2="${snapAt.x}" y2="${H}" stroke="${c}" stroke-width="${u3}" stroke-dasharray="${4 * u3} ${3 * u3}"/>` : `<line x1="0" y1="${snapAt.y}" x2="${W}" y2="${snapAt.y}" stroke="${c}" stroke-width="${u3}" stroke-dasharray="${4 * u3} ${3 * u3}"/>`; }
     if (O.home && S.flo) {   // flowing pictures changed by hand: their home (where the pattern puts them) as a dashed box
       const k4 = $('#paper').getBoundingClientRect().width / W || 1, u4 = 1 / k4; drawSvgOnce(W, H);
-      Object.keys(S.flo).forEach((i) => { const f = FLOWPOS[+i]; if (!f) return; const g = S.flo[i], q = objPos(W, H, FL + +i), s4 = f.hsz / 2, c = '#d9480f';
+      FLOWPOS.forEach((f) => { const g = S.flo[f.key]; if (!g) return; const q = objPos(W, H, FL + f.i), s4 = f.hsz / 2, c = '#d9480f';
         o += `<rect x="${f.hx - s4}" y="${f.hy - s4}" width="${2 * s4}" height="${2 * s4}" fill="none" stroke="${c}" stroke-opacity="${g.hide ? 0.9 : 0.6}" stroke-width="${u4}" stroke-dasharray="${3 * u4} ${2 * u4}"/>`;
         if (g.hide) o += `<path d="M${f.hx - s4 * 0.5} ${f.hy - s4 * 0.5}L${f.hx + s4 * 0.5} ${f.hy + s4 * 0.5}M${f.hx + s4 * 0.5} ${f.hy - s4 * 0.5}L${f.hx - s4 * 0.5} ${f.hy + s4 * 0.5}" stroke="${c}" stroke-opacity=".6" stroke-width="${u4}"/>`;
         else if (g.o) o += `<line x1="${f.hx}" y1="${f.hy}" x2="${q.x}" y2="${q.y}" stroke="${c}" stroke-opacity=".6" stroke-width="${u4}" stroke-dasharray="${2 * u4} ${2 * u4}"/>`; });
@@ -315,7 +340,8 @@
   ABD.addCmd('pt.reset', { l: 'Reset points', i: 'reset', tip: 'Every point back to where the settings put it; added points taken out', run: resetAll, dis: () => !changed() });
   ABD.addTab('points', 'Points', [['Points', ['pt.edit:big', 'pt.sym', 'pt.reset']], ['Home', ['pt.home', 'pt.snap']]], 'border');
   ABD.addMenuItem('Format', 'pt.edit');
-  window.ABD_points = { FL, objPos, scaleOf, nameOfObj,
+  setTimeout(() => { try { const [W, H] = size(); migrateFlo(W, H); draw(); } catch (er) { /* later */ } }, 0);
+  window.ABD_points = { FL, fkey, objPos, scaleOf, nameOfObj,
     picBox: (W, H) => { if (pic < 0) return null; const q = objPos(W, H, pic); return q ? { kind: isF(pic) ? 'flow' : 'spot', j: pic, name: nameOfObj(pic), x: q.x - q.sz / 2, y: q.y - q.sz / 2, w: q.sz, h: q.sz } : null; },
     setScale, setRot, get mir() { return O.mir; }, setMir: (v) => { O.mir = !!v; keepO(); ABD.update(); }, get pic() { return pic; }, get picked() { return picked; }, pickedPos, get on() { return O.on; }, toggle, addAt };
 })();

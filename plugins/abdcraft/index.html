@@ -317,7 +317,11 @@ function bend(t, len) {
   }
 }
 // a point whose picture was moved off it lets the lines run through whole (the picture's clear zone masks them instead)
-const treatOf = (p) => (p.j >= 0 && S.ptOff && S.ptOff[p.j] ? 'through' : p.k === 'c' ? S.corner : p.k === 'm' ? S.center : p.k === 'p' ? (p.tr || 'through') : S.off);
+// a picture moved off its home, or given its own clear zone, keeps the lines whole (the zone fades them, never a square cut)
+const ownZone = (j) => !!(S.wrapPt && S.wrapPt[j] && S.wrapPt[j].sh && S.wrapPt[j].sh !== 'none');
+const treatOf = (p) => (p.j >= 0 && ((S.ptOff && S.ptOff[p.j]) || ownZone(p.j)) ? 'through' : treatHome(p));
+// the treatment the settings give (the flowing pattern always uses this: moving a spot picture never adds or moves flowing pictures)
+const treatHome = (p) => (p.k === 'c' ? S.corner : p.k === 'm' ? S.center : p.k === 'p' ? (p.tr || 'through') : S.off);
 const radOf = (p) => (p.k === 'c' ? S.rCorner : p.k === 'm' ? S.rCenter : S.rOff);
 // one line of the border, d in from the outermost: a list of runs (each a list of [x, y]) and rings ([cx, cy, r])
 function lineGeometry(W, H, d) {
@@ -385,16 +389,20 @@ function iconAt(id, x, y, size, rot = 0) {
   const body = S.bw ? lineArt(ic[1]).replace('<image class="own"', '<image class="own" style="filter:grayscale(1) contrast(1.6)"') : ic[1], k = size / 24;
   return `<g transform="translate(${(x).toFixed(1)} ${(y).toFixed(1)}) rotate(${rot}) scale(${k.toFixed(3)}) translate(-12 -12)">${body}</g>`;
 }
-// one flowing picture: the pattern gives its HOME; S.flo[i] = { o: [dx, dy], s, r, hide } is what was changed by hand (abd-points.js)
-let FLOWPOS = [];
-function flowPic(id, x, y, sz, disc) {
-  const i = FLOWPOS.length, f = (S.flo && S.flo[i]) || {}; FLOWPOS.push({ i, id, hx: x, hy: y, hsz: sz, disc });
+// one flowing picture: the pattern gives its HOME; S.flo[key] = { o: [dx, dy], s, r, hide, z, back } is what was changed by hand
+// (abd-points.js). key = where it belongs in the pattern ('stretch.slot'), so pictures added or taken away elsewhere never shift it
+// stacking (abd-points.js): z orders pictures inside their layer; back: true draws it behind the lines, outside any fade
+let FLOWPOS = [], ZITEMS = [], ZBACK = '';
+function zEmit() { const by = (a, b) => a.z - b.z || a.n - b.n; let fr = ''; ZITEMS.filter((o) => o.back).sort(by).forEach((o) => { ZBACK += o.h; }); ZITEMS.filter((o) => !o.back).sort(by).forEach((o) => { fr += o.h; }); ZITEMS = []; return fr; }
+function flowPic(id, x, y, sz, disc, key) {
+  const i = FLOWPOS.length, f = (S.flo && S.flo[key]) || {}; FLOWPOS.push({ i, key, id, hx: x, hy: y, hsz: sz, disc });
   if (f.hide) return '';
   const o = f.o || [0, 0], k = f.s || 1, X = x + o[0], Y = y + o[1];
-  return (disc ? `<circle cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${(disc * k).toFixed(1)}" fill="#fff"/>` : '') + iconAt(id, X, Y, sz * k, f.r || 0);
+  ZITEMS.push({ n: i, z: +f.z || 0, back: !!f.back, h: (disc ? `<circle cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${(disc * k).toFixed(1)}" fill="#fff"/>` : '') + iconAt(id, X, Y, sz * k, f.r || 0) });
+  return '';
 }
 function borderBody(W, H) {
-  FLOWPOS = [];
+  FLOWPOS = []; ZITEMS = []; ZBACK = '';
   const ink = S.bw ? '#000' : S.color, accent = S.bw ? '#000' : S.accent, w = S.weight, set = LINESETS[S.lines][1](w, S.gap + w * 2);
   const dash = S.dash === 'dashed' ? ` stroke-dasharray="${w * 5} ${w * 3}"` : S.dash === 'dotted' ? ` stroke-dasharray="0.1 ${w * 3}" stroke-linecap="round"` : '';
   let out = '';
@@ -410,7 +418,7 @@ function borderBody(W, H) {
   // threaded on the line: evenly along each whole side, across the middle of the set of lines, on a white disc
   if (S.flow === 'line' && list.length) {
     let n = 0; const sz = S.szFlow, depth = set.length ? set[set.length - 1][0] : 0, disc = Math.max(sz * 0.62, depth / 2 + w * 2 + 2);
-    const zones = P.map((p, j) => (treatOf(p) === 'through' ? (p.k === 'c' || ICONS[ptId(j, p)] ? disc + 4 : 0) : radOf(p) + disc));
+    const zones = P.map((p, j) => (treatHome(p) === 'through' ? (p.k === 'c' || ICONS[ptId(j, p)] ? disc + 4 : 0) : radOf(p) + disc));
     for (let e = 0; e < 4; e++) {
       const i0 = CI[e], i1 = CI[(e + 1) % 4], ns = ((i1 - i0 + NQ) % NQ) || NQ, a = Q[i0], b = Q[i1], L = Math.hypot(b.x - a.x, b.y - a.y), c = Math.max(1, Math.round(L / (sz * 3.2)));
       for (let s2 = 0; s2 < c; s2++) {
@@ -418,12 +426,12 @@ function borderBody(W, H) {
         const dx = pb.x - pa.x, dy = pb.y - pa.y, len = Math.hypot(dx, dy), nx = -dy / len, ny = dx / len, off = bend(t, len) + depth / 2;
         const x = pa.x + dx * t + nx * off, y = pa.y + dy * t + ny * off;
         if (P.some((p, j) => zones[j] && Math.hypot(p.x - x, p.y - y) < zones[j])) continue;
-        out += flowPic(list[n++ % list.length], x, y, sz, disc);
+        out += flowPic(list[n++ % list.length], x, y, sz, disc, `L${e}.${s2}`);
       }
     }
   }
   if (S.flow !== 'none' && S.flow !== 'line' && list.length) {
-    let n = 0; const sz = S.szFlow, zones = P.map((p) => (treatOf(p) === 'through' ? 0 : radOf(p) + sz * 0.6)), inDepth = set.length > 1 ? set[set.length - 1][0] + set[set.length - 1][1] / 2 : 0;
+    let n = 0; const sz = S.szFlow, zones = P.map((p) => (treatHome(p) === 'through' ? 0 : radOf(p) + sz * 0.6)), inDepth = set.length > 1 ? set[set.length - 1][0] + set[set.length - 1][1] / 2 : 0;
     for (let i = 0; i < NQ; i++) {
       const a = Q[i], b = Q[(i + 1) % NQ], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy), nx = -dy / len, ny = dx / len;
       const spots = [];
@@ -431,7 +439,7 @@ function borderBody(W, H) {
       else if (S.shape === 'wave' || S.shape === 'zigzag') { const k = S.waves * 2; for (let s = 0; s < k; s++) { const t = (s + 0.5) / k, side = Math.sign(bend(t, len)); spots.push({ t, side }); } }
       else if (S.shape === 'scallopOut' || S.shape === 'scallopIn' || S.shape === 'bumps') { const k = S.shape === 'bumps' ? Math.max(1, Math.round(len / ((Math.abs(S.amp) || 1) * 2.2))) : S.waves; for (let s = 0; s <= k; s++) spots.push({ t: s / k, side: (S.shape === 'scallopIn' ? -1 : 1) * (Math.sign(S.amp) || 1), edge: true }); }
       else { const c = Math.max(1, Math.round(len / (sz * 3.2))); for (let s = 0; s < c; s++) spots.push({ t: (s + 0.5) / c, side: 1 }); }
-      spots.forEach((sp) => {
+      spots.forEach((sp, si) => {
         // a dip on the inside is where the line bulges out (side −1 means bend outward → room inside), and the other way
         const roomIn = sp.side < 0 || (sp.edge && sp.side > 0), roomOut = !roomIn;
         if (S.flow === 'dips-in' && !roomIn && sp.side !== 0) return;
@@ -439,14 +447,16 @@ function borderBody(W, H) {
         if (sp.edge && (sp.t === 0 || sp.t === 1) && Q[(i + 1) % NQ].k === 'c' && sp.t === 1) return;
         const x0 = a.x + dx * sp.t, y0 = a.y + dy * sp.t, o = bend(sp.t, len);
         if (P.some((p, j) => zones[j] && Math.hypot(p.x - x0, p.y - y0) < zones[j])) return;
+        // the end of one stretch is the start of the next: one picture there, not two stacked (the one on top stays, same picture)
+        if (sp.edge && sp.t === 1) { n++; return; }
         let off = o; if (sp.side !== 0) off = o + (roomIn ? sz * 0.62 + S.weight * 2 + inDepth : -(sz * 0.62 + S.weight * 2));
         if (S.flow === 'line') off = 0;
         const x = x0 + nx * off, y = y0 + ny * off, id = list[n++ % list.length];
-        out += flowPic(id, x, y, sz, S.flow === 'line' ? sz * 0.62 : 0);
+        out += flowPic(id, x, y, sz, S.flow === 'line' ? sz * 0.62 : 0, Q[i].k === 'p' ? `p${Q[i].id}.${si}` : `${Q[i].j}.${si}`);
       });
     }
   }
-  out += '\u0001';
+  out += zEmit() + '\u0001';
   // icons at the points (on a white disc where the line passes through)
   P.forEach((p, j) => {
     const id = ptId(j, p), sz = szOf(p) * ptScale(j);
@@ -455,13 +465,14 @@ function borderBody(W, H) {
     const depth = set.length ? set[set.length - 1][0] / 2 : 0, cx = W / 2, cy = H / 2;
     const off = (S.ptOff && S.ptOff[j]) || [0, 0];   // moved off its home anchor by hand (abd-points.js)
     const x = off[0] + p.x + (p.k === 'c' || Math.abs(p.x - cx) > W / 2 - S.margin * IN - SHIFT - 2 ? Math.sign(cx - p.x) * depth : 0), y = off[1] + p.y + (p.k === 'c' || Math.abs(p.y - cy) > H / 2 - S.margin * IN - SHIFT - 2 ? Math.sign(cy - p.y) * depth : 0);
-    if (treatOf(p) === 'through' && !(S.ptOff && S.ptOff[j])) out += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${Math.max(sz * 0.55, depth + w * 2 + 2).toFixed(1)}" fill="#fff"/>`;
-    out += iconAt(id, x, y, sz, ptRot(j));
+    let h = ''; const zo = (S.ptZ && S.ptZ[j]) || {};
+    if (treatOf(p) === 'through' && !(S.ptOff && S.ptOff[j]) && !ownZone(j)) h += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${Math.max(sz * 0.55, depth + w * 2 + 2).toFixed(1)}" fill="#fff"/>`;
+    h += iconAt(id, x, y, sz, ptRot(j)); ZITEMS.push({ n: j, z: +zo.z || 0, back: !!zo.back, h });
   });
-  out += '\u0001';
+  out += zEmit() + '\u0001';
   // the 16 points themselves, to see where they are
   if (S.showPts) P.forEach((p, j) => { const c = p.k === 'c' ? '#e5345a' : p.k === 'm' ? '#2453c7' : '#2e9e48'; out += `<circle cx="${p.x}" cy="${p.y}" r="4" fill="${c}" opacity=".85"/><text x="${p.x + 6}" y="${p.y - 6}" font-size="10" font-family="system-ui" fill="${c}">${LBL[j]}</text>`; });
-  return out;
+  return (ZBACK ? ZBACK + '\u0002' : '') + out;   // pictures behind the lines first (in the lines layer, never faded)
 }
 // ---------------- fitting the room ----------------
 // how far the design reaches out from its outermost line (toward the paper edge) and in (toward the printout)
@@ -496,15 +507,15 @@ let memoK = '', memoV = '';
 function drawSvg(W, H, screen) {
   const key = JSON.stringify([W, H, { ...S, stk: 0, txt: 0 }]);
   if (key !== memoK) { memoV = fitted(() => borderBody(W, H)); memoK = key; }
-  const [bLines, bFlow = '', bSpots = '', bPts = ''] = memoV.split('\u0001');
+  const [bLines0, bFlow = '', bSpots = '', bPts = ''] = memoV.split('\u0001'), [bBack, bLines] = bLines0.includes('\u0002') ? bLines0.split('\u0002') : ['', bLines0];
   // pictures placed anywhere on the page (not scaled: they stay where you put them)
   const stkSvg = (i) => { const t = S.stk[i], b = iconAt(t.id, t.fx * W, t.fy * H, t.size, t.rot || 0); return screen && drag && drag.kind === 'stk' && drag.i === i && drag.out ? `<g opacity=".3">${b}</g>` : b; };
   let out;
   // clear zones (abd-wrap.js): the art behind stays whole; a mask fades it out round the objects on top
   const wz = window.ABD_wrap ? ABD_wrap.mask(W, H) : null, mk = (s) => (wz && s ? `<g mask="url(#abdWrap)">${s}</g>` : s);
   const mkF = (s) => (wz && s && S.wrapFlow ? `<g mask="url(#abdWrapF)">${s}</g>` : s);   // flowing pictures: only faded when asked (S.wrapFlow), never by their own zones
-  if (window.ABD_layers) out = (wz ? wz.defs : '') + ABD_layers.compose(W, H, screen, { lines: mk(bLines), flow: mkF(bFlow), spots: bSpots, stk: stkSvg });   // in layer order (abd-layers.js)
-  else { out = `<rect width="${W}" height="${H}" fill="#fff"/>` + bLines + bFlow + bSpots; S.stk.forEach((t, i) => { out += stkSvg(i); }); if (window.ABD_textSvg) out += ABD_textSvg(W, H, screen); }
+  if (window.ABD_layers) out = (wz ? wz.defs : '') + ABD_layers.compose(W, H, screen, { lines: bBack + mk(bLines), flow: mkF(bFlow), spots: bSpots, stk: stkSvg });   // in layer order (abd-layers.js)
+  else { out = `<rect width="${W}" height="${H}" fill="#fff"/>` + bBack + bLines + bFlow + bSpots; S.stk.forEach((t, i) => { out += stkSvg(i); }); if (window.ABD_textSvg) out += ABD_textSvg(W, H, screen); }
   out += bPts;
   if (screen && window.ABD_text && ABD_text.marks) out += ABD_text.marks(W, H);   // the picked text's box
   if (screen) out += marks(W, H);
@@ -711,8 +722,6 @@ function stkItems(i) {
   return [{ head: ICONS[t.id][0] + ' (placed)' },
     { label: 'Copy', act: () => { snap(); S.stk.push({ ...t, fx: t.fx + 0.03, fy: t.fy + 0.03 }); cur = S.stk.length - 1; refresh(); } },
     ...(window.ABD_wrapItems ? ABD_wrapItems({ kind: 'stk', i }) : []), { sep: 1 },
-    { label: 'To the front', dis: i === n - 1, act: () => { snap(); S.stk.push(S.stk.splice(i, 1)[0]); cur = n - 1; refresh(); } },
-    { label: 'To the back', dis: i === 0, act: () => { snap(); S.stk.unshift(S.stk.splice(i, 1)[0]); cur = 0; refresh(); } },
     { label: `Size back to default (${STK})`, dis: t.size === STK, act: () => { snap(); t.size = STK; refresh(); } },
     { label: 'Turn back to straight', dis: !t.rot, act: () => { snap(); t.rot = 0; refresh(); } },
     { label: 'Take it off', act: () => { snap(); S.stk.splice(i, 1); cur = -1; refresh(); } },

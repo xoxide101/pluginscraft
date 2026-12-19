@@ -16,7 +16,7 @@
   // the zone settings an object uses (null: none)
   function zoneOf(o) {
     if (o.kind === 'spot') { const w = S.wrapPt && S.wrapPt[o.j]; if (w) return w.sh === 'none' ? null : { ...def(), ...w }; return moved(o.j) ? (def().sh === 'none' ? null : def()) : null; }
-    if (o.kind === 'flow') { const g = (S.flo && S.flo[o.c - 1000]) || {}; if (g.wrap) return g.wrap.sh === 'none' ? null : { ...def(), ...g.wrap }; return g.o && def().sh !== 'none' ? def() : null; }
+    if (o.kind === 'flow') { const g = (S.flo && S.flo[ABD_points.fkey(o.c)]) || {}; if (g.wrap) return g.wrap.sh === 'none' ? null : { ...def(), ...g.wrap }; return g.o && def().sh !== 'none' ? def() : null; }
     const t = S.stk[o.i]; return t && t.wrap && t.wrap.sh !== 'none' ? { ...DEF, ...t.wrap } : null;
   }
   const marginOf = (z, sz) => { const d = Math.max(0, +z.d || 0); return z.u === '%' ? sz * d / 100 : z.u === 'in' ? d * IN : z.u === 'mm' ? d / 25.4 * IN : d / (window.docDpi ? docDpi() : 96) * IN; };
@@ -29,7 +29,7 @@
         const z = zoneOf({ kind: 'spot', j }); if (!z) return; const q = ptSpot(W, H, j), m = marginOf(z, q.sz);
         out.push({ kind: 'spot', j, id, x: q.x, y: q.y, sz: q.sz, rot: q.rot || 0, z, m, f: m * (+z.soft || 0) / 200 }); });
     } catch (e) { /* engine busy */ }
-    if (S.flo && typeof FLOWPOS !== 'undefined' && window.ABD_points) Object.keys(S.flo).forEach((k) => { const c = 1000 + +k, z = zoneOf({ kind: 'flow', c }), f = FLOWPOS[+k]; if (!z || !f || S.flo[k].hide) return;
+    if (S.flo && typeof FLOWPOS !== 'undefined' && window.ABD_points) FLOWPOS.forEach((f) => { const g = S.flo[f.key]; if (!g) return; const c = 1000 + f.i, z = zoneOf({ kind: 'flow', c }); if (!z || g.hide) return;
       const q = ABD_points.objPos(W, H, c); if (!q) return; const m = marginOf(z, q.sz); out.push({ kind: 'flow', c, id: f.id, x: q.x, y: q.y, sz: q.sz, rot: q.rot || 0, z, m, f: m * (+z.soft || 0) / 200 }); });
     (S.stk || []).forEach((t, i) => { const z = zoneOf({ kind: 'stk', i }); if (!z || !ICONS[t.id]) return; if (window.ABD_layers && !ABD_layers.can('stk', t)) return;
       const m = marginOf(z, t.size); out.push({ kind: 'stk', i, id: t.id, x: t.fx * W, y: t.fy * H, sz: t.size, rot: t.rot || 0, z, m, f: m * (+z.soft || 0) / 200 }); });
@@ -66,18 +66,18 @@
   function getZ(t) {
     if (t.kind === 'def') return def();
     if (t.kind === 'spot') { const w = S.wrapPt && S.wrapPt[t.j]; return w ? { ...def(), ...w } : moved(t.j) ? def() : { ...def(), sh: 'none' }; }
-    if (t.kind === 'flow') { const g = (S.flo && S.flo[t.c - 1000]) || {}; return g.wrap ? { ...def(), ...g.wrap } : g.o ? def() : { ...def(), sh: 'none' }; }
+    if (t.kind === 'flow') { const g = (S.flo && S.flo[ABD_points.fkey(t.c)]) || {}; return g.wrap ? { ...def(), ...g.wrap } : g.o ? def() : { ...def(), sh: 'none' }; }
     return { ...DEF, sh: 'none', ...(S.stk[t.i].wrap || {}) };
   }
   function setZ(t, patch) {
     snap(); const z = { ...getZ(t), ...patch };
     if (t.kind === 'def') S.wrapDef = z;
     else if (t.kind === 'spot') { S.wrapPt = S.wrapPt || {}; S.wrapPt[t.j] = z; }
-    else if (t.kind === 'flow') { S.flo = S.flo || {}; S.flo[t.c - 1000] = { ...(S.flo[t.c - 1000] || {}), wrap: z }; }
+    else if (t.kind === 'flow') { const k = ABD_points.fkey(t.c); if (k) { S.flo = S.flo || {}; S.flo[k] = { ...(S.flo[k] || {}), wrap: z }; } }
     else S.stk[t.i].wrap = z;
     refresh();
   }
-  function clearOwn(t) { snap(); if (t.kind === 'flow' && S.flo && S.flo[t.c - 1000]) delete S.flo[t.c - 1000].wrap; else if (t.kind === 'spot' && S.wrapPt) delete S.wrapPt[t.j]; else if (t.kind === 'stk') delete S.stk[t.i].wrap; else delete S.wrapDef; refresh(); }
+  function clearOwn(t) { snap(); if (t.kind === 'flow' && S.flo && S.flo[ABD_points.fkey(t.c)]) delete S.flo[ABD_points.fkey(t.c)].wrap; else if (t.kind === 'spot' && S.wrapPt) delete S.wrapPt[t.j]; else if (t.kind === 'stk') delete S.stk[t.i].wrap; else delete S.wrapDef; refresh(); }
 
   // ---------------------------------------------------------------- the ribbon control
   const E = (tag, a, ...k) => { const e = document.createElement(tag); for (const n in a || {}) { const v = a[n]; if (v == null) continue; if (n.startsWith('on')) e.addEventListener(n.slice(2), v); else if (n === 'html') e.innerHTML = v; else e.setAttribute(n, v); } e.append(...k.flat()); return e; };
@@ -152,8 +152,14 @@
 
   // right-click menus: a zone for the picture under the pointer
   window.ABD_wrapItems = (t) => {
-    const z = getZ(t), own = t.kind === 'flow' ? !!(S.flo && S.flo[t.c - 1000] && S.flo[t.c - 1000].wrap) : t.kind === 'spot' ? !!(S.wrapPt && S.wrapPt[t.j]) : t.kind === 'stk' ? !!S.stk[t.i].wrap : !!S.wrapDef;
-    return [{ head: 'Clear zone' }, ...SH.map(([v, l]) => ({ label: (z.sh === v ? '✓ ' : '') + l, act: () => setZ(t, { sh: v }) })),
+    const z = getZ(t), own = t.kind === 'flow' ? !!(S.flo && S.flo[ABD_points.fkey(t.c)] && S.flo[ABD_points.fkey(t.c)].wrap) : t.kind === 'spot' ? !!(S.wrapPt && S.wrapPt[t.j]) : t.kind === 'stk' ? !!S.stk[t.i].wrap : !!S.wrapDef;
+    const ord = window.ABD_orderItems ? ABD_orderItems(t) : [], off = z.sh === 'none', bl = +z.soft || 0, d = +z.d || 0;
+    return [...ord, { head: 'Clear zone and fade' + (off ? ' (off: pick a zone to start)' : '') }, ...SH.map(([v, l]) => ({ label: (z.sh === v ? '✓ ' : '') + l, act: () => setZ(t, { sh: v }) })),
+      { label: 'Room around it: ' + [0, 3, 6, 12, 25].map((n) => (z.u === '%' && d === n ? '[' + n + '%]' : n + '%')).join(' · ') + '  (click for the next)', dis: off,
+        act: () => { const L = [0, 3, 6, 12, 25], k = L.indexOf(z.u === '%' ? d : -1); setZ(t, { d: L[(k + 1) % L.length], u: '%' }); } },
+      { label: 'Fade (blend): ' + [0, 20, 35, 60, 100].map((n) => (bl === n ? '[' + n + '%]' : n + '%')).join(' · ') + '  (click for the next)', dis: off,
+        act: () => { const L = [0, 20, 35, 60, 100], k = L.indexOf(bl); setZ(t, { soft: L[(k + 1) % L.length] }); } },
+      { label: (S.wrapFlow ? '✓ ' : '') + 'Fade flowing pictures too (whole page)', act: () => { snap(); S.wrapFlow = !S.wrapFlow; refresh(); } },
       { label: 'Zone back to the default', dis: !own, act: () => clearOwn(t) }];
   };
   // on screen: the picked object's zone outline (square and round; a shape shows by its effect)
