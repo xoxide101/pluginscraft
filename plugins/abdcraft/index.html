@@ -659,7 +659,7 @@ function spotItems(j) {
     { label: 'Nothing on this spot', dis: !ICONS[id], act: () => { snap(); S.pt[j] = ''; refresh(); } },
     { sep: 1 },
     { label: 'Snap back to its home anchor', dis: !(S.ptOff && S.ptOff[j]), act: () => { snap(); delete S.ptOff[j]; refresh(); } },
-    { label: window.ABD_points && ABD_points.on ? 'Move it off the anchor: drag it (editing points is on)' : 'Move it off the anchor (turn on Edit points, then drag)', dis: !ICONS[id] || (window.ABD_points && ABD_points.on), act: () => { if (window.ABD_points) ABD_points.toggle(); } },
+    { label: 'Move it: drag the picture (Alt+drag: to another spot)', dis: true },
     { label: 'All pictures back to their home anchors', dis: !(S.ptOff && Object.keys(S.ptOff).length), act: () => { snap(); delete S.ptOff; refresh(); } },
     { sep: 1 },
     { label: `Use ${ICONS[id] ? nm : 'it'} on all the ${KN[p.k]}`, dis: !ICONS[id], act: () => { snap(); setSlot(key, id); refresh(); } },

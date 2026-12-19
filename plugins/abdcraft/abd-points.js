@@ -86,9 +86,11 @@
   }
   let drag = null;
   window.ABD_pointsDown = (e) => {
-    if (!O.on) return false;
+    // a spot picture: a plain drag moves it off its HOME anchor (always); Alt+drag carries it to another spot as before
+    if (!O.on) { if (e.altKey || typeof pointPicAt !== 'function') return false; const p0 = toPage(e), j0 = pointPicAt(p0);
+      if (j0 >= 0) { picDrag(e, p0, j0); return true; } if (pic >= 0) { pic = -1; draw(); ABD.update(); } return false; }
     const p = toPage(e); let q = hitPoint(p);
-    { const j = typeof pointPicAt === 'function' ? pointPicAt(p) : -1;   // a spot picture and a point both under the pointer: the nearer centre wins
+    { const j = typeof pointPicAt === 'function' && !e.altKey ? pointPicAt(p) : -1;   // a spot picture and a point both under the pointer: the nearer centre wins
       if (j >= 0) { const c = ptSpot(p.W, p.H, j); if (!q || Math.hypot(p.x - c.x, p.y - c.y) < Math.hypot(p.x - q.x, p.y - q.y)) { picDrag(e, p, j); return true; } } }
     if (!q) { if (picked || pic >= 0) { picked = null; pic = -1; draw(); ABD.update(); } return false; }
     pic = -1;
@@ -160,7 +162,7 @@
   addEventListener('keydown', (e) => {
     if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
     if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggle(); return; }
-    if (O.on && pic >= 0 && !picked) { const st2 = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (pic >= 0 && !picked) { const st2 = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       if (st2) { e.preventDefault(); e.stopPropagation(); const n = (e.shiftKey ? 10 : 1) / (($('#paper').getBoundingClientRect().width / size()[0]) || 1); snap(); S.ptOff = S.ptOff || {}; const o = S.ptOff[pic] || [0, 0]; S.ptOff[pic] = [o[0] + st2[0] * n, o[1] + st2[1] * n]; refresh(); return; }
       if (e.key === 'Escape') { pic = -1; draw(); ABD.update(); return; } }
     if (!O.on || !picked) return;
