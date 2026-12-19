@@ -126,6 +126,7 @@ function onPaperDown(e) {
   // a point's picture: carry it to another point, the page, the strip, or off
   const j = pointPicAt(p); if (j >= 0) { cur = -1; foot(); startDrag(e, { kind: 'pic', from: 'point', id: ptId(j, points(frame(p.W, p.H, 0))[j]), j }); return; }
   if (cur >= 0) { cur = -1; foot(); draw(); }
+  if (window.ABD_marquee && stickerAt(p) < 0) ABD_marquee(e, p);   // a press on nothing: drag a box to pick the pictures inside (abd-points.js)
 }
 function moveSticker(e) {
   const p = toPage(e), t = S.stk[drag.i]; if (!t) return;

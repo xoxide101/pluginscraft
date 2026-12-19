@@ -168,10 +168,10 @@
   // the turn handle: above the picked spot picture; snaps to 0° (home) and every 15°
   function rotHandle(W, H, k) { const q = objPos(W, H, pic), a = (q.rot || 0) * Math.PI / 180, L = q.sz / 2 + 22 / k; return { q, x: q.x + Math.sin(a) * L, y: q.y - Math.cos(a) * L }; }
   function rotDrag(e, p) {
-    e.preventDefault(); const j = pic, q = objPos(p.W, p.H, j); let moved = false;
+    e.preventDefault(); const j = pic, q = objPos(p.W, p.H, j), a0 = q.rot || 0, R0 = selList().filter((c) => c !== j).map((c) => [c, (objPos(p.W, p.H, c) || {}).rot || 0]); let moved = false;
     const mv = (ev) => { const pp = toPage(ev); let a = Math.atan2(pp.x - q.x, -(pp.y - q.y)) * 180 / Math.PI;
       snapAt = null; if (!ev.ctrlKey) { const st = Math.round(a / 15) * 15; if (Math.abs(a - st) < 4) { a = st; if (st % 360 === 0) snapAt = { x: q.x, y: q.y - q.sz / 2, kind: 'rot' }; } }
-      if (!moved) { snap(); moved = true; } setRot(j, a); draw(); ABD.update(); };
+      if (!moved) { snap(); moved = true; } setRot(j, a); R0.forEach(([c, r0]) => setRot(c, r0 + a - a0)); draw(); ABD.update(); };
     const up = () => { snapAt = null; removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (moved) refresh(); };
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
   }
@@ -182,10 +182,10 @@
   }
   function setScale(j, k) { k = Math.max(0.05, Math.min(20, k)); if (isF(j)) { floSet(j, { s: Math.abs(k - 1) < 1e-4 ? null : k }); return; } S.ptScale = S.ptScale || {}; const w = (m) => { if (Math.abs(k - 1) < 1e-4) delete S.ptScale[m]; else S.ptScale[m] = k; }; if (O.mir) mirrors(j).forEach(([m]) => w(m)); w(j); }
   function sizeDrag(e, p) {
-    e.preventDefault(); const j = pic, q = objPos(p.W, p.H, j), base = q.sz / scaleOf(j); let moved = false;
+    e.preventDefault(); const j = pic, q = objPos(p.W, p.H, j), base = q.sz / scaleOf(j), k0 = scaleOf(j), S0 = selList().filter((c) => c !== j).map((c) => [c, scaleOf(c)]); let moved = false;
     const mv = (ev) => { const pp = toPage(ev); let k = 2 * Math.max(Math.abs(pp.x - q.x), Math.abs(pp.y - q.y)) / base;
       snapAt = null; if (O.snap && !ev.ctrlKey && Math.abs(k - 1) < 0.05) { k = 1; snapAt = { x: q.x, y: q.y - base / 2, kind: 'size' }; }
-      if (!moved) { snap(); moved = true; } setScale(j, k); draw(); ABD.update(); };
+      if (!moved) { snap(); moved = true; } setScale(j, k); S0.forEach(([c, s0]) => setScale(c, s0 * k / k0)); draw(); ABD.update(); };
     const up = () => { snapAt = null; removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (moved) refresh(); };
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
   }
@@ -195,7 +195,7 @@
     { const p0 = toPage(e); if (pic >= 0 && objPos(p0.W, p0.H, pic)) { const h = rotHandle(p0.W, p0.H, p0.k); if (Math.hypot(p0.x - h.x, p0.y - h.y) < 8 / p0.k) { rotDrag(e, p0); return true; } } if (sizeHandleAt(p0)) { sizeDrag(e, p0); return true; } }
     // a spot picture: a plain drag moves it off its HOME anchor (always); Alt+drag carries it to another spot as before
     if (!O.on) { if (e.altKey) return false; const p0 = toPage(e), j0 = objAt(p0);
-      if (j0 >= 0) { picDrag(e, p0, j0); return true; } if (pic >= 0) { pic = -1; draw(); ABD.update(); } return false; }
+      if (j0 >= 0) { picDrag(e, p0, j0); return true; } if (pic >= 0 && !e.shiftKey) { pic = -1; msel = []; draw(); ABD.update(); } return false; }
     const p = toPage(e); let q = hitPoint(p);
     { const j = !e.altKey ? objAt(p) : -1;   // a picture and a point both under the pointer: the nearer centre wins
       if (j >= 0) { const c = objPos(p.W, p.H, j); if (!q || Math.hypot(p.x - c.x, p.y - c.y) < Math.hypot(p.x - q.x, p.y - q.y)) { picDrag(e, p, j); return true; } } }
@@ -228,9 +228,13 @@
   // a spot picture moved off its HOME anchor by hand: S.ptOff = { j: [dx, dy] } (design units); snaps back near home
   let pic = -1;
   function picDrag(e, p, j) {
+    if (e.shiftKey && !e.ctrlKey) { e.preventDefault(); selToggle(j); return; }   // Shift+click: add it to the picked ones, or take it out
+    if (msel.length && !msel.includes(j)) msel = [];   // a plain click on one not picked: just that one
     e.preventDefault(); pic = j; picked = null; if (typeof cur === 'number') cur = -1; if (window.ABD_text && ABD_text.picked >= 0) ABD_text.pick(-1);
     const hm = objPos(p.W, p.H, j, true), o0 = getOff(j), r = 9 / p.k; let moved = false;
-    const M = e.shiftKey && e.ctrlKey ? [] : mates(j).map((c) => [c, getOff(c)]);   // its group comes along
+    const alone = e.shiftKey && e.ctrlKey, set = new Set(alone ? [] : mates(j));   // its group comes along, and every picked one (with theirs)
+    if (msel.includes(j)) msel.forEach((c) => { set.add(c); if (!alone) mates(c).forEach((m) => set.add(m)); });
+    set.delete(j); const M = [...set].map((c) => [c, getOff(c)]);
     const mv = (ev) => { const pp = toPage(ev); let x = hm.x + o0[0] + pp.x - p.x, y = hm.y + o0[1] + pp.y - p.y;
       if (ev.shiftKey) { if (Math.abs(pp.x - p.x) > Math.abs(pp.y - p.y)) y = hm.y + o0[1]; else x = hm.x + o0[0]; }
       snapAt = null;
@@ -242,6 +246,76 @@
       draw(); };
     const up = () => { snapAt = null; removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (moved) refresh(); else { draw(); ABD.update(); } };
     addEventListener('pointermove', mv); addEventListener('pointerup', up); draw(); ABD.update();
+  }
+  // ---- several picked at once: Shift+click adds or takes out, a box dragged on the empty page picks all inside;
+  // they move, size (in proportion, each from its own centre) and turn together; the Transform box types the values for all
+  let msel = [], mq = null;
+  const selList = () => (msel.length ? msel.slice() : pic >= 0 ? [pic] : []);
+  function selToggle(c) {
+    let L = selList(); L = L.includes(c) ? L.filter((x) => x !== c) : L.concat(c);
+    msel = L.length > 1 ? L : []; pic = L.includes(c) ? c : (L.length ? L[L.length - 1] : -1); picked = null; draw(); ABD.update();
+  }
+  function allObjs(W, H) { drawSvgOnce(W, H); const a = []; for (let j = 0; j < 16; j++) if (ICONS[ptId(j, ptSpot(W, H, j).p)]) a.push(j);
+    FLOWPOS.forEach((f, i) => { const q = objPos(W, H, FL + i); if (q && !q.hide) a.push(FL + i); }); return a; }
+  window.ABD_marquee = (e, p) => {   // called by the page for a press on nothing
+    const add = e.shiftKey, x0 = p.x, y0 = p.y; let moved = false;
+    const mv = (ev) => { const pp = toPage(ev); if (!moved && Math.hypot(pp.x - x0, pp.y - y0) * p.k < 4) return; moved = true;
+      mq = { x: Math.min(x0, pp.x), y: Math.min(y0, pp.y), w: Math.abs(pp.x - x0), h: Math.abs(pp.y - y0) }; draw(); };
+    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up);
+      if (moved && mq) { const [W, H] = size(), got = allObjs(W, H).filter((c) => { const q = objPos(W, H, c); return q && q.x >= mq.x && q.x <= mq.x + mq.w && q.y >= mq.y && q.y <= mq.y + mq.h; });
+        const L = add ? selList() : []; got.forEach((c) => { if (!L.includes(c)) L.push(c); });
+        msel = L.length > 1 ? L : []; pic = L.length ? L[0] : -1; picked = null; }
+      else if (!add) msel = [];
+      mq = null; draw(); ABD.update(); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up);
+  };
+  // the Transform box: size, turn and place from the home anchor, for the picked picture(s)
+  let tf = null, tfPos = null;
+  const U2 = () => window.ABD_units, IN2 = typeof IN !== 'undefined' ? IN : 96;
+  function tfBuild() {
+    tf = document.createElement('div'); tf.className = 'abd-tf';
+    tf.innerHTML = `<div class="tf-hd" title="Drag to move this box"><b></b><span class="tf-x" title="Nothing picked (Esc)">✕</span></div>
+      <label title="Size, % of its home size (with several picked: all get this size)">Size <input data-f="s" type="number" step="5" min="5" max="2000">%</label>
+      <label title="Turn, degrees (0 = as at home)">Turn <input data-f="r" type="number" step="15" min="-180" max="180">°</label>
+      <label title="Across from its home anchor (with several picked: each from its own anchor)">X <input data-f="x" type="number" step="any"><i class="tf-u"></i></label>
+      <label title="Down from its home anchor (with several picked: each from its own anchor)">Y <input data-f="y" type="number" step="any"><i class="tf-u"></i></label>
+      <div class="tf-b"><button type="button" data-b="home" title="Back to its home anchor (place only)">⌂ To anchor</button><button type="button" data-b="reset" title="Size 100% and no turn">↺ Size &amp; turn</button></div>`;
+    const st = document.createElement('style');
+    st.textContent = `.abd-tf { position: fixed; z-index: 70; background: #fff; border: 1px solid #c9b3e6; border-top: 3px solid #8e4ec6; border-radius: 7px; box-shadow: 0 6px 18px rgba(20,30,50,.18);
+        padding: 0 8px 7px; font: 12px system-ui, "Segoe UI", sans-serif; color: #2b2f3a; display: grid; grid-template-columns: auto auto; gap: 4px 10px; width: max-content; }
+      .abd-tf .tf-hd { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: 0 -8px 2px; padding: 3px 8px; cursor: move; background: #f6f0fc; border-radius: 4px 4px 0 0; user-select: none; }
+      .abd-tf .tf-hd b { flex: 1; color: #6b3fa0; font-size: 11.5px; }
+      .abd-tf .tf-x { cursor: pointer; color: #6b3fa0; padding: 0 2px; } .abd-tf .tf-x:hover { color: #b42318; }
+      .abd-tf label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+      .abd-tf input { width: 58px; padding: 2px 4px; border: 1px solid #c8cfdc; border-radius: 4px; font: inherit; }
+      .abd-tf i { font-style: normal; color: #6b7385; font-size: 11px; }
+      .abd-tf .tf-b { grid-column: 1 / -1; display: flex; gap: 6px; } .abd-tf .tf-b button { flex: 1; padding: 3px 6px; border: 1px solid #c8cfdc; background: #f7f8fb; border-radius: 5px; cursor: pointer; font: inherit; }
+      .abd-tf .tf-b button:hover { background: #f0e8fa; border-color: #8e4ec6; }
+      body.abd-preview .abd-tf { display: none !important; }`;
+    document.head.appendChild(st); document.body.appendChild(tf);
+    tf.querySelector('.tf-x').onclick = () => { pic = -1; msel = []; draw(); ABD.update(); };
+    tf.addEventListener('change', (e) => { const f = e.target.dataset.f; if (!f) return; const v = parseFloat(e.target.value); if (!isFinite(v)) return;
+      snap(); selList().forEach((c) => { if (f === 's') setScale(c, v / 100); else if (f === 'r') setRot(c, v);
+        else { const o = getOff(c), d = U2() ? U2().from(v) * IN2 : v; if (f === 'x') putOff(c, d, o[1]); else putOff(c, o[0], d); } }); refresh(); });
+    tf.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter' || e.keyCode === 13) { e.preventDefault(); e.target.blur(); } else if (e.key === 'Escape') e.target.blur(); e.stopPropagation(); });   // Enter: leave the box (the browser applies the change once) and give the keys back to the page, so Ctrl+Z undoes it
+    tf.addEventListener('click', (e) => { const b = e.target.closest('[data-b]'); if (!b) return; snap();
+      selList().forEach((c) => { if (b.dataset.b === 'home') putOff(c, 0, 0); else { setScale(c, 1); setRot(c, 0); } }); refresh(); });
+    const hd = tf.querySelector('.tf-hd');   // drag the box by its heading (it stays where you put it)
+    hd.addEventListener('pointerdown', (e) => { if (e.target.closest('.tf-x')) return; e.preventDefault(); const r = tf.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+      const mv = (ev) => { tfPos = { x: Math.max(0, Math.min(innerWidth - 60, ev.clientX - dx)), y: Math.max(0, Math.min(innerHeight - 30, ev.clientY - dy)) }; tf.style.left = tfPos.x + 'px'; tf.style.top = tfPos.y + 'px'; };
+      const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); }; addEventListener('pointermove', mv); addEventListener('pointerup', up); });
+  }
+  function tfSync(W, H) {
+    const L = selList().filter((c) => objPos(W, H, c));
+    if (!L.length) { if (tf) tf.style.display = 'none'; return; }
+    if (!tf) tfBuild(); tf.style.display = '';
+    if (!tfPos) { const v = $('#view') && $('#view').getBoundingClientRect(); if (v) { tf.style.left = (v.left + 30) + 'px'; tf.style.top = (v.top + 30) + 'px'; } }
+    tf.querySelector('.tf-hd b').textContent = L.length > 1 ? `${L.length} pictures picked · typed values go to all` : (typeof nameOfObj === 'function' ? nameOfObj(L[0]) : 'Picked picture');
+    const u = U2(), dec = u ? u.dec : 0; tf.querySelectorAll('.tf-u').forEach((i) => { i.textContent = u ? u.short : 'px'; });
+    const val = (c, f) => { if (f === 's') return Math.round(scaleOf(c) * 100); if (f === 'r') return Math.round(((objPos(W, H, c) || {}).rot || 0) * 10) / 10;
+      const o = getOff(c)[f === 'x' ? 0 : 1]; return u ? +u.to(o / IN2).toFixed(dec) : Math.round(o); };
+    tf.querySelectorAll('input').forEach((inp) => { if (document.activeElement === inp) return; const f = inp.dataset.f, vs = L.map((c) => val(c, f)), same = vs.every((x) => x === vs[0]);
+      inp.value = same ? vs[0] : ''; inp.placeholder = same ? '' : 'mixed'; });
   }
   // a flowing picture's own menu
   function flowItems(c) {
@@ -319,10 +393,12 @@
     if (grpAdd >= 0 && (e.key === 'Escape' || e.key === 'Enter')) { e.preventDefault(); e.stopPropagation(); grpAdd = -1; grpTidy(); refresh(); return; }   // done adding to a group
     if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggle(); return; }
     if (pic >= 0 && !picked && (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_') && !e.ctrlKey && !e.metaKey) {
-      e.preventDefault(); e.stopPropagation(); const f = e.shiftKey ? 1.25 : 1.05; snap(); setScale(pic, scaleOf(pic) * (e.key === '-' || e.key === '_' ? 1 / f : f)); refresh(); return; }
+      e.preventDefault(); e.stopPropagation(); const f = e.shiftKey ? 1.25 : 1.05, m = e.key === '-' || e.key === '_' ? 1 / f : f; snap(); selList().forEach((c) => setScale(c, scaleOf(c) * m)); refresh(); return; }
     if (pic >= 0 && !picked) { const st2 = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-      if (st2) { e.preventDefault(); e.stopPropagation(); const n = (e.shiftKey ? 10 : 1) / (($('#paper').getBoundingClientRect().width / size()[0]) || 1); snap(); const o = getOff(pic); putOff(pic, o[0] + st2[0] * n, o[1] + st2[1] * n); refresh(); return; }
-      if (e.key === 'Escape') { pic = -1; draw(); ABD.update(); return; }
+      if (st2) { e.preventDefault(); e.stopPropagation(); const n = (e.shiftKey ? 10 : 1) / (($('#paper').getBoundingClientRect().width / size()[0]) || 1); snap(); selList().forEach((c) => { const o = getOff(c); putOff(c, o[0] + st2[0] * n, o[1] + st2[1] * n); }); refresh(); return; }
+      if (e.key === 'Escape') { pic = -1; msel = []; draw(); ABD.update(); return; }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && msel.length > 1) { e.preventDefault(); e.stopImmediatePropagation(); const L = msel.slice();
+        ABD_ask(`these ${L.length} pictures (flowing ones keep their place in the pattern)`, () => { snap(); L.forEach((c) => { if (isF(c)) floSet(c, { hide: true }); else S.pt[c] = ''; }); pic = -1; msel = []; refresh(); }); return; }
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); e.stopImmediatePropagation(); const c = pic;
         ABD_ask(isF(c) ? 'this flowing picture (its place in the pattern stays: right-click its ghost › Show it again)' : 'the picture on spot ' + (typeof LBL !== 'undefined' ? LBL[c] : c),
           () => { snap(); if (isF(c)) floSet(c, { hide: true }); else S.pt[c] = ''; pic = -1; refresh(); }); return; } }
@@ -338,6 +414,11 @@
   const prevOverlay = window.ABD_overlay;
   window.ABD_overlay = (W, H) => {
     let o = prevOverlay ? prevOverlay(W, H) : '';
+    tfSync(W, H);
+    { const k6 = $('#paper').getBoundingClientRect().width / W || 1, u6 = 1 / k6, c6 = '#8e4ec6';
+      msel.forEach((c) => { if (c === pic) return; const q = objPos(W, H, c); if (!q) return; const s6 = q.sz / 2 + 2 * u6;
+        o += `<rect x="${q.x - s6}" y="${q.y - s6}" width="${2 * s6}" height="${2 * s6}" fill="${c6}" fill-opacity=".05" stroke="${c6}" stroke-width="${1.4 * u6}" stroke-dasharray="${5 * u6} ${3 * u6}"/>`; });
+      if (mq) o += `<rect x="${mq.x}" y="${mq.y}" width="${mq.w}" height="${mq.h}" fill="${c6}" fill-opacity=".07" stroke="${c6}" stroke-width="${u6}" stroke-dasharray="${4 * u6} ${3 * u6}"/>`; }
     { const gi = grpAdd >= 0 ? grpAdd : pic >= 0 ? grpOf(pic) : -1, g = S.grp && S.grp[gi];   // the picked picture's group: green boxes (dashed = moves on its own)
       const k5 = $('#paper').getBoundingClientRect().width / W || 1, u5 = 1 / k5, c5 = '#15803d';
       if (g) g.m.forEach((r) => { const d = codeOf(r); if (d < 0) return; const q = objPos(W, H, d); if (!q) return; const s5 = q.sz / 2 + 3 * u5;
@@ -409,5 +490,5 @@
   setTimeout(() => { try { const [W, H] = size(); migrateFlo(W, H); draw(); } catch (er) { /* later */ } }, 0);
   window.ABD_points = { FL, fkey, objPos, refOf, grpOf, mates, get grpAdd() { return grpAdd; }, scaleOf, nameOfObj,
     picBox: (W, H) => { if (pic < 0) return null; const q = objPos(W, H, pic); return q ? { kind: isF(pic) ? 'flow' : 'spot', j: pic, name: nameOfObj(pic), x: q.x - q.sz / 2, y: q.y - q.sz / 2, w: q.sz, h: q.sz } : null; },
-    setScale, setRot, get mir() { return O.mir; }, setMir: (v) => { O.mir = !!v; keepO(); ABD.update(); }, get pic() { return pic; }, pick: (c) => { pic = c; picked = null; draw(); ABD.update(); if (typeof fillMap === 'function') fillMap(); }, get picked() { return picked; }, pickedPos, get on() { return O.on; }, toggle, addAt };
+    setScale, setRot, get mir() { return O.mir; }, setMir: (v) => { O.mir = !!v; keepO(); ABD.update(); }, get pic() { return pic; }, get sel() { return selList(); }, select: (L) => { msel = L.length > 1 ? L.slice() : []; pic = L.length ? L[0] : -1; picked = null; draw(); ABD.update(); }, pick: (c) => { pic = c; msel = []; picked = null; draw(); ABD.update(); if (typeof fillMap === 'function') fillMap(); }, get picked() { return picked; }, pickedPos, get on() { return O.on; }, toggle, addAt };
 })();
