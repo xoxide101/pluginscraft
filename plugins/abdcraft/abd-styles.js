@@ -134,7 +134,7 @@
   function svg(W, H) {
     syncDefs(); if (!window.ABD_pieces || !anyStyle()) return '';
     const G = ABD_pieces.geo(W, H), J = ABD_pieces.set;
-    const one = (pc) => { const sty = ST[styleOf(pc)]; if (!sty) return ''; const o = xf(pc, piece(sty, pc)); return pc.fade && pc.kind === 'corner' ? fadeOver(pc, o) : o; };
+    const one = (pc) => { const sty = ST[styleOf(pc)]; if (!sty) return ''; const o = xf(pc, piece(sty, pc)); if (!o) return ''; return `<g data-pc="${pc.id}">${pc.fade && pc.kind === 'corner' ? fadeOver(pc, o) : o}</g>`; };   // tagged: a click on its ink finds it
     // segments first, corners on top (a fading corner lies over the segment it meets)
     // under: each side's segments are cut in a mitre at the page's corners, so the sides make a frame even with no corner design
     let segs = G.filter((p) => p.kind !== 'corner').map(one).join('');
@@ -246,7 +246,7 @@
   function register(def) { if (!def || !def.id) return; const k = 'u:' + def.id;
     if (def.art && window.ABD_fit && ABD_fit.fitOf(def.id)) Object.assign(def.art, ABD_fit.fitOf(def.id));
     if (def.art) { ST[k] = { name: def.name, tip: def.tip || 'From the art pack ' + (def.packName || def.pack || ''), kind: def.kind === 'design' ? 'corner' : def.kind, art: def.kind, pack: def.pack || 'art', custom: true, def,
-      draw: (pc) => (def.kind === 'seg' ? (pc.kind === 'corner' ? '' : artSeg(def, pc.legs[0], 0, pc.legs[0].L)) : (pc.kind === 'corner' ? artCorner(def, pc) : '')) }; return; }
+      draw: (pc) => (def.kind === 'seg' ? (pc.kind === 'corner' ? pc.legs.map((L) => artSeg(def, L, 0, L.L)).join('') : artSeg(def, pc.legs[0], 0, pc.legs[0].L))   /* a strip on a corner: along both its legs */ : (pc.kind === 'corner' ? artCorner(def, pc) : '')) }; return; }
     ST[k] = { name: def.name || (def.kind === 'corner' ? 'My corner' : 'My segment'), tip: (def.kind === 'corner' ? 'Your corner' : 'Your segment') + ', made in the maker', kind: def.kind, custom: true, def,
       draw: (pc) => (def.kind === 'corner' ? (pc.kind === 'corner' ? runCorner(def, pc) : '') : (pc.kind === 'corner' ? '' : runSeg(def, pc.legs[0], 0, pc.legs[0].L))) };
     if (def.id !== '__tmp') relist(); }
@@ -430,7 +430,14 @@
   const band4 = (pc) => { const s = pc.kind === 'corner' ? ['A', 'B', 'C'] : ['A', 'C']; return [...s.map((q) => pc[q].mo), ...s.slice().reverse().map((q) => pc[q].mi)]; };
   const inside = (pt, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) c = !c; } return c; };
   const slotsOn = () => ['slotSegs', 'slotCorners'].some((i) => { const h = document.getElementById(i); return h && h.offsetParent; });
-  const piecesAt = (p) => { if (!window.ABD_pieces || !anyStyle()) return []; const G = ABD_pieces.geo(p.W, p.H); return [...G.filter((q) => q.kind === 'corner'), ...G.filter((q) => q.kind !== 'corner')].filter((q) => inside([p.x, p.y], band4(q))); };
+  // every piece under a point: first the ones whose drawn art is there (top first, as the browser hit-tests it: art can reach past its band),
+  // then the ones whose band holds the point (so an empty or thin piece is found too)
+  const piecesAt = (p) => { if (!window.ABD_pieces || !anyStyle()) return []; const G = ABD_pieces.geo(p.W, p.H), ids = [];
+    const pp = document.getElementById('paper'), r = pp && pp.getBoundingClientRect();
+    if (r && p.k) (document.elementsFromPoint(r.left + p.x * p.k, r.top + p.y * p.k) || []).forEach((el) => { const g = el.closest && el.closest('#paper [data-pc]'); if (g && !ids.includes(g.dataset.pc)) ids.push(g.dataset.pc); });
+    [...G.filter((q) => q.kind === 'corner'), ...G.filter((q) => q.kind !== 'corner')].forEach((q) => { if (!ids.includes(q.id) && inside([p.x, p.y], band4(q))) ids.push(q.id); });
+    // a fixed order (corners on top first, then the segments as numbered), so repeated clicks step through the same list every time
+    return [...G.filter((q) => q.kind === 'corner'), ...G.filter((q) => q.kind !== 'corner')].filter((q) => ids.includes(q.id)); };
   function pickPiece(id) { selP = id || 'all'; libKey = ''; slotKey = ''; const pc = id && ABD_pieces.geo(816, 1056).find((q) => q.id === id);
     if (pc && typeof setTab === 'function') setTab(pc.kind === 'corner' ? 'corners' : 'segs'); segHome(); slots(); draw(); }
   // a click on the page's band picks the piece there; clicking again at the same place picks the next piece under it (overlaps: a corner
