@@ -17,28 +17,19 @@
     const ho = Math.hypot(S0.o[0] - ax, S0.o[1] - ay), hi = Math.hypot(S0.i[0] - ax, S0.i[1] - ay);
     return { P: (x, y) => [ax + ux * x + vx * y, ay + uy * x + vy * y], L, ho, hi, H: (ho + hi) / 2 || 1 };
   }
-  // a blended segment's frame bends with it: centre, outer and inner follow the same smooth curve as its lines (A → B → C),
-  // and the pattern (drawn for the segment's own width, at B) stretches across to fit the width there
-  function bentFrame(pc) {
-    const F = frame(pc.A, pc.C), ux = (pc.C.c[0] - pc.A.c[0]) / F.L, uy = (pc.C.c[1] - pc.A.c[1]) / F.L, sm = (t) => t * t * (3 - 2 * t);
-    const B = pc.B, hoB = Math.hypot(B.o[0] - B.c[0], B.o[1] - B.c[1]) || 1, hiB = Math.hypot(B.i[0] - B.c[0], B.i[1] - B.c[1]) || 1;
-    const at = (n, t) => { const [p, q, u] = t < 0.5 ? [pc.A[n], B[n], sm(t / 0.5)] : [B[n], pc.C[n], sm((t - 0.5) / 0.5)];
-      const d0 = (p[0] - pc.A.c[0]) * -uy + (p[1] - pc.A.c[1]) * ux, d1 = (q[0] - pc.A.c[0]) * -uy + (q[1] - pc.A.c[1]) * ux, d = d0 + (d1 - d0) * u, x = t * F.L;
-      return [pc.A.c[0] + ux * x - uy * d, pc.A.c[1] + uy * x + ux * d]; };
-    const P = (x, y) => { const t = Math.max(0, Math.min(1, x / F.L)), c = at('c', t), e = y >= 0 ? at('o', t) : at('i', t), k = y >= 0 ? y / hoB : -y / hiB;
-      return [c[0] + (e[0] - c[0]) * k, c[1] + (e[1] - c[1]) * k]; };
-    return { P, L: F.L, ho: hoB, hi: hiB, H: (hoB + hiB) / 2 };
-  }
   const xy = (p) => `${f(p[0])} ${f(p[1])}`;
   const poly = (F, pts, z) => 'M' + pts.map((p) => xy(F.P(p[0], p[1]))).join('L') + (z ? 'Z' : '');
   const pth = (F, cmds) => cmds.map((c) => { const a = []; for (let i = 1; i < c.length; i += 2) a.push(xy(F.P(c[i], c[i + 1]))); return c[0] + a.join(' '); }).join('');
-  const crv = (P, ux, uy) => { let d = ''; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], h = ((b[0] - a[0]) * ux + (b[1] - a[1]) * uy) / 2;
-    d += `C${f(a[0] + ux * h)} ${f(a[1] + uy * h)} ${f(b[0] - ux * h)} ${f(b[1] - uy * h)} ${xy(b)}`; } return d; };
-  const lvPts = (pc, n) => (pc.kind === 'corner' || pc.blend ? [pc.A[n], pc.B[n], pc.C[n]] : [pc.A[n], pc.C[n]]);
-  const dirOf = (pc) => { const dx = pc.C.c[0] - pc.A.c[0], dy = pc.C.c[1] - pc.A.c[1], l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
-  const lvLine = (pc, n) => { const P = lvPts(pc, n); if (pc.kind === 'corner' || !pc.blend) return 'M' + P.map(xy).join('L'); const [ux, uy] = dirOf(pc); return 'M' + xy(P[0]) + crv(P, ux, uy); };
-  const band = (pc, a = 'o', b = 'i') => { if (pc.kind === 'seg' && pc.blend) { const [ux, uy] = dirOf(pc), A = lvPts(pc, a), B = lvPts(pc, b).reverse(); return 'M' + xy(A[0]) + crv(A, ux, uy) + 'L' + xy(B[0]) + crv(B, -ux, -uy) + 'Z'; }
-    const s = pc.kind === 'corner' ? ['A', 'B', 'C'] : ['A', 'C']; return 'M' + s.map((k) => xy(pc[k][a])).join('L') + 'L' + s.reverse().map((k) => xy(pc[k][b])).join('L') + 'Z'; };
+  // a piece's lines and frames come from its legs (abd-pieces: leg / at), so every join method bends them the same way
+  const samp = (G, n, rev) => { const N = G.a0 || G.a1 ? 48 : 1, p = []; for (let i = 0; i <= N; i++) p.push(ABD_pieces.at(G, n, G.L * i / N)); return rev ? p.reverse() : p; };
+  const lvPts = (pc, n) => (pc.legs.length === 1 ? samp(pc.legs[0], n) : [...samp(pc.legs[0], n), ...samp(pc.legs[1], n, true).slice(1)]);
+  const lvLine = (pc, n) => 'M' + lvPts(pc, n).map(xy).join('L');
+  const band = (pc, a = 'o', b = 'i') => 'M' + lvPts(pc, a).map(xy).join('L') + 'L' + lvPts(pc, b).reverse().map(xy).join('L') + 'Z';
+  function pframe(G) {   // x along the leg, y across (+ out), scaled to the width at each place (so patterns follow every join)
+    const r = (n) => Math.hypot(G.S0[n][0] - G.S0.c[0], G.S0[n][1] - G.S0.c[1]) || 1, ho = r('o'), hi = r('i');
+    const P = (x, y) => { const c = ABD_pieces.at(G, 'c', x), e = ABD_pieces.at(G, y >= 0 ? 'o' : 'i', x), k = y >= 0 ? y / ho : -y / hi; return [c[0] + (e[0] - c[0]) * k, c[1] + (e[1] - c[1]) * k]; };
+    return { P, L: G.L, ho, hi, H: (ho + hi) / 2 };
+  }
   const st = (d, c, w, x = '') => `<path d="${d}" fill="none" stroke="${K(c)}" stroke-width="${f(w)}" stroke-linecap="round" stroke-linejoin="round"${x}/>`;
   const fl = (d, c, w) => `<path d="${d}" fill="${FL(c)}"${BW() ? ` stroke="#000" stroke-width="${f(w)}" stroke-linejoin="round"` : ''}/>`;
   const dot = (p, r, c) => `<circle cx="${f(p[0])}" cy="${f(p[1])}" r="${f(r)}" fill="${FL(c)}"${BW() ? ` stroke="#000" stroke-width="${f(r * 0.35)}"` : ''}/>`;
@@ -49,7 +40,7 @@
     return `M${f(x)} ${f(y)}C${f(x + c * l * 0.3 + nx * w)} ${f(y + s * l * 0.3 + ny * w)} ${f(x + c * l * 0.75 + nx * w * 0.6)} ${f(y + s * l * 0.75 + ny * w * 0.6)} ${f(tx)} ${f(ty)}` +
       `C${f(x + c * l * 0.75 - nx * w * 0.6)} ${f(y + s * l * 0.75 - ny * w * 0.6)} ${f(x + c * l * 0.3 - nx * w)} ${f(y + s * l * 0.3 - ny * w)} ${f(x)} ${f(y)}Z`; };
   const inward = (pc) => Math.atan2(pc.B.mi[1] - pc.B.mo[1], pc.B.mi[0] - pc.B.mo[0]);   // from a corner's bend into the page
-  const legs = (pc) => [frame(pc.A, pc.B), frame(pc.C, pc.B)];                         // a corner's two legs, each running to the bend
+  const legs = (pc) => pc.legs.map(pframe);   // a corner's two legs, each running from an end to the bend
   const units = (L, w) => { const n = Math.max(1, Math.round(L / w)); return { n, w: L / n }; };
   const sq = (c, h) => `M${f(c[0] - h)} ${f(c[1] - h)}H${f(c[0] + h)}V${f(c[1] + h)}H${f(c[0] - h)}Z`;
 
@@ -57,7 +48,7 @@
   const ST = {};
   // ART DECO: gold and black parallel lines, stepped ziggurats, a sunburst in the middle, nested squares at the corners
   ST.deco = { name: 'Art Deco', tip: 'Parallel gold and black lines, stepped ziggurats, a sunburst in each segment, nested squares at the corners',
-    seg(pc, F0, bare) { const F = F0 || (pc.blend ? bentFrame(pc) : frame(pc.A, pc.C)), H = F.H; let o = bare ? '' : (fl(band(pc), '#f7f1e1', H * 0.03) + st(lvLine(pc, 'o'), '#b8860b', H * 0.14) + st(lvLine(pc, 'i'), '#b8860b', H * 0.14) + st(lvLine(pc, 'oc'), '#111', H * 0.05) + st(lvLine(pc, 'ic'), '#111', H * 0.05));
+    seg(pc, F0, bare) { const F = F0 || pframe(pc.legs[0]), H = F.H; let o = bare ? '' : (fl(band(pc), '#f7f1e1', H * 0.03) + st(lvLine(pc, 'o'), '#b8860b', H * 0.14) + st(lvLine(pc, 'i'), '#b8860b', H * 0.14) + st(lvLine(pc, 'oc'), '#111', H * 0.05) + st(lvLine(pc, 'ic'), '#111', H * 0.05));
       const U = units(F.L, H * 1.7), mid = F.L / 2, Z = 1.75;
       for (let j = 0; j < U.n; j++) { const x0 = j * U.w, cx = x0 + U.w / 2; if (Math.abs(cx - mid) < H * 1.6) continue;
         const w = U.w, s = [[x0 + 0.12 * w, -0.3 * Z * H], [x0 + 0.12 * w, -0.1 * Z * H], [x0 + 0.28 * w, -0.1 * Z * H], [x0 + 0.28 * w, 0.1 * Z * H], [x0 + 0.42 * w, 0.1 * Z * H], [x0 + 0.42 * w, 0.3 * Z * H],
@@ -73,7 +64,7 @@
 
   // GREEK: a key (meander) frieze along the top and bottom, fluted columns down the sides, capital blocks with a volute at the corners
   ST.greek = { name: 'Greek', tip: 'Key (meander) frieze top and bottom, fluted columns down the sides, capital blocks with a volute at the corners',
-    seg(pc, F0, bare) { const F = F0 || (pc.blend ? bentFrame(pc) : frame(pc.A, pc.C)), H = F.H; let o = bare ? '' : (fl(band(pc), '#f3e3c3', H * 0.03) + st(lvLine(pc, 'o'), '#1c1917', H * 0.12) + st(lvLine(pc, 'i'), '#1c1917', H * 0.12));
+    seg(pc, F0, bare) { const F = F0 || pframe(pc.legs[0]), H = F.H; let o = bare ? '' : (fl(band(pc), '#f3e3c3', H * 0.03) + st(lvLine(pc, 'o'), '#1c1917', H * 0.12) + st(lvLine(pc, 'i'), '#1c1917', H * 0.12));
       if (pc.side === 'top' || pc.side === 'bottom') {
         const U = units(F.L, H * 1.45), y0 = -0.62 * H, y1 = 0.62 * H; let d = poly(F, [[0, y0], [F.L, y0]]);
         for (let j = 0; j < U.n; j++) { const x = j * U.w, w = U.w; d += poly(F, [[x, y0], [x, y1], [x + 0.8 * w, y1], [x + 0.8 * w, -0.3 * H], [x + 0.3 * w, -0.3 * H], [x + 0.3 * w, 0.3 * H], [x + 0.55 * w, 0.3 * H], [x + 0.55 * w, 0]]); }
@@ -90,7 +81,7 @@
 
   // ART NOUVEAU: a whiplash vine with curls and leaves, lilies at the corners
   ST.nouveau = { name: 'Art Nouveau', tip: 'A flowing whiplash vine with curls and leaves; lilies at the corners',
-    seg(pc, F0, bare) { const F = F0 || (pc.blend ? bentFrame(pc) : frame(pc.A, pc.C)), H = F.H; let o = bare ? '' : (st(lvLine(pc, 'o'), '#a16207', H * 0.05));
+    seg(pc, F0, bare) { const F = F0 || pframe(pc.legs[0]), H = F.H; let o = bare ? '' : (st(lvLine(pc, 'o'), '#a16207', H * 0.05));
       const U = units(F.L, H * 3.2), A = 0.75 * H, cmds = [['M', 0, 0]];
       for (let j = 0; j < U.n * 2; j++) { const x0 = j * U.w / 2, hw = U.w / 2, sg = j % 2 ? -1 : 1; cmds.push(['C', x0 + hw * 0.3, A * sg, x0 + hw * 0.7, A * sg, x0 + hw, 0]); }
       o += st(pth(F, cmds), '#3f6212', H * 0.11);
@@ -104,7 +95,7 @@
 
   // BAROQUE: double gold lines, C-scrolls back to back with an acanthus leaf, a shell at each corner
   ST.baroque = { name: 'Baroque', tip: 'Gold C-scrolls back to back with acanthus leaves between; a shell at each corner',
-    seg(pc, F0, bare) { const F = F0 || (pc.blend ? bentFrame(pc) : frame(pc.A, pc.C)), H = F.H; let o = bare ? '' : (st(lvLine(pc, 'o'), '#b7791f', H * 0.12) + st(lvLine(pc, 'mo'), '#b7791f', H * 0.04) + st(lvLine(pc, 'i'), '#b7791f', H * 0.08));
+    seg(pc, F0, bare) { const F = F0 || pframe(pc.legs[0]), H = F.H; let o = bare ? '' : (st(lvLine(pc, 'o'), '#b7791f', H * 0.12) + st(lvLine(pc, 'mo'), '#b7791f', H * 0.04) + st(lvLine(pc, 'i'), '#b7791f', H * 0.08));
       const U = units(F.L, H * 3.4);
       for (let j = 0; j < U.n; j++) { const x0 = j * U.w, w = U.w, m = x0 + w / 2;
         const l = spiral(x0 + w * 0.24, 0, H * 0.78, H * 0.1, 0, 1.35, -1), r = spiral(x0 + w * 0.76, 0, H * 0.78, H * 0.1, Math.PI, 1.35, 1);
@@ -117,7 +108,7 @@
 
   // FILIGREE: fine beads, two crossing threads with small curls, a rosette of curls at each corner
   ST.filigree = { name: 'Filigree', tip: 'Fine beaded edges, two crossing threads with small curls; a rosette of curls at each corner',
-    seg(pc, F0, bare) { const F = F0 || (pc.blend ? bentFrame(pc) : frame(pc.A, pc.C)), H = F.H; let o = bare ? '' : ('');
+    seg(pc, F0, bare) { const F = F0 || pframe(pc.legs[0]), H = F.H; let o = bare ? '' : ('');
       [['o', F.ho], ['i', -F.hi]].forEach(([, y]) => { const U = units(F.L, H * 0.45); for (let j = 0; j <= U.n; j++) o += dot(F.P(j * U.w, y), H * 0.09, '#94a3b8'); });
       const U = units(F.L, H * 2.4), A = 0.55 * H;
       [1, -1].forEach((ph) => { const cmds = [['M', 0, 0]]; for (let j = 0; j < U.n * 2; j++) { const x0 = j * U.w / 2, hw = U.w / 2, sg = (j % 2 ? -1 : 1) * ph; cmds.push(['C', x0 + hw * 0.35, A * sg, x0 + hw * 0.65, A * sg, x0 + hw, 0]); } o += st(pth(F, cmds), '#475569', H * 0.045); });
@@ -131,7 +122,7 @@
 
   // VICTORIAN: copperplate loops (pen flourishes) between hairlines, a big flourish swirl at each corner
   ST.victorian = { name: 'Victorian', tip: 'Copperplate pen loops between fine hairlines; a big flourish swirl at each corner',
-    seg(pc, F0, bare) { const F = F0 || (pc.blend ? bentFrame(pc) : frame(pc.A, pc.C)), H = F.H; let o = bare ? '' : (st(lvLine(pc, 'o'), '#881337', H * 0.035) + st(lvLine(pc, 'i'), '#881337', H * 0.035));
+    seg(pc, F0, bare) { const F = F0 || pframe(pc.legs[0]), H = F.H; let o = bare ? '' : (st(lvLine(pc, 'o'), '#881337', H * 0.035) + st(lvLine(pc, 'i'), '#881337', H * 0.035));
       const U = units(F.L, H * 1.6), r = U.w / TAU, d = r * 1.7, A = 0.62 * H, p = [];
       for (let s = 0; s <= U.n * 24; s++) { const t = s / 24 * TAU; let x = r * t - d * Math.sin(t); x = Math.max(0, Math.min(F.L, x)); p.push([x, -A * Math.cos(t) * 0.9]); }
       return o + st('M' + p.map((q) => xy(F.P(q[0], q[1]))).join('L'), '#1e293b', H * 0.08); },
@@ -146,7 +137,7 @@
     const G = ABD_pieces.geo(W, H), J = ABD_pieces.set;
     return G.map((pc) => { if (pc.kind !== 'corner') return sty.seg(pc);
       let o = sty.corner(pc); legs(pc).forEach((F, n) => { const end = F.L - F.H * 1.55; if (end > F.H) o += sty.seg({ ...pc, side: n ? 'left' : 'top' }, sub(F, 0, end), true); });
-      return o; }).join('') + (J.join === 'weld' ? welds(G, J.weld) : '');
+      return o; }).join('') + (J.weld.on ? welds(G, J.weld) : '');
   }
   // Weld: decoration points on each join's three connectors (small: the centre ½ the band, the side ones ¼), hiding the seam
   function welds(G, w) {

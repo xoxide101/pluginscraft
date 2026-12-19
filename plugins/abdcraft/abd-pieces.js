@@ -15,11 +15,11 @@
 (function () {
   'use strict';
   if (!window.ABD) return;
-  const HOME = { n: 4, fit: 'count', arm: 100, ends: { c: 0, q: 75, cn: 50 }, bend: { c: 0, q: 75, cn: 50 }, seg: { c: 0, q: 75, cn: 50 }, join: 'blend', weld: { id: 'daisy', size: 100 } };
+  const HOME = { n: 4, fit: 'count', arm: 100, ends: { c: 0, q: 75, cn: 50 }, bend: { c: 0, q: 75, cn: 50 }, seg: { c: 0, q: 75, cn: 50 }, join: 'smooth', jd: 0, js: 0, weld: { on: false, id: 'daisy', size: 100 } };
   const VK = 'abdcraft-pieces'; let V = { show: false, all: true, ports: true, part: 'ends' };
   try { Object.assign(V, JSON.parse(localStorage.getItem(VK) || '{}')); } catch { /* defaults */ }
   const keepV = () => { try { localStorage.setItem(VK, JSON.stringify(V)); } catch { /* full */ } };
-  const pc = () => { const p = S.pc || {}; return { ...HOME, ...p, ends: { ...HOME.ends, ...(p.ends || {}) }, bend: { ...HOME.bend, ...(p.bend || {}) }, seg: { ...HOME.seg, ...(p.seg || {}) }, weld: { ...HOME.weld, ...(p.weld || {}) } }; };
+  const pc = () => { const p = S.pc || {}; const o = { ...HOME, ...p, ends: { ...HOME.ends, ...(p.ends || {}) }, bend: { ...HOME.bend, ...(p.bend || {}) }, seg: { ...HOME.seg, ...(p.seg || {}) }, weld: { ...HOME.weld, ...(p.weld || {}) } }; if (o.join === 'blend') o.join = 'smooth'; if (o.join === 'weld') { o.join = 'none'; o.weld.on = true; } return o; };
   const LV = ['mo', 'o', 'oc', 'c', 'ic', 'i', 'mi'];
   const NAMES = { mo: 'Max out', o: 'Outer', oc: 'Outer connector', c: 'Centre', ic: 'Inner connector', i: 'Inner', mi: 'Max in' };
 
@@ -36,7 +36,7 @@
     // the 4 corners, clockwise from the top left; sx, sy: which way is "into the page" from that corner
     [['tl', 0, 0, 1, 1], ['tr', W, 0, -1, 1], ['br', W, H, -1, -1], ['bl', 0, H, 1, -1]].forEach(([id, X, Y, sx, sy]) => {
       const st = (lv, k) => Object.fromEntries(LV.map((n) => [n, k === 'A' ? [X + sx * arm, Y + sy * lv[n]] : k === 'C' ? [X + sx * lv[n], Y + sy * arm] : [X + sx * lv[n], Y + sy * lv[n]]]));
-      out.push({ kind: 'corner', id, A: st(E, 'A'), B: st(B, 'B'), C: st(E, 'C') });
+      out.push({ kind: 'corner', id, lv: E, adj: {}, A: st(E, 'A'), B: st(B, 'B'), C: st(E, 'C') });
     });
     // the sides between the corners: N segments each (or the same size everywhere: the count follows the length)
     const sides = [['top', arm, 0, W - arm, 0, 0, 1], ['right', W, arm, W, H - arm, -1, 0], ['bottom', W - arm, H, arm, H, 0, -1], ['left', 0, H - arm, 0, arm, 1, 0]];
@@ -46,20 +46,52 @@
       for (let k = 0; k < n; k++) {
         const at = (t, d) => [ax + (bx - ax) * t + nx * d, ay + (by - ay) * t + ny * d], t0 = k / n, t1 = (k + 1) / n;
         const st = (t, L) => Object.fromEntries(LV.map((nm) => [nm, at(t, L[nm])]));
-        // Blend: where a segment meets a corner it starts at the corner's levels and curves to its own by its middle
-        const bl = P.join === 'blend', a0 = bl && k === 0 ? E : G, c1 = bl && k === n - 1 ? E : G;
-        out.push({ kind: 'seg', id: id + (k + 1), side: id, k, n, blend: bl && (a0 !== G || c1 !== G), A: st(t0, a0), B: st((t0 + t1) / 2, G), C: st(t1, c1) });
+        out.push({ kind: 'seg', id: id + (k + 1), side: id, k, n, lv: G, adj: {}, A: st(t0, G), B: st((t0 + t1) / 2, G), C: st(t1, G) });
       }
     });
-    // the joins: where one piece meets the next (its three connectors, halfway between the two pieces' own)
-    const J = [], segs = out.filter((p) => p.kind === 'seg'), cor = Object.fromEntries(out.filter((p) => p.kind === 'corner').map((p) => [p.id, p]));
-    const mid = (a, b) => Object.fromEntries(['oc', 'c', 'ic'].map((n) => [n, [(a[n][0] + b[n][0]) / 2, (a[n][1] + b[n][1]) / 2]]));
+    // the JOINS (made for every component the same way): where two pieces meet, each gives part of the difference between
+    // their levels over part of the join distance (the share), and they meet at one point. Only the join zone changes;
+    // the rest of each piece stays itself. The curve of the change is the join method (ease, below).
+    const segs = out.filter((p) => p.kind === 'seg'), cor = Object.fromEntries(out.filter((p) => p.kind === 'corner').map((p) => [p.id, p]));
     const ends = { top: [['tl', 'A'], ['tr', 'A']], right: [['tr', 'C'], ['br', 'C']], bottom: [['br', 'A'], ['bl', 'A']], left: [['bl', 'C'], ['tl', 'C']] };
-    segs.forEach((s) => { const [[c0, e0], [c1, e1]] = ends[s.side];
-      J.push(mid(s.A, s.k === 0 ? cor[c0][e0] : s.A));
-      if (s.k === s.n - 1) J.push(mid(s.C, cor[c1][e1])); });
+    const D = jdist(P, R), g = Math.max(0, Math.min(1, 0.5 + P.js / 100));   // g: the segment's share (0.5 = half each)
+    const pair = (sg, se, co, ce) => { if (P.join === 'none') return;
+      const ds = Object.fromEntries(LV.map((n) => [n, (co.lv[n] - sg.lv[n]) * g])), dc = Object.fromEntries(LV.map((n) => [n, (sg.lv[n] - co.lv[n]) * (1 - g)]));
+      sg.adj[se] = { len: D * g, d: ds }; co.adj[ce] = { len: D * (1 - g), d: dc }; };
+    segs.forEach((sg) => { const [[c0, e0], [c1, e1]] = ends[sg.side]; if (sg.k === 0) pair(sg, 'A', cor[c0], e0); if (sg.k === sg.n - 1) pair(sg, 'C', cor[c1], e1); });
+    out.forEach((p) => { p.legs = (p.kind === 'seg' ? [0] : [0, 1]).map((k) => leg(p, k)); });
+    // where the weld pictures go: each join's three connectors (with no join method: halfway between the two pieces)
+    const J = [], mid = (a, b) => Object.fromEntries(['oc', 'c', 'ic'].map((n) => [n, [(a[n][0] + b[n][0]) / 2, (a[n][1] + b[n][1]) / 2]]));
+    const atEnd = (p, e) => { const L = p.legs[p.kind === 'seg' ? 0 : e === 'C' ? 1 : 0], x = p.kind === 'seg' && e === 'C' ? L.L : 0; return Object.fromEntries(['oc', 'c', 'ic'].map((n) => [n, at(L, n, x)])); };
+    segs.forEach((sg) => { const [[c0, e0], [c1, e1]] = ends[sg.side];
+      J.push(sg.k === 0 ? (P.join === 'none' ? mid(sg.A, cor[c0][e0]) : atEnd(sg, 'A')) : atEnd(sg, 'A'));
+      if (sg.k === sg.n - 1) J.push(P.join === 'none' ? mid(sg.C, cor[c1][e1]) : atEnd(sg, 'C')); });
     out.joins = J;
     return out;
+  }
+  // the join distance, in design units: HOME = 2 × the room's width; P.jd is the change in % (0 = HOME, −100 = none)
+  const jdist = (P, R) => Math.max(0, (R.mi - R.mo) * 2 * (1 + P.jd / 100));
+  // the join METHODS: how much of the difference is taken at u (1 = at the join, 0 = where the join zone ends)
+  const SM = (u) => u * u * (3 - 2 * u);
+  const METHODS = [['straight', 'Straight', 'A straight slope (a chamfer)', (u) => u], ['smooth', 'Smooth', 'An S-curve: level where it starts and where it meets (G1)', SM],
+    ['smoother', 'Smoother', 'An even softer S-curve: no change of bend anywhere (G2)', (u) => u * u * u * (u * (6 * u - 15) + 10)],
+    ['soft-start', 'Soft start', 'Leaves its own level gently, comes into the join more steeply', (u) => u * u], ['soft-end', 'Soft end', 'Leaves its own level at once, settles gently into the join', (u) => 1 - (1 - u) * (1 - u)],
+    ['arc', 'Arc', 'A round arc: like a quarter circle into the join', (u) => 1 - Math.sqrt(Math.max(0, 1 - u * u))],
+    ['tiny', 'Tiny curve', 'Level almost to the join, then a small rounded step', (u) => SM(Math.max(0, Math.min(1, (u - 0.8) / 0.2)))],
+    ['none', 'None', 'Edge to edge: no join zone (use Weld to hide the seam)', () => 0]];
+  const ease = (u) => { const m = METHODS.find((x) => x[0] === pc().join) || METHODS[1]; return m[3](Math.max(0, Math.min(1, u))); };
+  // a piece's leg (a segment has one, a corner two: each from an end to the bend) and a level's point on it at x along
+  function leg(p, k) {
+    const [s0, s1, a0, a1] = p.kind === 'seg' ? ['A', 'C', p.adj.A, p.adj.C] : k ? ['C', 'B', p.adj.C, null] : ['A', 'B', p.adj.A, null];
+    const S0 = p[s0], S1 = p[s1], dx = S1.c[0] - S0.c[0], dy = S1.c[1] - S0.c[1], L = Math.hypot(dx, dy) || 1;
+    let vx = S0.mo[0] - S0.c[0], vy = S0.mo[1] - S0.c[1]; const vl = Math.hypot(vx, vy) || 1;
+    return { S0, S1, L, ux: dx / L, uy: dy / L, vx: vx / vl, vy: vy / vl, a0: a0 && a0.len > 0.01 ? { ...a0, len: Math.min(a0.len, L * (a1 ? 0.5 : 0.9)) } : null, a1: a1 && a1.len > 0.01 ? { ...a1, len: Math.min(a1.len, L * 0.5) } : null };
+  }
+  function at(G, n, x) {
+    const t = Math.max(0, Math.min(1, x / G.L)); let dd = 0;
+    if (G.a0 && x < G.a0.len) dd += G.a0.d[n] * ease(1 - x / G.a0.len);
+    if (G.a1 && x > G.L - G.a1.len) dd += G.a1.d[n] * ease(1 - (G.L - x) / G.a1.len);
+    return [G.S0[n][0] + (G.S1[n][0] - G.S0[n][0]) * t - G.vx * dd, G.S0[n][1] + (G.S1[n][1] - G.S0[n][1]) * t - G.vy * dd];
   }
 
   // ---------------------------------------------------------------- the guides on the page (screen only)
@@ -136,18 +168,24 @@
   C('pc.home', 'Pieces home', 'reset', 'Every corner and segment back to HOME (the symmetric start)', () => { snap(); delete S.pc; draw(); ABD.update(); }, null, isHome);
   // the joins: blend (the levels flow into each other), weld (a picture on each join's three connectors) or none
   let jBox = null;
-  function jCtl() { jBox = E('div', { class: 'abdpcn', style: 'width:150px' }); paintJ(); return jBox; }
+  function jCtl() { jBox = E('div', { class: 'abdpcn', style: 'width:200px;gap:1px' }); paintJ(); return jBox; }
   function paintJ() {
-    if (!jBox || (jBox.contains(document.activeElement) && document.activeElement.type === 'range')) return; const P = pc();
-    const how = E('select', { title: 'How the pieces join at their connectors', onchange: (e) => setPc((p) => { p.join = e.target.value; }, true) },
-      ...[['blend', 'Blend', 'The levels flow into each other: a smooth curve, no seam'], ['weld', 'Weld', 'Each piece keeps its shape; a picture covers every join (its three connectors)'], ['none', 'None', 'Edge to edge']].map(([v, l, t]) => E('option', { value: v, title: t, selected: P.join === v }, l)));
-    const kids = [how];
-    if (P.join === 'weld') {
+    if (!jBox || (jBox.contains(document.activeElement) && document.activeElement.type === 'range')) return; const P = pc(), R = room();
+    const how = E('select', { title: 'The join method: how two pieces meet (the curve of the change inside the join zone)', onchange: (e) => setPc((p) => { p.join = e.target.value; }, true) },
+      ...METHODS.map(([v, l, t]) => E('option', { value: v, title: t, selected: P.join === v }, l)));
+    const px = () => Math.round(jdist(pc(), R) / IN * (S.dpi || 300)).toLocaleString();
+    const lab = E('span', { title: 'The join distance in pixels at the design’s DPI (both pieces together)' }, px() + ' px');
+    const sl = (k, mn, mx, tip, after) => { const r = E('input', { type: 'range', min: mn, max: mx, step: 1, value: P[k], title: tip + ' (0 = HOME; double-click for HOME)', style: 'width:84px;accent-color:#6d28d9' });
+      r.oninput = () => { setPc((p) => { p[k] = +r.value; }, false); if (after) after(); }; r.onchange = () => setPc((p) => { p[k] = +r.value; }, true); r.ondblclick = () => { r.value = 0; setPc((p) => { p[k] = 0; }, true); }; return r; };
+    const kids = [how, E('label', { style: 'display:flex;gap:4px;align-items:center', title: 'Join distance: the length of the join zone, both pieces together' }, 'Distance', sl('jd', -100, 400, 'Join distance', () => { lab.textContent = px() + ' px'; }), lab),
+      E('label', { style: 'display:flex;gap:4px;align-items:center', title: 'Who gives way: − the corner changes more, + the segment changes more, 0 half each' }, 'Corner', sl('js', -50, 50, 'Share between both pieces'), 'Seg.'),
+      E('label', { style: 'display:flex;gap:4px;align-items:center', title: 'Weld: small decoration pictures on every join’s three connectors (on top of any method)' },
+        E('input', { type: 'checkbox', checked: P.weld.on, style: 'margin:0', onchange: (e) => setPc((p) => { p.weld.on = e.target.checked; }, true) }), 'Weld')];
+    if (P.weld.on) {
       const names = Object.keys(ICONS).sort((a, b) => ICONS[a][0].localeCompare(ICONS[b][0]));
-      kids.push(E('select', { title: 'The weld picture', onchange: (e) => setPc((p) => { p.weld.id = e.target.value; }, true) }, ...names.map((n) => E('option', { value: n, selected: P.weld.id === n }, ICONS[n][0]))));
-      const r = E('input', { type: 'range', min: -80, max: 200, step: 5, value: P.weld.size - 100, title: 'Weld picture size (0 = HOME; double-click for HOME)', style: 'width:110px;accent-color:#6d28d9' });
+      const r = E('input', { type: 'range', min: -80, max: 200, step: 5, value: P.weld.size - 100, title: 'Weld picture size (0 = HOME; double-click for HOME)', style: 'width:56px;accent-color:#6d28d9' });
       r.oninput = () => setPc((p) => { p.weld.size = +r.value + 100; }, false); r.onchange = () => setPc((p) => { p.weld.size = +r.value + 100; }, true); r.ondblclick = () => { r.value = 0; setPc((p) => { p.weld.size = 100; }, true); };
-      kids.push(E('label', { style: 'display:flex;gap:4px;align-items:center', title: r.title }, 'Size', r));
+      kids[3].append(E('select', { title: 'The weld picture', style: 'max-width:70px', onchange: (e) => setPc((p) => { p.weld.id = e.target.value; }, true) }, ...names.map((n) => E('option', { value: n, selected: P.weld.id === n }, ICONS[n][0]))), r);
     }
     jBox.replaceChildren(...kids);
   }
@@ -155,6 +193,6 @@
   ABD.addCtl('@pc.n', nCtl); ABD.addCtl('@pc.lv', lvCtl);
   ABD.onUpdate(() => { paintLv(); paintN(); });
   ABD.addTab('pieces', 'Segments', [['Style', ['@pc.style']], ['Show', ['pc.show:big', 'pc.all', 'pc.ports']], ['Segments', ['@pc.n']], ['Joins', ['@pc.join']], ['Levels', ['@pc.lv']], ['Home', ['pc.home:big']]], 'points');
-  window.ABD_pieces = { geo, levels, room, HOME, get set() { return pc(); }, show: (v) => { V.show = v !== false; keepV(); draw(); ABD.update(); } };
+  window.ABD_pieces = { geo, levels, room, HOME, leg, at, methods: () => METHODS.map((m) => m[0]), get set() { return pc(); }, show: (v) => { V.show = v !== false; keepV(); draw(); ABD.update(); } };
   draw();
 })();
