@@ -244,6 +244,7 @@
     const ax = fx > 0 ? b[0] : b[0] + b[2], ay = fy > 0 ? b[1] : b[1] + b[3], kx = s * fx * tx, ky = s * fy * ty;
     return artDefs(def) + `<g fill="${tint(def)}" transform="${mtx([kx, 0, 0, ky, M[0] - kx * ax, M[1] - ky * ay])}"><use href="#${id}"/></g>`; }
   function register(def) { if (!def || !def.id) return; const k = 'u:' + def.id;
+    if (def.art && window.ABD_fit && ABD_fit.fitOf(def.id)) Object.assign(def.art, ABD_fit.fitOf(def.id));
     if (def.art) { ST[k] = { name: def.name, tip: def.tip || 'From the art pack ' + (def.packName || def.pack || ''), kind: def.kind === 'design' ? 'corner' : def.kind, art: def.kind, pack: def.pack || 'art', custom: true, def,
       draw: (pc) => (def.kind === 'seg' ? (pc.kind === 'corner' ? '' : artSeg(def, pc.legs[0], 0, pc.legs[0].L)) : (pc.kind === 'corner' ? artCorner(def, pc) : '')) }; return; }
     ST[k] = { name: def.name || (def.kind === 'corner' ? 'My corner' : 'My segment'), tip: (def.kind === 'corner' ? 'Your corner' : 'Your segment') + ', made in the maker', kind: def.kind, custom: true, def,
@@ -272,6 +273,11 @@
   let selP = 'all', libKey = '', hooked = false;
   // the art packs browser (one per kind): which pack, which sort (corner row: corners, designs or both), which page
   const PK = { corner: { pack: '', cat: 'all', page: 0 }, seg: { pack: '', cat: 'seg', page: 0 } }, PER = 24;
+  function openDesign(d) { if (!d) return;
+    if (d.art) { if (window.ABD_fit) ABD_fit.open(d, (fit) => { const all = [d, ST['u:' + d.id] && ST['u:' + d.id].def, S.pcd && S.pcd[d.id]];
+      const P = window.ABD_packs && d.pack && ABD_packs.get(d.pack); if (P) all.push(P.defs.find((x) => x.id === d.id));
+      snap(); new Set(all.filter(Boolean)).forEach((x) => Object.assign(x.art, fit)); libKey = ''; slotKey = ''; refresh(); }); return; }
+    if (window.ABD_maker) ABD_maker.open(d.kind, d); }
   function packRow(kind, cur) {
     const AP = window.ABD_packs; if (!AP) return ''; const L = AP.list().filter((p) => (kind === 'seg' ? p.count.seg : (p.count.corner || p.count.design)));
     if (!L.length) return ''; const st = PK[kind]; if (!st.pack || !L.find((p) => p.id === st.pack)) st.pack = L[0].id;
@@ -282,9 +288,9 @@
     const P = AP.get(st.pack); if (!P) { AP.load(st.pack).catch((e) => console.warn(e.message)); return h + '</div><div class="pkwait">Loading the pack…</div>'; }
     const items = P.defs.filter((d) => (kind === 'seg' ? d.kind === 'seg' : st.cat === 'all' ? d.kind !== 'seg' : d.kind === st.cat)), pages = Math.max(1, Math.ceil(items.length / PER)); st.page = Math.min(st.page, pages - 1);
     h += pages > 1 ? `<span class="pkpg"><button data-pg="${kind}:-1" title="Page back">‹</button>${st.page + 1}/${pages}<button data-pg="${kind}:1" title="Next page">›</button></span>` : '';
-    h += `</div><div class="sgrow">` + items.slice(st.page * PER, st.page * PER + PER).map((d) => { const a = d.art, b = a.box, vb = kind === 'seg' && a.u ? [a.u[0] - a.u[2] * 0.25, b[1], a.u[2] * 2.5, b[3]] : b;
+    h += `</div><div class="sgrow"><button class="sgt${cur === 'none' ? ' on' : ''}" data-kind="${kind}" data-v="none" title="None: leave ${selP === 'all' ? 'these pieces' : 'this piece'} empty"><span><svg width="${kind === 'seg' ? 120 : 58}" height="${kind === 'seg' ? 24 : 58}"><text x="50%" y="60%" text-anchor="middle" font-size="11" fill="#8a93a5">None</text></svg></span><b>None</b></button>` + items.slice(st.page * PER, st.page * PER + PER).map((d) => { const a = d.art, b = a.box, vb = kind === 'seg' && a.u ? [a.u[0] - a.u[2] * 0.25, b[1], a.u[2] * 2.5, b[3]] : b;
       const tw = kind === 'seg' ? 120 : 58, th = kind === 'seg' ? Math.max(14, Math.min(40, Math.round(tw * vb[3] / vb[2]))) : 58;
-      return `<button class="sgt pkt${cur === 'u:' + d.id ? ' on' : ''}" data-art="${d.id}" data-kind="${kind}" title="${d.name}: ${d.kind === 'seg' ? 'a segment strip' : d.kind === 'corner' ? 'a corner (drawn for the ' + NM(a.for || 'tl').toLowerCase() + ', mirrored to each corner)' : 'a design (goes on corners, and on spots as a picture)'}"><span><svg viewBox="${vb.map(f2).join(' ')}" width="${tw}" height="${th}" preserveAspectRatio="xMidYMid meet"><style>${a.css || ''}</style><g fill="#1d2330">${a.body}</g></svg></span><b>${d.name}</b></button>`; }).join('') + '</div>';
+      return `<button class="sgt pkt${cur === 'u:' + d.id ? ' on' : ''}" data-art="${d.id}" data-kind="${kind}" title="${d.name}: ${d.kind === 'seg' ? 'a segment strip' : d.kind === 'corner' ? 'a corner (drawn for the ' + NM(a.for || 'tl').toLowerCase() + ', mirrored to each corner)' : 'a design (goes on corners, and on spots as a picture)'}"><i class="sged" data-fit="${d.pack}:${d.id}" title="Fit this art: its repeat or margins, edges and anchor (always there, set them right)">✎</i><span><svg viewBox="${vb.map(f2).join(' ')}" width="${tw}" height="${th}" preserveAspectRatio="xMidYMid meet"><style>${a.css || ''}</style><g fill="#1d2330">${a.body}</g></svg></span><b>${d.name}</b></button>`; }).join('') + '</div>';
     return h; }
   const NM = (id) => ({ tl: 'Top-left corner', tr: 'Top-right corner', br: 'Bottom-right corner', bl: 'Bottom-left corner' }[id] || id.replace(/^([a-z]+)(\d+)$/, (m, a, n) => a[0].toUpperCase() + a.slice(1) + ' segment ' + n));
   const boxOf = (pc) => { const xs = [], ys = []; ['A', 'B', 'C'].forEach((q) => ['mo', 'mi'].forEach((l) => { xs.push(pc[q][l][0]); ys.push(pc[q][l][1]); })); const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, m = Math.max(w, h) * 0.06; return [x0 - m, y0 - m, w + 2 * m, h + 2 * m]; };
@@ -335,7 +341,8 @@
     host.onpointerdown = tileDrag;
     host.onclick = (e) => { if (dragged) return; const pg = e.target.closest('polygon[data-id]'), t = e.target.closest('.sgt'), a = e.target.closest('[data-act]');
       if (pg) { selP = selP === pg.dataset.id ? 'all' : pg.dataset.id; segHome(); draw(); return; }
-      const ed = e.target.closest('[data-edit]'); if (ed) { const d = ST[ed.dataset.edit] && ST[ed.dataset.edit].def; if (d && window.ABD_maker) ABD_maker.open(d.kind, d); return; }
+      const ed = e.target.closest('[data-edit]'); if (ed) { openDesign(ST[ed.dataset.edit] && ST[ed.dataset.edit].def); return; }
+      const fi = e.target.closest('[data-fit]'); if (fi) { const [pk, id] = fi.dataset.fit.split(':'), P = window.ABD_packs && ABD_packs.get(pk); openDesign(P && P.defs.find((x) => x.id === id)); return; }
       const pgb = e.target.closest('[data-pg]'); if (pgb) { const [kd, d] = pgb.dataset.pg.split(':'); PK[kd].page = Math.max(0, PK[kd].page + +d); segHome(); return; }
       if (t && t.dataset.art) { const P = window.ABD_packs && ABD_packs.get(PK[t.dataset.kind].pack), d = P && P.defs.find((x) => x.id === t.dataset.art); if (d) { register(d); assign(t.dataset.kind, 'u:' + d.id); } return; }
       if (t && t.dataset.new) { if (window.ABD_maker) ABD_maker.open(t.dataset.new); return; }
@@ -370,14 +377,14 @@
     const sizeSel = (side, a) => { const v = ABD_pieces.areaOf(side, a); return `<select data-area="${side}.${a}" title="Size of the segments in this area (${side}, ${a === 1 ? 'first' : 'second'} half)">${Object.entries(AN).map(([k, n]) => `<option value="${k}"${k === v ? ' selected' : ''}>${n}</option>`).join('')}</select>`; };
     const pick = selP !== 'all' && G.find((p) => p.id === selP), X = (S.pcx || {})[selP] || {};
     const bar = (kind) => { if (!pick || (kind === 'corner') !== (pick.kind === 'corner')) return '';
-      const sty = ST[styleOf(pick)], canEdit = sty && sty.custom && !sty.art, b = (a, l, t, on) => `<button data-x="${a}" title="${t}"${on ? ' class="on"' : ''}>${l}</button>`;
+      const sty = ST[styleOf(pick)], canEdit = sty && sty.custom, b = (a, l, t, on) => `<button data-x="${a}" title="${t}"${on ? ' class="on"' : ''}>${l}</button>`;
       return `<div class="slbar"><div class="slbt"><b>${NM(pick.id)}</b> · ${sty ? sty.name || (LIST.find((x) => x[0] === styleOf(pick)) || [, ''])[1] : 'empty'}${by[pick.id] ? ' (its own)' : ''}<button data-x="close" title="Let go of this piece" style="margin-left:auto">✕</button></div>
         <div class="slbt">${b('fx', '⇋ Flip', 'Flip left to right (on top of the automatic mirroring)', X.fx)}${b('fy', '⇵ Flip', 'Flip top to bottom', X.fy)}${pick.kind === 'corner' ? b('rot', '↻ 90°', 'Turn a quarter (each click: another quarter)', X.rot) : ''}${b('auto', 'Auto', 'Back to the automatic placing: no flips, no turn, HOME size', 0)}</div>
         <label class="slbt" title="This piece’s size: 0 = HOME, − smaller, + bigger (double-click: 0)">Size <input type="range" data-xk="k" min="-100" max="100" value="${X.k || 0}"><span>${X.k || 0}</span></label>
         <label class="slbt" title="${pick.kind === 'corner' ? 'Wider or narrower' : 'Longer or shorter along the border'} (it can reach over its neighbours, like a bigger size): 0 = HOME (double-click: 0)">${pick.kind === 'corner' ? 'Wide' : 'Length'} <input type="range" data-xk="la" min="-100" max="100" value="${X.la || 0}"><span>${X.la || 0}</span></label>
         <label class="slbt" title="${pick.kind === 'corner' ? 'Taller or shorter' : 'Thicker or thinner across the border'}: 0 = HOME (double-click: 0)">${pick.kind === 'corner' ? 'Tall' : 'Width'} <input type="range" data-xk="wa" min="-100" max="100" value="${X.wa || 0}"><span>${X.wa || 0}</span></label>
         <label class="slbt" title="This piece’s own centre: 0 = the same as the others, + further out, − further in; it stays joined (double-click: 0)">Centre <input type="range" data-own="${pick.id}" min="-100" max="100" value="${ABD_pieces.own(pick.id)}"><span>${ABD_pieces.own(pick.id)}</span></label>
-        <div class="slbt">${b('change', 'Change…', 'Pick another design for this piece: the Pictures › Segments library opens; click a design there (or drag one here)', 0)}${b('edit', '✎ Edit', canEdit ? 'Change this design in the maker' : 'Only designs made in the maker can be edited there (art from a pack: touch-up comes later)', 0).replace('<button', canEdit ? '<button' : '<button disabled')}${by[pick.id] ? b('same', 'Same as others', 'This piece takes the same design as the others again', 0) : ''}${b('del', '🗑 Delete', 'Nothing on this piece (empty). Undo, or Same as others, brings it back', 0)}</div></div>`; };
+        <div class="slbt">${b('change', 'Change…', 'Pick another design for this piece: the Pictures › Segments library opens; click a design there (or drag one here)', 0)}${b('edit', '✎ Edit', canEdit ? (sty.art ? 'Fit this art: its repeat or margins, edges and anchor' : 'Change this design in the maker') : 'The built-in styles are drawn by code: pick a design from the library to edit one', 0).replace('<button', canEdit ? '<button' : '<button disabled')}${by[pick.id] ? b('same', 'Same as others', 'This piece takes the same design as the others again', 0) : ''}${b('del', '🗑 Delete', 'Nothing on this piece (empty). Undo, or Same as others, brings it back', 0)}</div></div>`; };
     hs.innerHTML = bar('seg') + `<div class="slwrap"><div class="slhd" title="Size in every area (half a side: corner to centre spot)">Every area: ${Object.keys(AN).map((k) => `<button data-all="${k}" class="${!mixed && all === k ? 'on' : ''}" title="${AN[k]}${k === 'whole' ? ': one segment per side, across the centre spot' : ': ' + ABD_pieces.AK[k] + ' per area, ' + ABD_pieces.AK[k] * 2 + ' per side'}">${k === 'whole' ? 'W' : k.toUpperCase()}</button>`).join('')}${mixed ? '<span title="Some areas have their own size">· mixed</span>' : ''}</div>` +
       ['top', 'right', 'bottom', 'left'].map((sd) => { const ps = G.filter((p) => p.kind === 'seg' && p.side === sd);
         const whole = ps.length === 1 && !ps[0].area, row = (a) => `<div class="slarea">${sizeSel(sd, a)}<div class="slrow">${ps.filter((p) => p.area === a).map((p) => slot(p, 60, 22)).join('')}</div></div>`;
@@ -393,7 +400,7 @@
         else if (a === 'auto') setX(id, (x) => { delete x.fx; delete x.fy; delete x.rot; delete x.k; delete x.la; delete x.wa; });
         else if (a === 'del') placeOn(id, 'none');
         else if (a === 'same') { snap(); const Q = { ...pcs() }, bb = { ...(Q.by || {}) }; delete bb[id]; Q.by = bb; S.pcs = Q; refresh(); }
-        else if (a === 'edit') { const d = ST[styleOf(pick)] && ST[styleOf(pick)].def; if (d && window.ABD_maker) ABD_maker.open(d.kind, d); }
+        else if (a === 'edit') openDesign(ST[styleOf(pick)] && ST[styleOf(pick)].def);
         else if (a === 'change') { const t = [...document.querySelectorAll('button,[role=tab]')].find((q) => q.textContent.trim() === 'Segments' && q.closest('#pick, .pickpanel, [id*=pic]')); if (t) t.click(); const h = document.getElementById('p-seg'); if (h) h.scrollIntoView({ block: 'nearest' }); }
         return; }
       const x = e.target.closest('.slx'), sl = e.target.closest('.slot'), b = e.target.closest('[data-all]');
@@ -409,7 +416,7 @@
   ABD.onUpdate(slots);
   // drag a design tile (Pictures › Segments) onto a slot in the anchor points' Segments or Corners tab
   function tileKey(t) { if (t.dataset.art) { const P = window.ABD_packs && ABD_packs.get(PK[t.dataset.kind].pack), d = P && P.defs.find((x) => x.id === t.dataset.art); if (!d) return ''; register(d); return 'u:' + d.id; } return t.dataset.v || ''; }
-  function tileDrag(e) { const t = e.target.closest('.sgt'); if (!t || t.dataset.new || e.target.closest('[data-edit]') || e.button) return; const sx = e.clientX, sy = e.clientY; let gh = null;
+  function tileDrag(e) { const t = e.target.closest('.sgt'); if (!t || t.dataset.new || e.target.closest('[data-edit], [data-fit]') || e.button) return; const sx = e.clientX, sy = e.clientY; let gh = null;
     const over = (ev) => { const o = document.elementFromPoint(ev.clientX, ev.clientY), sl = o && o.closest('[data-piece]'); if (!sl) return null; const pk = sl.dataset.piece.length === 2 ? 'corner' : 'seg'; return pk === t.dataset.kind ? sl : null; };
     const mv = (ev) => { if (!gh && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return; if (!gh) { gh = t.cloneNode(true); gh.style.cssText = `position:fixed;pointer-events:none;z-index:99999;opacity:.85;width:${t.offsetWidth}px;background:#fff`; document.body.append(gh); document.body.classList.add('sldrag'); }
       gh.style.left = ev.clientX + 10 + 'px'; gh.style.top = ev.clientY + 10 + 'px'; document.querySelectorAll('.slot.drop').forEach((x) => x.classList.remove('drop')); const sl = over(ev); if (sl) sl.classList.add('drop'); };
