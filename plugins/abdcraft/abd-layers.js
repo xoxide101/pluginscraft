@@ -64,6 +64,9 @@
     (f.kind === 'stk' ? S.stk : S.txt).push(c); const o = order(), nk = f.kind + ':' + c.lid; o.splice(o.indexOf(nk), 1); o.splice(o.indexOf(k), 0, nk); lay().p[nk] = { ...P(k), name: P(k).name ? P(k).name + ' copy' : undefined }; picked = nk; refresh();
   }
   function del(k) {
+    const f = find(k); if (!f || !f.t) return; if (window.ABD_ask) return ABD_ask('the layer “' + nameOf(k) + '”', () => delNow(k)); delNow(k);
+  }
+  function delNow(k) {
     const f = find(k); if (!f || !f.t) return; snap(); (f.kind === 'stk' ? S.stk : S.txt).splice(f.i, 1); delete lay().p[k];
     if (f.kind === 'stk') cur = -1; else if (window.ABD_text) ABD_text.pick(-1); picked = null; refresh();
   }
@@ -104,6 +107,11 @@
       const tag = [p.op != null && p.op < 100 ? p.op + '%' : '', p.blend && p.blend !== 'normal' ? 'ƒ' : ''].filter(Boolean).join(' ');
       const r = E('div', { draggable: 'true', 'data-k': k, style: `display:flex;align-items:center;gap:4px;height:24px;padding:0 3px;border-radius:4px;cursor:pointer;font:12px system-ui;border:1px solid ${on ? '#0d9488' : 'transparent'};background:${on ? 'rgba(13,148,136,.12)' : 'transparent'}`, onclick: () => choose(k) },
         eye, thumb(k), nm, tag ? E('span', { title: 'Opacity / blend', style: 'font-size:10px;color:#8a93a5' }, tag) : null, lock);
+      r.oncontextmenu = (e) => { e.preventDefault(); e.stopPropagation(); picked = k; paint(); if (typeof menu !== 'function') return; const item = k.includes(':');
+        menu(e.clientX, e.clientY, [{ head: 'Layer: ' + nameOf(k) }, { label: p.hide ? 'Show it' : 'Hide it', act: () => setP(k, { hide: !p.hide }) }, { label: p.lock ? 'Unlock it' : 'Lock it', act: () => setP(k, { lock: !p.lock }) },
+          { label: 'Rename…', act: () => { const v = prompt('Layer name', nameOf(k)); if (v != null) setP(k, { name: v.trim() || undefined }); } },
+          { label: 'Move up', act: () => move(k, order().indexOf(k) - 1) }, { label: 'Move down', act: () => move(k, order().indexOf(k) + 1) }, { sep: 1 },
+          { label: 'Duplicate', dis: !item, act: () => dup(k) }, { label: item ? 'Delete this layer' : 'Delete this layer (the border’s own layers can only be hidden)', dis: !item, act: () => del(k) }]); };
       r.onmouseenter = () => { if (!on) r.style.background = '#f3f5f9'; }; r.onmouseleave = () => { if (!on) r.style.background = 'transparent'; };
       r.ondragstart = (e) => { dragK = k; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', k); r.style.opacity = '.5'; };
       r.ondragend = () => { dragK = null; r.style.opacity = ''; list.querySelectorAll('[data-k]').forEach((x) => { x.style.boxShadow = ''; }); };

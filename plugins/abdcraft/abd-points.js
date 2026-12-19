@@ -51,6 +51,7 @@
     N.add.filter((x) => x.gid === a.gid).forEach((x) => { x.fx = fx * a.mx * x.mx; x.fy = fy * a.my * x.my; });
   }
   function addAt(W, H, x, y) {
+    if (!isFinite(x) || !isFinite(y)) return null;   // never store a point with no place
     const g = geo(W, H), P = fitted(() => points(g.r));
     // the nearest stretch between two of the 16 points
     let best = null;
@@ -146,6 +147,23 @@
   function touching(W, H, c) { const q = objPos(W, H, c), out = []; drawSvgOnce(W, H);
     const all = []; for (let j = 0; j < 16; j++) if (j !== c && ICONS[ptId(j, ptSpot(W, H, j).p)]) all.push(j); FLOWPOS.forEach((f, i) => { if (FL + i !== c) all.push(FL + i); });
     all.forEach((d) => { const b = objPos(W, H, d); if (b && !b.hide && Math.hypot(b.x - q.x, b.y - q.y) < (b.sz + q.sz) / 2 * 0.92) out.push(d); }); return out; }
+  // ---- "Delete this?" — asked before anything is taken off (Enter: delete, Esc: keep). Undo still brings it back.
+  const askOn = () => localStorage.getItem('abdcraft-askdel') !== 'no';   // the setting: Edit › Ask before deleting (on unless turned off)
+  window.ABD_ask = (what, fn) => {
+    if (!askOn()) { fn(); return; }
+    document.querySelectorAll('.abd-ask').forEach((x) => x.__done && x.__done(false));
+    const box = document.createElement('div'); box.className = 'abd-ask'; box.setAttribute('role', 'dialog');
+    box.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.18);font:13px Segoe UI,sans-serif';
+    box.innerHTML = `<div style="background:#fff;border:1px solid #c9c9d6;border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:14px 16px;min-width:280px;max-width:420px;color:#222">
+      <div style="font-weight:600;margin-bottom:6px">Are you sure? Delete ${what}</div><div style="color:#555;margin-bottom:10px">Undo (Ctrl+Z) brings it back.</div><label style="display:flex;gap:6px;align-items:center;color:#555;margin-bottom:12px" title="The same switch as Edit › Ask before deleting and Home › Deleting"><input type="checkbox" checked> Ask before deleting (untick: delete straight away from now on)</label>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" data-k="no" style="padding:5px 14px;border:1px solid #bbb;background:#f6f6f8;border-radius:5px;cursor:pointer">Keep it</button>
+      <button type="button" data-k="yes" style="padding:5px 14px;border:1px solid #b42318;background:#d92d20;color:#fff;border-radius:5px;cursor:pointer">Delete</button></div></div>`;
+    const done = (yes) => { if (yes && !box.querySelector('input').checked) { localStorage.setItem('abdcraft-askdel', 'no'); ABD.update(); } box.remove(); removeEventListener('keydown', key, true); if (yes) fn(); };
+    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); done(false); } else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); e.stopImmediatePropagation(); done(true); } else if (e.key !== 'Tab' && e.key !== ' ' && e.key !== 'Enter') { e.stopImmediatePropagation(); } };
+    box.__done = done;
+    box.addEventListener('click', (e) => { const k = e.target.dataset && e.target.dataset.k; if (k) done(k === 'yes'); else if (e.target === box) done(false); });
+    addEventListener('keydown', key, true); document.body.append(box); box.querySelector('[data-k=yes]').focus();
+  };
   let grpAdd = -1;   // adding to a group by clicking pictures: the group's number, -1 when not
   // the turn handle: above the picked spot picture; snaps to 0° (home) and every 15°
   function rotHandle(W, H, k) { const q = objPos(W, H, pic), a = (q.rot || 0) * Math.PI / 180, L = q.sz / 2 + 22 / k; return { q, x: q.x + Math.sin(a) * L, y: q.y - Math.cos(a) * L }; }
@@ -228,11 +246,11 @@
   // a flowing picture's own menu
   function flowItems(c) {
     const g = flo(c), any = !!(S.flo && Object.keys(S.flo).length), ch = (f) => () => { snap(); f(); refresh(); };
-    return [{ head: nameOfObj(c) + ' · its home is where the pattern puts it' },
+    return [{ head: nameOfObj(c) + ' · from the Flowing along strip (not a spot); its home is where the pattern puts it' },
       { label: 'Snap back to its home', dis: !g.o, act: ch(() => floSet(c, { o: null })) },
       { label: 'Size back to normal (100%)', dis: !g.s, act: ch(() => floSet(c, { s: null })) },
       { label: 'Turn back to straight (0°)', dis: !g.r, act: ch(() => floSet(c, { r: null })) },
-      { label: g.hide ? 'Show it again' : 'Hide this one', act: ch(() => floSet(c, { hide: g.hide ? null : true })) },
+      g.hide ? { label: 'Bring it back (show it again)', act: ch(() => floSet(c, { hide: null })) } : { label: 'Delete this one', act: () => ABD_ask('this flowing picture (its place in the pattern stays: right-click its ghost › Bring it back)', ch(() => floSet(c, { hide: true }))) },
       ...(window.ABD_wrapItems ? ABD_wrapItems({ kind: 'flow', c }) : []),
       { sep: 1 }, { label: 'All flowing pictures back to the pattern', dis: !any, act: ch(() => { delete S.flo; }) }];
   }
@@ -281,7 +299,7 @@
       return [{ head: `${nameOf(q, g.Q)} · ${KIND[q.k]}` },
         { label: 'Reset this point', dis: !moved, act: () => resetOne(sel, false) },
         { label: 'Reset only this one (not its mirrors)', dis: !moved || !O.sym, act: () => resetOne(sel, true) },
-        ...(q.k === 'p' ? [{ label: O.sym ? 'Delete this point (and its mirrors)' : 'Delete this point', act: () => delAdded(q.id, false) }, { label: 'Delete only this one', dis: !O.sym, act: () => delAdded(q.id, true) }] : []),
+        ...(q.k === 'p' ? [{ label: O.sym ? 'Delete this point (and its mirrors)' : 'Delete this point', act: () => ABD_ask(O.sym ? 'this added point and its mirrors' : 'this added point', () => delAdded(q.id, false)) }, { label: 'Delete only this one', dis: !O.sym, act: () => ABD_ask('this added point (not its mirrors)', () => delAdded(q.id, true)) }] : []),
         { label: (O.sym ? '✓ ' : '') + 'Symmetric (mirror moves)', act: () => { O.sym = !O.sym; keepO(); ABD.update(); } },
         { label: (O.home ? '✓ ' : '') + 'Show home points', act: () => { O.home = !O.home; keepO(); draw(); } },
         { label: (O.snap ? '✓ ' : '') + 'Snap to home', act: () => { O.snap = !O.snap; keepO(); } },
@@ -296,6 +314,7 @@
     return null;
   };
   addEventListener('keydown', (e) => {
+    if (document.querySelector('.abd-ask')) return;   // the “Are you sure?” box has the keys
     if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
     if (grpAdd >= 0 && (e.key === 'Escape' || e.key === 'Enter')) { e.preventDefault(); e.stopPropagation(); grpAdd = -1; grpTidy(); refresh(); return; }   // done adding to a group
     if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggle(); return; }
@@ -303,12 +322,15 @@
       e.preventDefault(); e.stopPropagation(); const f = e.shiftKey ? 1.25 : 1.05; snap(); setScale(pic, scaleOf(pic) * (e.key === '-' || e.key === '_' ? 1 / f : f)); refresh(); return; }
     if (pic >= 0 && !picked) { const st2 = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       if (st2) { e.preventDefault(); e.stopPropagation(); const n = (e.shiftKey ? 10 : 1) / (($('#paper').getBoundingClientRect().width / size()[0]) || 1); snap(); const o = getOff(pic); putOff(pic, o[0] + st2[0] * n, o[1] + st2[1] * n); refresh(); return; }
-      if (e.key === 'Escape') { pic = -1; draw(); ABD.update(); return; } }
+      if (e.key === 'Escape') { pic = -1; draw(); ABD.update(); return; }
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); e.stopImmediatePropagation(); const c = pic;
+        ABD_ask(isF(c) ? 'this flowing picture (its place in the pattern stays: right-click its ghost › Show it again)' : 'the picture on spot ' + (typeof LBL !== 'undefined' ? LBL[c] : c),
+          () => { snap(); if (isF(c)) floSet(c, { hide: true }); else S.pt[c] = ''; pic = -1; refresh(); }); return; } }
     if (!O.on || !picked) return;
     const st = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (st) { e.preventDefault(); e.stopPropagation(); const [W, H] = size(), g = geo(W, H), n = e.shiftKey ? 10 : 1, N = nodes(), a = picked.id ? N.add.find((x) => x.id === picked.id) : null, m = a ? [a.fx || 0, a.fy || 0] : (N.mv[picked.j] || [0, 0]);
       snap(); if (a) setAdded(a.id, m[0] + st[0] * n / g.w, m[1] + st[1] * n / g.h, e.altKey); else setMove(picked.j, m[0] + st[0] * n / g.w, m[1] + st[1] * n / g.h, e.altKey); refresh(); return; }
-    if ((e.key === 'Delete' || e.key === 'Backspace') && picked.id) { e.preventDefault(); delAdded(picked.id, e.altKey); return; }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && picked.id) { e.preventDefault(); const id = picked.id, al = e.altKey; ABD_ask(al ? 'this added point' : 'this added point and its mirrors', () => delAdded(id, al)); return; }
     if (e.key === 'Escape') { picked = null; draw(); ABD.update(); }
   }, true);
 
@@ -381,6 +403,9 @@
   ABD.addCmd('pt.reset', { l: 'Reset points', i: 'reset', tip: 'Every point back to where the settings put it; added points taken out', run: resetAll, dis: () => !changed() });
   ABD.addTab('points', 'Points', [['Points', ['pt.edit:big', 'pt.sym', 'pt.reset']], ['Home', ['pt.home', 'pt.snap']]], 'border');
   ABD.addMenuItem('Format', 'pt.edit');
+  ABD.addCmd('ask.del', { l: 'Ask before deleting', i: 'del', tip: 'Ask “Are you sure?” before anything is deleted (pictures, points, text, layers). On by default; Undo always brings a deleted thing back',
+    run: () => { if (askOn()) localStorage.setItem('abdcraft-askdel', 'no'); else localStorage.removeItem('abdcraft-askdel'); ABD.update(); }, on: () => askOn() });
+  ABD.addMenuItem('Edit', 'ask.del'); if (ABD.addGroup) ABD.addGroup('home', 'Deleting', ['ask.del']);
   setTimeout(() => { try { const [W, H] = size(); migrateFlo(W, H); draw(); } catch (er) { /* later */ } }, 0);
   window.ABD_points = { FL, fkey, objPos, refOf, grpOf, mates, get grpAdd() { return grpAdd; }, scaleOf, nameOfObj,
     picBox: (W, H) => { if (pic < 0) return null; const q = objPos(W, H, pic); return q ? { kind: isF(pic) ? 'flow' : 'spot', j: pic, name: nameOfObj(pic), x: q.x - q.sz / 2, y: q.y - q.sz / 2, w: q.sz, h: q.sz } : null; },

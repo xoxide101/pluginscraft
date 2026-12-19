@@ -115,7 +115,7 @@
   // ---- keys: Delete takes it off, arrows nudge it (Shift: 10×), Esc lets go
   addEventListener('keydown', (e) => {
     const t = sel(); if (!t || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
-    if (e.key === 'Delete' || e.key === 'Backspace') { snap(); T().splice(tc, 1); tc = -1; draw(); ABD.update(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); e.stopImmediatePropagation(); const i = tc, go = () => { snap(); T().splice(i, 1); tc = -1; draw(); ABD.update(); }; if (window.ABD_ask) ABD_ask('this text', go); else go(); return; }
     if (e.key === 'Escape') { pick(-1); return; }
     const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (d) { const [W, H] = size(), st = (e.shiftKey ? 10 : 1) * PT; snap(); t.fx += d[0] * st / W; t.fy += d[1] * st / H; draw(); e.preventDefault(); e.stopImmediatePropagation(); }
@@ -133,7 +133,7 @@
   const C = (id, l, i, tip, run, on, dis = none) => ABD.addCmd(id, { l, i, tip, run, on, dis });
   C('t.add', 'Add text', 'text', 'A text box on the page (double-click it to change the words)', () => { snap(); T().push({ ...DEF, ...(sel() ? { font: sel().font, size: sel().size, color: sel().color } : {}) }); pick(T().length - 1); loadFont(sel()); edit(); }, null, () => false);
   C('t.edit', 'Change the words', 'edit', 'Change the words of the picked text (or double-click it)', () => edit());
-  C('t.del', 'Delete text', 'del', 'Take the picked text off the page', () => { snap(); T().splice(tc, 1); tc = -1; draw(); ABD.update(); });
+  C('t.del', 'Delete text', 'del', 'Take the picked text off the page', () => { const i = tc; if (i < 0) return; const go = () => { snap(); T().splice(i, 1); tc = -1; draw(); ABD.update(); }; if (window.ABD_ask) ABD_ask('this text', go); else go(); });
   C('t.bold', 'Bold', 'bold', 'Bold (700) or back to regular (400)', () => { const t = sel(); set('weight', t.weight >= 600 ? 400 : 700); }, () => sel() && sel().weight >= 600);
   C('t.regular', 'Regular', 'reg', 'Upright: no italic, no slant', () => { const t = sel(); snap(); t.italic = false; t.slant = 0; loadFont(t); draw(); ABD.update(); }, () => sel() && !sel().italic && !sel().slant);
   C('t.italic', 'Italic', 'ital', 'The font’s italic', () => flip('italic'), () => sel() && sel().italic);

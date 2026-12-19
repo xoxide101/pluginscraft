@@ -682,7 +682,7 @@ function spotItems(j) {
   return [{ head: `${LBL[j]} · ${PLACE[j]}: ${nm}` },
     { label: `Choose a picture for ${LBL[j]}…`, act: () => { pickSpot = j; setTab('spots'); fillMap(); $('#findPic').focus(); } },
     { label: `Back to default (${ICONS[def] ? ICONS[def][0] : 'nothing'})`, dis: !own, act: () => { snap(); delete S.pt[j]; refresh(); } },
-    { label: 'Nothing on this spot', dis: !ICONS[id], act: () => { snap(); S.pt[j] = ''; refresh(); } },
+    { label: 'Delete this picture (nothing on this spot)', dis: !ICONS[id], act: () => askDel('the picture on spot ' + LBL[j], () => { snap(); S.pt[j] = ''; refresh(); }) },
     { sep: 1 },
     { label: 'Turn back to straight (0°)', dis: !ptRot(j), act: () => { snap(); delete S.ptRot[j]; refresh(); } },
     { label: 'Size back to normal (100%)', dis: ptScale(j) === 1, act: () => { snap(); delete S.ptScale[j]; refresh(); } },
@@ -712,9 +712,11 @@ function chipItems(i) {
     { label: 'Move to the start', dis: i === 0, act: () => put([id, ...l.filter((x, k) => k !== i)]) }, { label: 'Move to the end', dis: i === l.length - 1, act: () => put([...l.filter((x, k) => k !== i), id]) },
     { sep: 1 }, ...stripItems().slice(1)];
 }
+// every delete asks first (Edit › Ask before deleting; abd-points.js owns the question box)
+const askDel = (what, fn) => (window.ABD_ask ? ABD_ask(what, fn) : fn());
 function stripItems() {
   const d = defOf('list');
-  return [{ head: 'Flowing along' }, { label: 'Clear the strip', dis: !flowList().length, act: () => { snap(); S.list = ''; refresh(); } },
+  return [{ head: 'Flowing along' }, { label: 'Clear the strip', dis: !flowList().length, act: () => askDel('every picture in the flowing strip', () => { snap(); S.list = ''; refresh(); }) },
     { label: 'Back to the theme’s pictures', dis: same(S.list, d), act: () => { snap(); S.list = d; refresh(); } }];
 }
 function stkItems(i) {
@@ -724,8 +726,8 @@ function stkItems(i) {
     ...(window.ABD_wrapItems ? ABD_wrapItems({ kind: 'stk', i }) : []), { sep: 1 },
     { label: `Size back to default (${STK})`, dis: t.size === STK, act: () => { snap(); t.size = STK; refresh(); } },
     { label: 'Turn back to straight', dis: !t.rot, act: () => { snap(); t.rot = 0; refresh(); } },
-    { label: 'Take it off', act: () => { snap(); S.stk.splice(i, 1); cur = -1; refresh(); } },
-    { sep: 1 }, { label: `Take off every placed picture (${n})`, act: () => { snap(); S.stk = []; cur = -1; refresh(); } }];
+    { label: 'Delete this picture', act: () => askDel('this placed picture', () => { snap(); S.stk.splice(i, 1); cur = -1; refresh(); }) },
+    { sep: 1 }, { label: `Delete every placed picture (${n})`, act: () => askDel(`every placed picture (${n})`, () => { snap(); S.stk = []; cur = -1; refresh(); }) }];
 }
 function pageItems() {
   return [{ head: 'The page' }, { label: 'Undo', dis: !hist.length, act: undo }, { label: 'Redo', dis: !fut.length, act: redo }, { sep: 1 },
@@ -801,6 +803,9 @@ function fillMap() {
     m.append(b);
   });
   m.append(el('div', { class: 'mapmid' }, pickSpot >= 0 ? `Now click a picture for ${LBL[pickSpot]}` : 'Faded: the same as its kind. Solid: its own picture.',
+    // the pictures between the spots are not on this map: say where they come from (the Flowing along strip)
+    flowList().length ? el('button', { class: 'btn', style: 'display:block;width:100%;margin:4px 0;font-size:11px;white-space:normal;line-height:1.25', title: 'The pictures between the spots repeat from the Flowing along strip, not from these spots. Click to open it.', onclick: () => setTab('flow') },
+      'Between the spots: ' + [...new Set(flowList())].map((x) => (ICONS[x] ? ICONS[x][0] : x)).join(', ') + ' ›') : null,
     el('div', { class: 'row' }, el('button', { class: 'btn', title: 'Undo (Ctrl+Z)', ...(hist.length ? {} : { disabled: '' }), onclick: undo }, '↶ Undo'), el('button', { class: 'btn', title: 'Redo (Ctrl+Y)', ...(fut.length ? {} : { disabled: '' }), onclick: redo }, 'Redo ↷'))));
 }
 function fillGrid() {
@@ -847,7 +852,7 @@ function foot() {
     f.append(el('div', { class: 'tiny' }, el('b', {}, ICONS[t.id][0]), ' · drag it, pull its corner to size it, Delete takes it off'), r('size', 'Size', 8, 240), r('rot', 'Turn', -180, 180),
       el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => { snap(); S.stk.push({ ...t, fx: t.fx + 0.03, fy: t.fy + 0.03 }); cur = S.stk.length - 1; refresh(); } }, 'Copy'),
         el('button', { class: 'btn', onclick: () => { snap(); S.stk.push(S.stk.splice(cur, 1)[0]); cur = S.stk.length - 1; refresh(); } }, 'To the front'),
-        el('button', { class: 'btn', onclick: () => { snap(); S.stk.splice(cur, 1); cur = -1; refresh(); } }, 'Take it off')));
+        el('button', { class: 'btn', onclick: () => { const i = cur; askDel('this placed picture', () => { snap(); S.stk.splice(i, 1); cur = -1; refresh(); }); } }, 'Delete')));
   } else {
     const nPt = Object.keys(S.pt).length;
     f.append(el('div', { class: 'tiny' }, `${S.stk.length} placed on the page · ${nPt} single point${nPt === 1 ? '' : 's'} changed · Ctrl+Z undoes`),
@@ -863,7 +868,7 @@ const state = () => JSON.stringify(S);
 let fut = [];
 const snap = () => { const st = state(); if (hist[hist.length - 1] !== st) { hist.push(st); if (hist.length > 120) hist.shift(); } fut = []; };
 // put a saved state back exactly: settings added since (a first move, a first zone…) are taken away too
-function restore(h) { const o = JSON.parse(h); for (const k of Object.keys(S)) if (!(k in o)) delete S[k]; Object.assign(S, o); }
+function restore(h) { const o = JSON.parse(h); for (const k of Object.keys(S)) delete S[k]; Object.assign(S, o); }   // same keys, same order
 function undo() { const h = hist.pop(); if (!h) return; fut.push(state()); restore(h); cur = -1; refresh(); }
 function redo() { const h = fut.pop(); if (!h) return; hist.push(state()); restore(h); cur = -1; refresh(); }
 let ownSeen = ''; // (the picture list is made again when your own pictures change: added, taken out, undone, another design)
@@ -1013,7 +1018,7 @@ addEventListener('keydown', (e) => {
   if (e.key === '/' && !inField) { e.preventDefault(); $('#findPic').focus(); return; }
   const t = S.stk[cur]; if (!t || inField) return;
   const [W, H] = size(), n = e.shiftKey ? 10 : 1; let did = true;
-  if (e.key === 'Delete' || e.key === 'Backspace') { snap(); S.stk.splice(cur, 1); cur = -1; refresh(); e.preventDefault(); return; }
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); const i = cur, go = () => { snap(); S.stk.splice(i, 1); cur = -1; refresh(); }; askDel('this placed picture', go); return; }
   if (e.key === 'Escape') { cur = -1; foot(); draw(); return; }
   if (e.key === 'ArrowLeft') t.fx -= n / W; else if (e.key === 'ArrowRight') t.fx += n / W; else if (e.key === 'ArrowUp') t.fy -= n / H; else if (e.key === 'ArrowDown') t.fy += n / H;
   else if (e.key === '+' || e.key === '=') t.size = Math.min(400, t.size + 4); else if (e.key === '-') t.size = Math.max(8, t.size - 4);
