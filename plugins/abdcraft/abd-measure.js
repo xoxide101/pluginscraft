@@ -44,6 +44,8 @@
   // the picked object, or the one under the pointer
   let hover = null, ptr = null;
   function focusObj(W, H, list) {
+    const pp = window.ABD_points && ABD_points.picked && ABD_points.pickedPos(W, H);   // a point of the outline (abd-points.js)
+    if (pp) return { kind: 'pt', name: pp.name, x: pp.x, y: pp.y, w: 0, h: 0 };
     if (window.ABD_text && ABD_text.picked >= 0) return list.find((o) => o.kind === 'txt' && o.i === ABD_text.picked);
     if (typeof cur === 'number' && cur >= 0) return list.find((o) => o.kind === 'stk' && o.i === cur);
     return hover ? list.find((o) => o.kind === hover.kind && (o.i === hover.i && o.j === hover.j)) : null;
@@ -51,8 +53,9 @@
 
   // ---- drawn over the page (index.html calls this after its own marks)
   window.ABD_overlay = (W, H) => {
-    if (!M.on) return '';
     const k = $('#paper').getBoundingClientRect().width / W || 1, u = 1 / k, fs = 10.5 * u;
+    // with the guides off, a picked object (or point) still shows where it sits against the page edges
+    if (!M.on) { const pk = (window.ABD_points && ABD_points.picked) || (window.ABD_text && ABD_text.picked >= 0) || (typeof cur === 'number' && cur >= 0); if (!pk) return ''; const f = focusObj(W, H, objects(W, H)); return f ? focusMarks(W, H, f, u, fs) : ''; }
     const lbl = (x, y, t, col, anchor = 'middle') => `<text x="${x}" y="${y}" font-size="${fs}" font-family="system-ui,sans-serif" font-weight="700" text-anchor="${anchor}" fill="${col}" stroke="#fff" stroke-width="${fs * 0.32}" paint-order="stroke">${t}</text>`;
     const ln = (x1, y1, x2, y2, col, dash = '') => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${u}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
     let o = '';
@@ -88,7 +91,17 @@
       list.forEach((b) => { const cx = b.x + b.w / 2, cy = b.y + b.h / 2, cs = Math.min(b.w, b.h) * 0.14, cc = col[b.kind];
         o += `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="none" stroke="${cc}" stroke-opacity=".55" stroke-width="${u}" stroke-dasharray="${2 * u} ${2 * u}"/>`;
         o += `<path d="M${cx - cs} ${cy}H${cx + cs}M${cx} ${cy - cs}V${cy + cs}" stroke="${cc}" stroke-width="${u}"/>`; });
-      if (f) {
+      if (f) o += focusMarks(W, H, f, u, fs);
+    }
+    return o;
+  };
+  // the picked object's 9 anchors, its distance to each page edge and its size
+  function focusMarks(W, H, f, u, fs) {
+    const lbl = (x, y, t, col, anchor = 'middle') => `<text x="${x}" y="${y}" font-size="${fs}" font-family="system-ui,sans-serif" font-weight="700" text-anchor="${anchor}" fill="${col}" stroke="#fff" stroke-width="${fs * 0.32}" paint-order="stroke">${t}</text>`;
+    const ln = (x1, y1, x2, y2, col, dash = '') => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${u}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
+    let o = '';
+    {
+      {
         const cx = f.x + f.w / 2, cy = f.y + f.h / 2, m = S.margin * IN, c = '#c2410c';
         ANCH.forEach(([, ax, ay]) => { const x = f.x + f.w * ax, y = f.y + f.h * ay, s = 3 * u;
           o += `<rect x="${x - s}" y="${y - s}" width="${2 * s}" height="${2 * s}" fill="${ax === 0.5 && ay === 0.5 ? c : '#fff'}" stroke="${c}" stroke-width="${u}"/>`; });
@@ -96,12 +109,12 @@
         o += ln(f.x + f.w, cy, W, cy, c, `${4 * u} ${2 * u}`) + lbl((f.x + f.w + W) / 2, cy - 5 * u, fmt(W - f.x - f.w), c);
         o += ln(cx, 0, cx, f.y, c, `${4 * u} ${2 * u}`) + lbl(cx + 5 * u, f.y / 2, fmt(f.y), c, 'start');
         o += ln(cx, f.y + f.h, cx, H, c, `${4 * u} ${2 * u}`) + lbl(cx + 5 * u, (f.y + f.h + H) / 2, fmt(H - f.y - f.h), c, 'start');
-        o += lbl(cx, f.y + f.h + 14 * u, `${fmt(f.w)} × ${fmt(f.h)}`, c);
+        if (f.w || f.h) o += lbl(cx, f.y + f.h + 14 * u, `${fmt(f.w)} × ${fmt(f.h)}`, c);
         void m;
       }
     }
     return o;
-  };
+  }
 
   // ---- the Info panel: tabbed like Border settings — Anchor points, Object, Page, Show (simple on/off switches)
   const box = $('#p-info');

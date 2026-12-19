@@ -289,8 +289,20 @@ function frame(W, H, d) { const m = S.margin * IN + SHIFT + d; return { x0: m, y
 // the 16 points, clockwise from the top-left corner: c corner, m centre, o off-centre
 function points(r) {
   const f = S.offPos / 100, X = [r.x0, r.x0 + (r.x1 - r.x0) * f, (r.x0 + r.x1) / 2, r.x1 - (r.x1 - r.x0) * f, r.x1], Y = [r.y0, r.y0 + (r.y1 - r.y0) * f, (r.y0 + r.y1) / 2, r.y1 - (r.y1 - r.y0) * f, r.y1];
-  return [[X[0], Y[0], 'c'], [X[1], Y[0], 'o'], [X[2], Y[0], 'm'], [X[3], Y[0], 'o'], [X[4], Y[0], 'c'], [X[4], Y[1], 'o'], [X[4], Y[2], 'm'], [X[4], Y[3], 'o'],
-    [X[4], Y[4], 'c'], [X[3], Y[4], 'o'], [X[2], Y[4], 'm'], [X[1], Y[4], 'o'], [X[0], Y[4], 'c'], [X[0], Y[3], 'o'], [X[0], Y[2], 'm'], [X[0], Y[1], 'o']].map(([x, y, k]) => ({ x, y, k }));
+  const out = [[X[0], Y[0], 'c'], [X[1], Y[0], 'o'], [X[2], Y[0], 'm'], [X[3], Y[0], 'o'], [X[4], Y[0], 'c'], [X[4], Y[1], 'o'], [X[4], Y[2], 'm'], [X[4], Y[3], 'o'],
+    [X[4], Y[4], 'c'], [X[3], Y[4], 'o'], [X[2], Y[4], 'm'], [X[1], Y[4], 'o'], [X[0], Y[4], 'c'], [X[0], Y[3], 'o'], [X[0], Y[2], 'm'], [X[0], Y[1], 'o']].map(([x, y, k], j) => ({ x, y, k, j }));
+  // points moved by hand (abd-points.js): S.nodes.mv = { j: [dx, dy] } as parts of the frame's width and height
+  const N = S.nodes; if (N && N.mv) { const w = r.x1 - r.x0, h = r.y1 - r.y0; for (const j in N.mv) { const m = N.mv[j], p = out[j]; if (p && m) { p.x += m[0] * w; p.y += m[1] * h; } } }
+  return out;
+}
+// the whole outline: the 16 points plus points added by hand (S.nodes.add: [{ id, a, t, fx, fy }] = between point a and the
+// next, t of the way along, moved fx/fy of the frame), in order round the frame; without added points it is the 16 points
+function path(r) {
+  const P = points(r), N = S.nodes; if (!N || !N.add || !N.add.length) return P;
+  const w = r.x1 - r.x0, h = r.y1 - r.y0, out = [];
+  P.forEach((p, j) => { out.push(p); const q = P[(j + 1) % 16];
+    N.add.filter((a) => a.a === j).sort((x, y) => x.t - y.t).forEach((a) => out.push({ x: p.x + (q.x - p.x) * a.t + (a.fx || 0) * w, y: p.y + (q.y - p.y) * a.t + (a.fy || 0) * h, k: 'p', j: -1, id: a.id, tr: a.tr || 'through' })); });
+  return out;
 }
 // the shape between two points: how far in (+) or out (−) of the straight line, at t from 0 to 1
 function bend(t, len) {
@@ -304,28 +316,28 @@ function bend(t, len) {
     default: return 0;
   }
 }
-const treatOf = (p) => (p.k === 'c' ? S.corner : p.k === 'm' ? S.center : S.off);
+const treatOf = (p) => (p.k === 'c' ? S.corner : p.k === 'm' ? S.center : p.k === 'p' ? (p.tr || 'through') : S.off);
 const radOf = (p) => (p.k === 'c' ? S.rCorner : p.k === 'm' ? S.rCenter : S.rOff);
 // one line of the border, d in from the outermost: a list of runs (each a list of [x, y]) and rings ([cx, cy, r])
 function lineGeometry(W, H, d) {
-  const r = frame(W, H, d), P = points(r), B = points(frame(W, H, 0)), runs = [], rings = [];
+  const r = frame(W, H, d), P = points(r), B16 = points(frame(W, H, 0)), B = path(frame(W, H, 0)), NB = B.length, runs = [], rings = [];
   // dense samples round the outermost line, each knowing its segment; a line further in runs alongside it, the same
   // distance in all the way round (true parallels: waves stay waves, they never cross)
   const S0 = [];
-  for (let i = 0; i < 16; i++) {
-    const a = B[i], b = B[(i + 1) % 16], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len, nx = -uy, ny = ux, steps = Math.max(24, Math.ceil(len / 2));
+  for (let i = 0; i < NB; i++) {
+    const a = B[i], b = B[(i + 1) % NB], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len, nx = -uy, ny = ux, steps = Math.max(24, Math.ceil(len / 2));
     for (let s = 0; s < steps; s++) { const t = s / steps, o = bend(t, len); S0.push({ x: a.x + dx * t + nx * o, y: a.y + dy * t + ny * o, i, t }); }
   }
   const S2 = !d ? S0 : S0.map((q, k) => { const a = S0[(k - 2 + S0.length) % S0.length], b = S0[(k + 2) % S0.length], tx = b.x - a.x, ty = b.y - a.y, l = Math.hypot(tx, ty) || 1; return { ...q, x: q.x - ty / l * d, y: q.y + tx / l * d }; });
   // the points that change the line: what is near them is taken out, then joined round them (or left open)
   const zones = P.map((p, j) => { const tr = treatOf(p); if (tr === 'through' || (tr === 'round' && p.k !== 'c')) return null;
-    const base = B[j], R = tr === 'round' ? Math.max(3, radOf(p) - d) : radOf(p) + d * (tr === 'notch' ? 1 : tr === 'bulge' ? -1 : 1);
+    const base = B16[j], R = tr === 'round' ? Math.max(3, radOf(p) - d) : radOf(p) + d * (tr === 'notch' ? 1 : tr === 'bulge' ? -1 : 1);
     return { j, tr, cx: tr === 'round' ? p.x : base.x, cy: tr === 'round' ? p.y : base.y, R: Math.max(2, R), p }; }).filter(Boolean);
   // a gap is cut straight across the lines (square at a corner), so every line of a set ends at the same place
   const inZone = (q) => zones.find((z) => { if (z.tr !== 'gap') return Math.hypot(q.x - z.cx, q.y - z.cy) < z.R;
     const ax = Math.abs(q.x - z.cx), ay = Math.abs(q.y - z.cy), r0 = radOf(z.p), reach = r0 + Math.abs(S.amp) + 40;
     if (z.p.k === 'c') return ax < r0 && ay < r0;
-    const horiz = Math.abs(z.cy - B[0].y) < 1 || Math.abs(z.cy - B[8].y) < 1; // on the top or bottom side
+    const horiz = Math.abs(z.cy - B16[0].y) < 1 || Math.abs(z.cy - B16[8].y) < 1; // on the top or bottom side
     return horiz ? ax < r0 && ay < reach : ay < r0 && ax < reach; });
   const flags = S2.map(inZone);
   if (!zones.length) { runs.push(S2.map((q) => [q.x, q.y]).concat([[S2[0].x, S2[0].y]])); return { runs, rings, P }; }
@@ -381,15 +393,15 @@ function borderBody(W, H) {
   });
   out += '\u0001';   // layers: the lines end here (then flowing pictures, then spot pictures)
   // icons flowing along: in the dips of the waves or scallops, or threaded on the line (on a white disc)
-  const base = frame(W, H, 0), P = points(base), list = (S.list || '').split(',').filter((x) => ICONS[x]);
+  const base = frame(W, H, 0), P = points(base), Q = path(base), NQ = Q.length, CI = Q.map((q, i) => (q.k === 'c' ? i : -1)).filter((i) => i >= 0), list = (S.list || '').split(',').filter((x) => ICONS[x]);
   // threaded on the line: evenly along each whole side, across the middle of the set of lines, on a white disc
   if (S.flow === 'line' && list.length) {
     let n = 0; const sz = S.szFlow, depth = set.length ? set[set.length - 1][0] : 0, disc = Math.max(sz * 0.62, depth / 2 + w * 2 + 2);
     const zones = P.map((p, j) => (treatOf(p) === 'through' ? (p.k === 'c' || ICONS[ptId(j, p)] ? disc + 4 : 0) : radOf(p) + disc));
     for (let e = 0; e < 4; e++) {
-      const a = P[e * 4], b = P[(e * 4 + 4) % 16], L = Math.hypot(b.x - a.x, b.y - a.y), c = Math.max(1, Math.round(L / (sz * 3.2)));
+      const i0 = CI[e], i1 = CI[(e + 1) % 4], ns = ((i1 - i0 + NQ) % NQ) || NQ, a = Q[i0], b = Q[i1], L = Math.hypot(b.x - a.x, b.y - a.y), c = Math.max(1, Math.round(L / (sz * 3.2)));
       for (let s2 = 0; s2 < c; s2++) {
-        const T = (s2 + 0.5) / c, seg = Math.min(3, Math.floor(T * 4)), i = e * 4 + seg, t = T * 4 - seg, pa = P[i], pb = P[(i + 1) % 16];
+        const T = (s2 + 0.5) / c, seg = Math.min(ns - 1, Math.floor(T * ns)), i = (i0 + seg) % NQ, t = T * ns - seg, pa = Q[i], pb = Q[(i + 1) % NQ];
         const dx = pb.x - pa.x, dy = pb.y - pa.y, len = Math.hypot(dx, dy), nx = -dy / len, ny = dx / len, off = bend(t, len) + depth / 2;
         const x = pa.x + dx * t + nx * off, y = pa.y + dy * t + ny * off;
         if (P.some((p, j) => zones[j] && Math.hypot(p.x - x, p.y - y) < zones[j])) continue;
@@ -399,8 +411,8 @@ function borderBody(W, H) {
   }
   if (S.flow !== 'none' && S.flow !== 'line' && list.length) {
     let n = 0; const sz = S.szFlow, zones = P.map((p) => (treatOf(p) === 'through' ? 0 : radOf(p) + sz * 0.6)), inDepth = set.length > 1 ? set[set.length - 1][0] + set[set.length - 1][1] / 2 : 0;
-    for (let i = 0; i < 16; i++) {
-      const a = P[i], b = P[(i + 1) % 16], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy), nx = -dy / len, ny = dx / len;
+    for (let i = 0; i < NQ; i++) {
+      const a = Q[i], b = Q[(i + 1) % NQ], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy), nx = -dy / len, ny = dx / len;
       const spots = [];
       if (S.flow === 'line') { const c = Math.max(1, Math.round(len / (sz * 3.2))); for (let s = 0; s < c; s++) spots.push({ t: (s + 0.5) / c, side: 0 }); }
       else if (S.shape === 'wave' || S.shape === 'zigzag') { const k = S.waves * 2; for (let s = 0; s < k; s++) { const t = (s + 0.5) / k, side = Math.sign(bend(t, len)); spots.push({ t, side }); } }
@@ -411,7 +423,7 @@ function borderBody(W, H) {
         const roomIn = sp.side < 0 || (sp.edge && sp.side > 0), roomOut = !roomIn;
         if (S.flow === 'dips-in' && !roomIn && sp.side !== 0) return;
         if (S.flow === 'dips-out' && !roomOut && sp.side !== 0) return;
-        if (sp.edge && (sp.t === 0 || sp.t === 1) && i % 4 === 3 && sp.t === 1) return;
+        if (sp.edge && (sp.t === 0 || sp.t === 1) && Q[(i + 1) % NQ].k === 'c' && sp.t === 1) return;
         const x0 = a.x + dx * sp.t, y0 = a.y + dy * sp.t, o = bend(sp.t, len);
         if (P.some((p, j) => zones[j] && Math.hypot(p.x - x0, p.y - y0) < zones[j])) return;
         let off = o; if (sp.side !== 0) off = o + (roomIn ? sz * 0.62 + S.weight * 2 + inDepth : -(sz * 0.62 + S.weight * 2));
@@ -698,6 +710,7 @@ addEventListener('contextmenu', (e) => {
   const sp = t.closest('.spot'), tl = t.closest('.tile'), ch = t.closest('.chip'), lb = t.closest('#opts [data-k]');
   if (sp) items = spotItems(+sp.dataset.j); else if (tl) items = tileItems(tl.dataset.id); else if (ch) items = chipItems(+ch.dataset.i);
   else if (lb) items = keyItems(lb.dataset.k); else if (t.closest('#strip')) items = stripItems();
+  else if (t.closest('#paper') && window.ABD_pointsMenu && (items = ABD_pointsMenu(e))) { /* a point, or the outline (abd-points.js) */ }
   else if (t.closest('#paper')) { const p = toPage(e), i = stickerAt(p); if (i >= 0) { cur = i; foot(); draw(); items = stkItems(i); } else { const j = pointPicAt(p); items = j >= 0 ? spotItems(j) : pageItems(); } }
   if (!items) return; e.preventDefault(); menu(e.clientX, e.clientY, items);
 });
@@ -923,6 +936,7 @@ function pointPicAt(p) { if (window.ABD_layers && !ABD_layers.can('spots')) retu
 // pictures placed on the page: drag to move, the corner to size, off the page to take off (onto the strip to flow it)
 function onPaperDown(e) {
   if (e.button) return;
+  if (window.ABD_pointsDown && ABD_pointsDown(e)) return;   // the outline's points, when editing points (abd-points.js)
   if (window.ABD_textDown && ABD_textDown(e)) return;   // a text box (abd-text.js)
   const p = toPage(e), { x, y, k } = p;
   const t = S.stk[cur];
@@ -1060,5 +1074,6 @@ build(); buildPicker(); draw();
 <script src="clipart-picker.js"></script>
 <script src="abd-clip.js"></script>
 <script src="abd-layers.js"></script>
+<script src="abd-points.js"></script>
 </body>
 </html>
