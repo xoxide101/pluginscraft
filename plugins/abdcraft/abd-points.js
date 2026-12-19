@@ -129,6 +129,24 @@
     if (O.mir) mirrors(j).forEach(([m, sx, sy]) => w(m, dx * sx, dy * sy)); w(j, dx, dy); }
   function setRot(j, a) { if (isF(j)) { a = ((a % 360) + 540) % 360 - 180; floSet(j, { r: Math.abs(a) < 0.01 ? null : +a.toFixed(2) }); return; } S.ptRot = S.ptRot || {}; const w = (k, v) => { v = ((v % 360) + 540) % 360 - 180; if (Math.abs(v) < 0.01) delete S.ptRot[k]; else S.ptRot[k] = +v.toFixed(2); };
     if (O.mir) mirrors(j).forEach(([m, sx, sy]) => w(m, sx * sy < 0 ? -a : a)); w(j, a); }
+  // ---- groups: pictures that belong together (a flower and its leaf). S.grp = [{ m: [refs], solo: [refs] }]
+  // ref: 's<j>' a spot picture, 'f<key>' a flowing picture (its place in the pattern). solo = in the group but moves on its own
+  const refOf = (c) => (isF(c) ? 'f' + fkey(c) : 's' + c);
+  const codeOf = (r) => { if (r[0] === 's') return +r.slice(1); const i = FLOWPOS.findIndex((f) => f.key === r.slice(1)); return i < 0 ? -1 : FL + i; };
+  const grpOf = (c) => { const r = refOf(c); return (S.grp || []).findIndex((g) => g.m.includes(r)); };
+  const follows = (g, r) => !(g.solo || []).includes(r);
+  function grpTidy() { if (!S.grp) return; S.grp.forEach((g) => { g.solo = (g.solo || []).filter((r) => g.m.includes(r)); if (!g.solo.length) delete g.solo; }); S.grp = S.grp.filter((g) => g.m.length > 1); if (!S.grp.length) delete S.grp; }
+  // the others that move along when c is dragged (c itself must follow, or it moves alone)
+  function mates(c) { const gi = grpOf(c); if (gi < 0) return []; const g = S.grp[gi], r = refOf(c); if (!follows(g, r)) return [];
+    return g.m.filter((x) => x !== r && follows(g, x)).map(codeOf).filter((x) => x >= 0); }
+  function grpToggle(gi, c) { const r = refOf(c); S.grp = S.grp || []; let g = S.grp[gi];
+    if (!g) { g = { m: [] }; S.grp.push(g); gi = S.grp.length - 1; }
+    const oth = grpOf(c); if (oth >= 0 && oth !== gi) S.grp[oth].m = S.grp[oth].m.filter((x) => x !== r);
+    g.m = g.m.includes(r) ? g.m.filter((x) => x !== r) : g.m.concat(r); return gi; }
+  function touching(W, H, c) { const q = objPos(W, H, c), out = []; drawSvgOnce(W, H);
+    const all = []; for (let j = 0; j < 16; j++) if (j !== c && ICONS[ptId(j, ptSpot(W, H, j).p)]) all.push(j); FLOWPOS.forEach((f, i) => { if (FL + i !== c) all.push(FL + i); });
+    all.forEach((d) => { const b = objPos(W, H, d); if (b && !b.hide && Math.hypot(b.x - q.x, b.y - q.y) < (b.sz + q.sz) / 2 * 0.92) out.push(d); }); return out; }
+  let grpAdd = -1;   // adding to a group by clicking pictures: the group's number, -1 when not
   // the turn handle: above the picked spot picture; snaps to 0° (home) and every 15°
   function rotHandle(W, H, k) { const q = objPos(W, H, pic), a = (q.rot || 0) * Math.PI / 180, L = q.sz / 2 + 22 / k; return { q, x: q.x + Math.sin(a) * L, y: q.y - Math.cos(a) * L }; }
   function rotDrag(e, p) {
@@ -154,6 +172,8 @@
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
   }
   window.ABD_pointsDown = (e) => {
+    if (grpAdd >= 0) { const p0 = toPage(e), j0 = objAt(p0); e.preventDefault();
+      if (j0 >= 0) { snap(); grpAdd = grpToggle(grpAdd, j0); refresh(); } else { grpAdd = -1; grpTidy(); refresh(); } return true; }   // a click off the pictures ends it
     { const p0 = toPage(e); if (pic >= 0 && objPos(p0.W, p0.H, pic)) { const h = rotHandle(p0.W, p0.H, p0.k); if (Math.hypot(p0.x - h.x, p0.y - h.y) < 8 / p0.k) { rotDrag(e, p0); return true; } } if (sizeHandleAt(p0)) { sizeDrag(e, p0); return true; } }
     // a spot picture: a plain drag moves it off its HOME anchor (always); Alt+drag carries it to another spot as before
     if (!O.on) { if (e.altKey) return false; const p0 = toPage(e), j0 = objAt(p0);
@@ -192,6 +212,7 @@
   function picDrag(e, p, j) {
     e.preventDefault(); pic = j; picked = null; if (typeof cur === 'number') cur = -1; if (window.ABD_text && ABD_text.picked >= 0) ABD_text.pick(-1);
     const hm = objPos(p.W, p.H, j, true), o0 = getOff(j), r = 9 / p.k; let moved = false;
+    const M = e.shiftKey && e.ctrlKey ? [] : mates(j).map((c) => [c, getOff(c)]);   // its group comes along
     const mv = (ev) => { const pp = toPage(ev); let x = hm.x + o0[0] + pp.x - p.x, y = hm.y + o0[1] + pp.y - p.y;
       if (ev.shiftKey) { if (Math.abs(pp.x - p.x) > Math.abs(pp.y - p.y)) y = hm.y + o0[1]; else x = hm.x + o0[0]; }
       snapAt = null;
@@ -199,6 +220,7 @@
         else { if (Math.abs(x - hm.x) < r) { x = hm.x; snapAt = { x, y, kind: 'v' }; } if (Math.abs(y - hm.y) < r) { y = hm.y; snapAt = { x, y, kind: snapAt ? 'pt' : 'h' }; } } }
       if (!moved) { snap(); moved = true; }
       putOff(j, x - hm.x, y - hm.y);
+      const ddx = x - hm.x - o0[0], ddy = y - hm.y - o0[1]; M.forEach(([c, o]) => putOff(c, o[0] + ddx, o[1] + ddy));
       draw(); };
     const up = () => { snapAt = null; removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (moved) refresh(); else { draw(); ABD.update(); } };
     addEventListener('pointermove', mv); addEventListener('pointerup', up); draw(); ABD.update();
@@ -233,8 +255,21 @@
       { label: 'Bring to front', act: ch(() => zSet(t, { z: Math.max(...all) + 1 })) }, { label: 'Bring forward', act: ch(() => zSet(t, { z: z + 1 })) },
       { label: 'Send backward', act: ch(() => zSet(t, { z: z - 1 })) }, { label: 'Send to back', act: ch(() => zSet(t, { z: Math.min(...all) - 1 })) },
       { label: (g.back ? '✓ ' : '') + 'Behind the border lines (the fade never touches it)', act: ch(() => zSet(t, { back: g.back ? null : true })) },
-      { label: 'Order back to normal', dis: !z && !g.back, act: ch(() => zSet(t, { z: null, back: null })) }];
+      { label: 'Order back to normal', dis: !z && !g.back, act: ch(() => zSet(t, { z: null, back: null })) }, ...grpItems(t)];
   };
+  function grpItems(t) {
+    const c = t.kind === 'flow' ? t.c : t.j, gi = grpOf(c), ch = (f) => () => { snap(); f(); grpTidy(); refresh(); }, [W, H] = size();
+    if (gi < 0) { const tch = touching(W, H, c);
+      return [{ head: 'Group' }, { label: `Group with the pictures it touches (${tch.length})`, dis: !tch.length, act: ch(() => { let k = grpToggle(-1, c); tch.forEach((d) => { if (grpOf(d) !== k) k = grpToggle(k, d); }); }) },
+        { label: 'Group with…: click the pictures to add (Esc when done)', act: () => { snap(); grpAdd = grpToggle(-1, c); pic = c; draw(); } }]; }
+    const g = S.grp[gi], r = refOf(c), M = g.m.map(codeOf).filter((x) => x >= 0);
+    return [{ head: `Group (${g.m.length} pictures)` },
+      { label: (follows(g, r) ? '✓ ' : '') + 'Moves with its group (off: moves on its own, stays in the group)', act: ch(() => { g.solo = follows(g, r) ? (g.solo || []).concat(r) : g.solo.filter((x) => x !== r); }) },
+      { label: 'Add or take out pictures: click them (Esc when done)', act: () => { grpAdd = gi; pic = c; draw(); } },
+      { label: 'Take it out of the group', act: ch(() => { g.m = g.m.filter((x) => x !== r); }) },
+      { label: 'Whole group back to its home anchors', act: ch(() => M.forEach((d) => putOff(d, 0, 0))) },
+      { label: 'Ungroup', act: ch(() => { S.grp.splice(gi, 1); }) }];
+  }
   window.ABD_pointsMenu = (e) => {
     const p = toPage(e); let q = hitPoint(p);
     { const j = objAt(p);
@@ -262,6 +297,7 @@
   };
   addEventListener('keydown', (e) => {
     if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
+    if (grpAdd >= 0 && (e.key === 'Escape' || e.key === 'Enter')) { e.preventDefault(); e.stopPropagation(); grpAdd = -1; grpTidy(); refresh(); return; }   // done adding to a group
     if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggle(); return; }
     if (pic >= 0 && !picked && (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_') && !e.ctrlKey && !e.metaKey) {
       e.preventDefault(); e.stopPropagation(); const f = e.shiftKey ? 1.25 : 1.05; snap(); setScale(pic, scaleOf(pic) * (e.key === '-' || e.key === '_' ? 1 / f : f)); refresh(); return; }
@@ -280,6 +316,11 @@
   const prevOverlay = window.ABD_overlay;
   window.ABD_overlay = (W, H) => {
     let o = prevOverlay ? prevOverlay(W, H) : '';
+    { const gi = grpAdd >= 0 ? grpAdd : pic >= 0 ? grpOf(pic) : -1, g = S.grp && S.grp[gi];   // the picked picture's group: green boxes (dashed = moves on its own)
+      const k5 = $('#paper').getBoundingClientRect().width / W || 1, u5 = 1 / k5, c5 = '#15803d';
+      if (g) g.m.forEach((r) => { const d = codeOf(r); if (d < 0) return; const q = objPos(W, H, d); if (!q) return; const s5 = q.sz / 2 + 3 * u5;
+        o += `<rect x="${q.x - s5}" y="${q.y - s5}" width="${2 * s5}" height="${2 * s5}" rx="${3 * u5}" fill="${c5}" fill-opacity=".06" stroke="${c5}" stroke-width="${1.4 * u5}" ${follows(g, r) ? '' : `stroke-dasharray="${4 * u5} ${3 * u5}"`}/>`; });
+      if (grpAdd >= 0) { const q = pic >= 0 ? objPos(W, H, pic) : null; if (q) o += `<text x="${q.x}" y="${q.y - q.sz / 2 - 10 * u5}" text-anchor="middle" font-size="${12 * u5}" font-family="Segoe UI, sans-serif" fill="${c5}" stroke="#fff" stroke-width="${3 * u5}" paint-order="stroke">Click pictures to add or take out · Esc when done</text>`; } }
     const offs = S.ptOff ? Object.keys(S.ptOff) : [];
     if (O.home && offs.length) {   // pictures moved off their HOME anchor: ghost box at home, line to where it is now
       const k0 = $('#paper').getBoundingClientRect().width / W || 1, u0 = 1 / k0;
@@ -341,7 +382,7 @@
   ABD.addTab('points', 'Points', [['Points', ['pt.edit:big', 'pt.sym', 'pt.reset']], ['Home', ['pt.home', 'pt.snap']]], 'border');
   ABD.addMenuItem('Format', 'pt.edit');
   setTimeout(() => { try { const [W, H] = size(); migrateFlo(W, H); draw(); } catch (er) { /* later */ } }, 0);
-  window.ABD_points = { FL, fkey, objPos, scaleOf, nameOfObj,
+  window.ABD_points = { FL, fkey, objPos, refOf, grpOf, mates, get grpAdd() { return grpAdd; }, scaleOf, nameOfObj,
     picBox: (W, H) => { if (pic < 0) return null; const q = objPos(W, H, pic); return q ? { kind: isF(pic) ? 'flow' : 'spot', j: pic, name: nameOfObj(pic), x: q.x - q.sz / 2, y: q.y - q.sz / 2, w: q.sz, h: q.sz } : null; },
     setScale, setRot, get mir() { return O.mir; }, setMir: (v) => { O.mir = !!v; keepO(); ABD.update(); }, get pic() { return pic; }, get picked() { return picked; }, pickedPos, get on() { return O.on; }, toggle, addAt };
 })();
