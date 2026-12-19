@@ -139,9 +139,10 @@
     // under: each side's segments are cut in a mitre at the page's corners, so the sides make a frame even with no corner design
     let segs = G.filter((p) => p.kind !== 'corner').map(one).join('');
     if (S.pc && S.pc.under === false) { /* segments stop at the corners */ } else {
-      const h = Math.min(W, H) / 2, T = { top: [[0, 0], [W, 0], [W - h, h], [h, h]], right: [[W, 0], [W, H], [W - h, H - h], [W - h, h]], bottom: [[W, H], [0, H], [h, H - h], [W - h, H - h]], left: [[0, H], [0, 0], [h, h], [h, H - h]] };
-      // pushed out a little past the page so nothing is cut at the outer edge
-      const out = (P) => { const cx = W / 2, cy = H / 2; return P.map(([x, y]) => (x === 0 || x === W || y === 0 || y === H) ? [x + Math.sign(x - cx) * 50, y + Math.sign(y - cy) * 50] : [x, y]); };
+      // the mitre: through each corner's outer point at 45°, so it stays true when a side is moved on its own (Settings › Frame)
+      const h = Math.min(W, H) / 2, Q = Object.fromEntries(G.filter((p) => p.kind === 'corner').map((p) => [p.id, p.B.mo])), O = { tl: [-1, -1], tr: [1, -1], br: [1, 1], bl: [-1, 1] };
+      const quad = (a, b) => [[Q[a][0] + O[a][0] * 300, Q[a][1] + O[a][1] * 300], [Q[b][0] + O[b][0] * 300, Q[b][1] + O[b][1] * 300], [Q[b][0] - O[b][0] * h, Q[b][1] - O[b][1] * h], [Q[a][0] - O[a][0] * h, Q[a][1] - O[a][1] * h]];
+      const T = { top: quad('tl', 'tr'), right: quad('tr', 'br'), bottom: quad('br', 'bl'), left: quad('bl', 'tl') }, out = (P) => P;
       segs = Object.keys(T).map((sd) => { const id = 'abm-' + sd + (++fadeN % 1e6); const body = G.filter((p) => p.kind !== 'corner' && p.side === sd).map(one).join(''); if (!body) return '';
         return `<defs><clipPath id="${id}" clipPathUnits="userSpaceOnUse"><polygon points="${out(T[sd]).map(xy).join(' ')}"/></clipPath></defs><g clip-path="url(#${id})">${body}</g>`; }).join(''); }
     return segs + G.filter((p) => p.kind === 'corner').map(one).join('') + (J.weld.on ? welds(G, J.weld) : '');

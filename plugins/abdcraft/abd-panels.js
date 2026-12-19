@@ -293,7 +293,11 @@ function fillMap() {
       const g = (S.flo && S.flo[f.key]) || {}, c = 1000 + f.i, sel = window.ABD_points && ABD_points.pic === c;
       const x = el('span', { class: 'mpic ' + (f.io === 'in' ? 'fin' : f.io === 'out' ? 'fout' : 'fon') + (g.hide ? ' hid' : '') + (sel ? ' sel' : ''), title: `Flowing picture ${f.i + 1}: ${ICONS[f.id] ? ICONS[f.id][0] : f.id} · ${f.io === 'in' ? 'inside the line (under)' : f.io === 'out' ? 'outside the line (over)' : 'on the line'}${g.hide ? ' · deleted (right-click it on the page › Bring it back)' : ''}${g.o || g.s || g.r ? ' · changed by hand' : ''}`,
         onclick: () => { if (window.ABD_points && ABD_points.pick) ABD_points.pick(c); } });
-      x.innerHTML = ICONS[f.id] ? svgOf(f.id) : ''; b.append(x); });
+      x.innerHTML = ICONS[f.id] ? svgOf(f.id) : '';
+      // its own delete, always showing (a deleted one shows ↺: bring it back). Undo also brings it back
+      const setHide = (h) => { snap(); const o = { ...((S.flo || {})[f.key] || {}) }; if (h) o.hide = true; else delete o.hide; S.flo = { ...(S.flo || {}), [f.key]: o }; if (!Object.keys(o).length) delete S.flo[f.key]; if (!Object.keys(S.flo).length) delete S.flo; refresh(); };
+      x.append(el('span', { class: 'fx' + (g.hide ? ' back' : ''), title: g.hide ? 'Bring this flowing picture back' : 'Delete this flowing picture (only this one; Undo or ↺ brings it back)', onpointerdown: (e) => { e.stopPropagation(); e.preventDefault(); setHide(!g.hide); }, onclick: (e) => e.stopPropagation() }, g.hide ? '↺' : '×'));
+      b.append(x); });
     return b; };
   [[0, 'grid-row:1;grid-column:2/7'], [1, 'grid-row:2/7;grid-column:7'], [2, 'grid-row:7;grid-column:2/7'], [3, 'grid-row:2/7;grid-column:1']].forEach(([sd, st]) => m.append(band('out', sd, st)));
   m.append(el('div', { class: 'mapmid', style: 'display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:4px' },

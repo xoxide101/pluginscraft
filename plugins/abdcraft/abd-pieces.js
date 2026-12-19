@@ -34,12 +34,15 @@
     const P = pc(), R = room(), band = R.mi - R.mo, arm = Math.min(Math.min(W, H) / 2 - 1, R.mi + band * P.arm / 100);
     // each piece may have its own centre (S.pc.own[id].c, added to its part's centre: 0 = the same as the others)
     const lvOwn = (id, L) => { const o = (P.own || {})[id]; return levels(o && o.c ? { ...L, c: Math.max(-100, Math.min(100, L.c + o.c)) } : L, R); };
+    // each side may sit further out (+) or in (−) on its own: S.pc.sides[side] in % of the band (Settings › Frame); 0 = HOME
+    const off = (sd) => ((P.sides || {})[sd] || 0) / 100 * band, CS = { tl: ['left', 'top'], tr: ['right', 'top'], br: ['right', 'bottom'], bl: ['left', 'bottom'] };
     const E = levels(P.ends, R), out = [], FO = P.join === 'fade' ? Math.min(jdist(P, R), Math.min(W, H) / 2 - 1 - arm) : 0, armC = arm + Math.max(0, FO);
     // the 4 corners, clockwise from the top left; sx, sy: which way is "into the page" from that corner
     [['tl', 0, 0, 1, 1], ['tr', W, 0, -1, 1], ['br', W, H, -1, -1], ['bl', 0, H, 1, -1]].forEach(([id, X, Y, sx, sy]) => {
-      const st = (lv, k) => Object.fromEntries(LV.map((n) => [n, k === 'A' ? [X + sx * armC, Y + sy * lv[n]] : k === 'C' ? [X + sx * lv[n], Y + sy * armC] : [X + sx * lv[n], Y + sy * lv[n]]]));
+      const ox = off(CS[id][0]), oy = off(CS[id][1]);
+      const st = (lv, k) => Object.fromEntries(LV.map((n) => [n, k === 'A' ? [X + sx * armC, Y + sy * (lv[n] - oy)] : k === 'C' ? [X + sx * (lv[n] - ox), Y + sy * armC] : [X + sx * (lv[n] - ox), Y + sy * (lv[n] - oy)]]));
       const E = lvOwn(id, P.ends), B = lvOwn(id, P.bend);
-      out.push({ kind: 'corner', id, lv: E, adj: {}, fade: FO > 0 ? { len: FO, A: [X + sx * arm, Y + sy * E.c], C: [X + sx * E.c, Y + sy * arm] } : null, A: st(E, 'A'), B: st(B, 'B'), C: st(E, 'C') });
+      out.push({ kind: 'corner', id, lv: E, adj: {}, fade: FO > 0 ? { len: FO, A: [X + sx * arm, Y + sy * (E.c - oy)], C: [X + sx * (E.c - ox), Y + sy * arm] } : null, A: st(E, 'A'), B: st(B, 'B'), C: st(E, 'C') });
     });
     // the sides between the corners: N segments each (or the same size everywhere: the count follows the length)
     // Under (HOME): the segments make the frame on their own: each side runs from corner to corner (meeting its neighbours in a mitre,
@@ -50,7 +53,7 @@
     sides.forEach(([id, ax, ay, bx, by, nx, ny], s) => {
       const n = P.fit === 'size' ? Math.max(1, Math.round(P.n * lens[s] / short)) : P.n;
       for (let k = 0; k < n; k++) {
-        const at = (t, d) => [ax + (bx - ax) * t + nx * d, ay + (by - ay) * t + ny * d], t0 = k / n, t1 = (k + 1) / n;
+        const so = off(id), at = (t, d) => [ax + (bx - ax) * t + nx * (d - so), ay + (by - ay) * t + ny * (d - so)], t0 = k / n, t1 = (k + 1) / n;
         const st = (t, L) => Object.fromEntries(LV.map((nm) => [nm, at(t, L[nm])]));
         const G = lvOwn(id + (k + 1), P.seg);
         out.push({ kind: 'seg', id: id + (k + 1), side: id, k, n, lv: G, adj: {}, A: st(t0, G), B: st((t0 + t1) / 2, G), C: st(t1, G) });
@@ -210,6 +213,6 @@
   ABD.addCtl('@pc.n', nCtl); ABD.addCtl('@pc.lv', lvCtl);
   ABD.onUpdate(() => { paintLv(); paintN(); });
   ABD.addTab('pieces', 'Segments', [['Style', ['@pc.style']], ['Show', ['pc.show:big', 'pc.all', 'pc.ports']], ['Segments', ['@pc.n']], ['Joins', ['@pc.join']], ['Levels', ['@pc.lv']], ['Home', ['pc.home:big']]], 'points');
-  window.ABD_pieces = { geo, levels, room, HOME, leg, at, setOwn, own: (id) => ((pc().own || {})[id] || {}).c || 0, methods: () => METHODS.map((m) => m[0]), get set() { return pc(); }, show: (v) => { V.show = v !== false; keepV(); draw(); ABD.update(); } };
+  window.ABD_pieces = { geo, levels, room, HOME, leg, at, setOwn, change: setPc, get shown() { return V.show; }, own: (id) => ((pc().own || {})[id] || {}).c || 0, methods: () => METHODS.map((m) => m[0]), get set() { return pc(); }, show: (v) => { V.show = v !== false; keepV(); draw(); ABD.update(); } };
   draw();
 })();
