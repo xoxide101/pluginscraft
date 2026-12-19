@@ -149,9 +149,11 @@
   }
   // a piece changed by hand (S.pcx[id] = { fx, fy: flipped, rot: turned 90° steps, k: size % −100…100, 0 = HOME }), on top of the
   // automatic mirroring: for a corner (or a segment) that should differ on purpose. Turned/flipped about the piece's own middle.
+  // also la (longer/shorter along the piece) and wa (wider/narrower across it): any piece can be stretched to another size
   function xf(pc, o) { const x = (S.pcx || {})[pc.id]; if (!o || !x) return o; const m = boxOf(pc), cx = m[0] + m[2] / 2, cy = m[1] + m[3] / 2, k = Math.pow(2, (x.k || 0) / 100);
-    if (!x.fx && !x.fy && !x.rot && !x.k) return o;
-    return `<g transform="translate(${f2(cx)} ${f2(cy)}) rotate(${(x.rot || 0) * 90}) scale(${f2((x.fx ? -1 : 1) * k * 1000) / 1000} ${f2((x.fy ? -1 : 1) * k * 1000) / 1000}) translate(${f2(-cx)} ${f2(-cy)})">${o}</g>`; }
+    if (!x.fx && !x.fy && !x.rot && !x.k && !x.la && !x.wa) return o;
+    const al = Math.pow(2, (x.la || 0) / 100), ac = Math.pow(2, (x.wa || 0) / 100), vert = pc.side === 'left' || pc.side === 'right', sx = (vert ? ac : al) * k * (x.fx ? -1 : 1), sy = (vert ? al : ac) * k * (x.fy ? -1 : 1);
+    return `<g transform="translate(${f2(cx)} ${f2(cy)}) rotate(${(x.rot || 0) * 90}) scale(${Math.round(sx * 1000) / 1000} ${Math.round(sy * 1000) / 1000}) translate(${f2(-cx)} ${f2(-cy)})">${o}</g>`; }
   function setX(id, fn, fin) { if (fin !== false) snap(); const all = { ...(S.pcx || {}) }, x = { ...(all[id] || {}) }; fn(x); Object.keys(x).forEach((k) => { if (!x[k]) delete x[k]; }); if (Object.keys(x).length) all[id] = x; else delete all[id]; S.pcx = all; if (!Object.keys(all).length) delete S.pcx; if (fin === false) draw(); else refresh(); }
   // one piece in a design: a segment, or a corner (its ornament plus the design's segment pattern along both legs)
   const sub = (F, a, b) => ({ ...F, P: (x, y) => F.P(a + x, y), L: b - a });
@@ -371,7 +373,9 @@
       const sty = ST[styleOf(pick)], canEdit = sty && sty.custom && !sty.art, b = (a, l, t, on) => `<button data-x="${a}" title="${t}"${on ? ' class="on"' : ''}>${l}</button>`;
       return `<div class="slbar"><div class="slbt"><b>${NM(pick.id)}</b> · ${sty ? sty.name || (LIST.find((x) => x[0] === styleOf(pick)) || [, ''])[1] : 'empty'}${by[pick.id] ? ' (its own)' : ''}<button data-x="close" title="Let go of this piece" style="margin-left:auto">✕</button></div>
         <div class="slbt">${b('fx', '⇋ Flip', 'Flip left to right (on top of the automatic mirroring)', X.fx)}${b('fy', '⇵ Flip', 'Flip top to bottom', X.fy)}${pick.kind === 'corner' ? b('rot', '↻ 90°', 'Turn a quarter (each click: another quarter)', X.rot) : ''}${b('auto', 'Auto', 'Back to the automatic placing: no flips, no turn, HOME size', 0)}</div>
-        <label class="slbt" title="This piece’s size: 0 = HOME, − smaller, + bigger (double-click: 0)">Size <input type="range" data-xk="1" min="-100" max="100" value="${X.k || 0}"><span>${X.k || 0}</span></label>
+        <label class="slbt" title="This piece’s size: 0 = HOME, − smaller, + bigger (double-click: 0)">Size <input type="range" data-xk="k" min="-100" max="100" value="${X.k || 0}"><span>${X.k || 0}</span></label>
+        <label class="slbt" title="${pick.kind === 'corner' ? 'Wider or narrower' : 'Longer or shorter along the border'} (it can reach over its neighbours, like a bigger size): 0 = HOME (double-click: 0)">${pick.kind === 'corner' ? 'Wide' : 'Length'} <input type="range" data-xk="la" min="-100" max="100" value="${X.la || 0}"><span>${X.la || 0}</span></label>
+        <label class="slbt" title="${pick.kind === 'corner' ? 'Taller or shorter' : 'Thicker or thinner across the border'}: 0 = HOME (double-click: 0)">${pick.kind === 'corner' ? 'Tall' : 'Width'} <input type="range" data-xk="wa" min="-100" max="100" value="${X.wa || 0}"><span>${X.wa || 0}</span></label>
         <label class="slbt" title="This piece’s own centre: 0 = the same as the others, + further out, − further in; it stays joined (double-click: 0)">Centre <input type="range" data-own="${pick.id}" min="-100" max="100" value="${ABD_pieces.own(pick.id)}"><span>${ABD_pieces.own(pick.id)}</span></label>
         <div class="slbt">${b('change', 'Change…', 'Pick another design for this piece: the Pictures › Segments library opens; click a design there (or drag one here)', 0)}${b('edit', '✎ Edit', canEdit ? 'Change this design in the maker' : 'Only designs made in the maker can be edited there (art from a pack: touch-up comes later)', 0).replace('<button', canEdit ? '<button' : '<button disabled')}${by[pick.id] ? b('same', 'Same as others', 'This piece takes the same design as the others again', 0) : ''}${b('del', '🗑 Delete', 'Nothing on this piece (empty). Undo, or Same as others, brings it back', 0)}</div></div>`; };
     hs.innerHTML = bar('seg') + `<div class="slwrap"><div class="slhd" title="Size in every area (half a side: corner to centre spot)">Every area: ${Object.keys(AN).map((k) => `<button data-all="${k}" class="${!mixed && all === k ? 'on' : ''}" title="${AN[k]}${k === 'whole' ? ': one segment per side, across the centre spot' : ': ' + ABD_pieces.AK[k] + ' per area, ' + ABD_pieces.AK[k] * 2 + ' per side'}">${k === 'whole' ? 'W' : k.toUpperCase()}</button>`).join('')}${mixed ? '<span title="Some areas have their own size">· mixed</span>' : ''}</div>` +
@@ -386,7 +390,7 @@
         if (a === 'close') { selP = 'all'; libKey = ''; segHome(); slots(); draw(); }
         else if (a === 'fx' || a === 'fy') setX(id, (x) => { x[a] = !x[a]; });
         else if (a === 'rot') setX(id, (x) => { x.rot = ((x.rot || 0) + 1) % 4; });
-        else if (a === 'auto') setX(id, (x) => { delete x.fx; delete x.fy; delete x.rot; delete x.k; });
+        else if (a === 'auto') setX(id, (x) => { delete x.fx; delete x.fy; delete x.rot; delete x.k; delete x.la; delete x.wa; });
         else if (a === 'del') placeOn(id, 'none');
         else if (a === 'same') { snap(); const Q = { ...pcs() }, bb = { ...(Q.by || {}) }; delete bb[id]; Q.by = bb; S.pcs = Q; refresh(); }
         else if (a === 'edit') { const d = ST[styleOf(pick)] && ST[styleOf(pick)].def; if (d && window.ABD_maker) ABD_maker.open(d.kind, d); }
@@ -397,9 +401,9 @@
       if (x && sl) { snap(); const Q = { ...pcs() }, bb = { ...(Q.by || {}) }; delete bb[sl.dataset.piece]; Q.by = bb; S.pcs = Q; refresh(); return; }
       if (sl) { selP = selP === sl.dataset.piece ? 'all' : sl.dataset.piece; libKey = ''; segHome(); slots(); draw(); } };
     hs.onclick = act; hc.onclick = act;
-    const inp = (e) => { const t = e.target; if (t.dataset.xk) { setX(selP, (x) => { x.k = +t.value; }, false); t.nextElementSibling.textContent = t.value; } else if (t.dataset.own) { ABD_pieces.setOwn(t.dataset.own, +t.value, false); t.nextElementSibling.textContent = t.value; } };
+    const inp = (e) => { const t = e.target; if (t.dataset.xk) { setX(selP, (x) => { x[t.dataset.xk] = +t.value; }, false); t.nextElementSibling.textContent = t.value; } else if (t.dataset.own) { ABD_pieces.setOwn(t.dataset.own, +t.value, false); t.nextElementSibling.textContent = t.value; } };
     const chg = (e) => { const t = e.target; if (t.dataset.xk) ABD.update(); else if (t.dataset.own) ABD_pieces.setOwn(t.dataset.own, +t.value, true); };
-    const dbl = (e) => { const t = e.target; if (t.dataset.xk) setX(selP, (x) => { delete x.k; }); else if (t.dataset.own) ABD_pieces.setOwn(t.dataset.own, 0, true); };
+    const dbl = (e) => { const t = e.target; if (t.dataset.xk) setX(selP, (x) => { delete x[t.dataset.xk]; }); else if (t.dataset.own) ABD_pieces.setOwn(t.dataset.own, 0, true); };
     [hs, hc].forEach((h) => { h.onpointerdown = (e) => { if (e.target.dataset.xk) snap(); }; h.oninput = inp; h.ondblclick = dbl; h.addEventListener('change', chg); }); hs.onchange = (e) => { const a = e.target.dataset.area; if (!a) return; const v = e.target.value; if (v === 'whole') { ABD_pieces.setArea(a.split('.')[0] + '.1', 'whole'); } else ABD_pieces.setArea(a, v); };
   }
   ABD.onUpdate(slots);
@@ -416,9 +420,20 @@
   const homeOn = () => { const h = document.getElementById('p-seg'); return !!(h && h.offsetParent); };
   const band4 = (pc) => { const s = pc.kind === 'corner' ? ['A', 'B', 'C'] : ['A', 'C']; return [...s.map((q) => pc[q].mo), ...s.slice().reverse().map((q) => pc[q].mi)]; };
   const inside = (pt, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) c = !c; } return c; };
-  window.ABD_segPick = (p) => { if (!homeOn() || !window.ABD_pieces) return false;
-    const pc = ABD_pieces.geo(p.W, p.H).find((q) => inside([p.x, p.y], band4(q))); if (!pc) return false;
-    selP = selP === pc.id ? 'all' : pc.id; segHome(); draw(); return true; };
+  const slotsOn = () => ['slotSegs', 'slotCorners'].some((i) => { const h = document.getElementById(i); return h && h.offsetParent; });
+  const piecesAt = (p) => { if (!window.ABD_pieces || !anyStyle()) return []; const G = ABD_pieces.geo(p.W, p.H); return [...G.filter((q) => q.kind === 'corner'), ...G.filter((q) => q.kind !== 'corner')].filter((q) => inside([p.x, p.y], band4(q))); };
+  function pickPiece(id) { selP = id || 'all'; libKey = ''; slotKey = ''; const pc = id && ABD_pieces.geo(816, 1056).find((q) => q.id === id);
+    if (pc && typeof setTab === 'function') setTab(pc.kind === 'corner' ? 'corners' : 'segs'); segHome(); slots(); draw(); }
+  // a click on the page's band picks the piece there; clicking again at the same place picks the next piece under it (overlaps: a corner
+  // over a segment, a segment over another), so every one can be reached
+  window.ABD_segPick = (p) => { if (!(homeOn() || slotsOn()) || !window.ABD_pieces) return false;
+    const L = piecesAt(p); if (!L.length) return false; const i = L.findIndex((q) => q.id === selP);
+    pickPiece(i < 0 ? L[0].id : i === L.length - 1 ? 'all' : L[i + 1].id); return true; };
+  // the page's right-click menu lists every piece under the pointer: pick (edit) or empty each one
+  window.ABD_piecesMenu = (p) => { const L = piecesAt(p); if (!L.length) return [];
+    const nm = (q) => NM(q.id) + ' · ' + ((ST[styleOf(q)] && ST[styleOf(q)].name) || (LIST.find((x) => x[0] === styleOf(q)) || [, 'empty'])[1]);
+    return [{ sep: 1 }, { head: L.length > 1 ? `Border pieces here (${L.length}, top first)` : 'Border piece here' },
+      ...L.flatMap((q) => [{ label: 'Edit: ' + nm(q), act: () => pickPiece(q.id) }, { label: '   Empty this one', dis: styleOf(q) === 'none', act: () => placeOn(q.id, 'none') }])]; };
   { const prev = window.ABD_overlay;
     window.ABD_overlay = (W, H) => { let o = prev ? prev(W, H) : ''; if (selP === 'all' || !homeOn() || !window.ABD_pieces) return o;
       const pc = ABD_pieces.geo(W, H).find((q) => q.id === selP); if (!pc) return o; const d = 'M' + band4(pc).map(xy).join('L') + 'Z', k = Math.max(W, H) / 1056;
@@ -426,7 +441,7 @@
   // built when its tab is shown, and again when anything changes while it shows
   ABD.onUpdate(segHome);
   setTimeout(() => { const h = document.getElementById('p-seg'); if (!h) return; const mo = new MutationObserver(() => segHome()); for (let e = h; e && e !== document.body; e = e.parentElement) mo.observe(e, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] }); segHome(); let was = homeOn(); new MutationObserver(() => { const on = homeOn(); if (on !== was) { was = on; if (selP !== 'all') draw(); } }).observe(h.parentElement, { attributes: true, subtree: true, attributeFilter: ['style', 'class', 'hidden'] }); }, 300);
-  window.ABD_styles = { slots, svg, list: () => LIST.map((x) => x[0]), get style() { return pcs().style; }, replaces: () => anyStyle() && pcs().replace, any: () => anyStyle(),
+  window.ABD_styles = { slots, pickPiece, svg, list: () => LIST.map((x) => x[0]), get style() { return pcs().style; }, replaces: () => anyStyle() && pcs().replace, any: () => anyStyle(),
     // for the maker: the library, a preview of a design on a real piece, and putting it to use
     lib: () => LIB, CAN,
     save: (def) => { LIB[def.id] = def; keepLib(); register(def); if (S.pcd && S.pcd[def.id]) { S.pcd = { ...S.pcd, [def.id]: def }; } libKey = ''; refresh(); },

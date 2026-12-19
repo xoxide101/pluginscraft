@@ -230,6 +230,7 @@ addEventListener('contextmenu', (e) => {
   else if (lb) items = keyItems(lb.dataset.k); else if (t.closest('#strip')) items = stripItems();
   else if (t.closest('#paper') && window.ABD_pointsMenu && (items = ABD_pointsMenu(e))) { /* a point, or the outline (abd-points.js) */ }
   else if (t.closest('#paper')) { const p = toPage(e), i = stickerAt(p); if (i >= 0) { cur = i; foot(); draw(); items = stkItems(i); } else { const j = pointPicAt(p); items = j >= 0 ? spotItems(j) : pageItems(); } }
+  if (items && t.closest('#paper') && window.ABD_piecesMenu) { const pm = ABD_piecesMenu(toPage(e)); if (pm.length) items = [...pm.slice(1), { sep: 1 }, ...items]; }   // every border piece under the pointer, first
   if (!items) return; e.preventDefault(); menu(e.clientX, e.clientY, items);
 });
 
