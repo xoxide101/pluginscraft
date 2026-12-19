@@ -72,8 +72,8 @@
   /* the 16 spots, laid out like the page: drop a picture on one to put it there */
   .map { display: grid; width: 100%; box-sizing: border-box; grid-template-columns: 19px repeat(5, minmax(0, 1fr)) 19px; grid-template-rows: 19px repeat(5, auto) 19px; gap: 3px; margin: 6px 0 2px; }
   /* the flowing pictures as they sit: outside row around the spots (over the line), inside row within them (under) */
-  .band { contain: size; display: flex; flex-wrap: wrap; align-content: center; align-items: center; justify-content: space-around; gap: 1px; min-width: 0; min-height: 0; border-radius: 4px; overflow: hidden; }
-  .band.v { flex-direction: column; } .mapmid .band.v { flex-direction: row; } .band.out { background: #f4f5f8; } .band.in { background: #eef6ff; } .band .fp.fin { background: #dbeafe; } .band .fp.fout { background: #ffe8cc; } .band .fp.fon { background: #e5e7eb; }
+  .band { contain: size; display: flex; flex-wrap: nowrap; overflow: hidden; align-content: center; align-items: center; justify-content: space-around; gap: 1px; min-width: 0; min-height: 0; border-radius: 4px; overflow: hidden; }
+  .band.v { flex-direction: column; } .mapmid .band.v { flex-direction: row; } .band.out { background: #f4f5f8; } .band.in { background: #eef6ff; }
   .band .fp { flex: 0 1 17px; max-width: 17px; max-height: 17px; aspect-ratio: 1; min-width: 0; min-height: 0; cursor: pointer; border-radius: 3px; background: #fff; display: flex; align-items: center; justify-content: center; } .band:not(.v) .fp { width: 17px; height: auto; } .band.v .fp { height: 17px; width: auto; } .mapmid .band .fp { width: 17px; height: auto; flex: 0 1 17px; } #map .band .fp svg { width: 100%; height: 100%; max-width: 17px; max-height: 17px; display: block; }
   .band .fp.hid { opacity: .25; } .band .fp.sel { outline: 1.5px solid #8e4ec6; } .band .fp:hover { outline: 1.5px solid #d9480f; }
   .mapmid .mtxt { grid-area: 2 / 2 / 3 / 3; display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; overflow: hidden; }
@@ -782,7 +782,7 @@ function buildPicker() {
   k.append(el('div', { class: 'hd' }, el('h2', {}, 'Pictures'),
     el('div', { class: 'tabs', role: 'tablist' }, tab('spots', 'Spots'), tab('flow', 'Flowing along'), tab('placed', 'Placed')),
     el('div', { class: 'tabbox' },
-      el('div', { class: 'pane', 'data-pane': 'spots' }, el('div', { class: 'tiny', style: 'cursor:help;font-size:9.5px', title: 'As on the page: C corners, M centres, O off-centres (faded = the same picture as its kind).\nDrop a picture on a spot to replace just that one, or click a spot, then a picture.\nOuter row: the flowing pictures in page order (blue tile inside the line, orange outside, grey on it); click one to pick it.' }, 'C corner · M centre · O off-centre · outer row: flowing ⓘ'), el('div', { class: 'map', id: 'map' })),
+      el('div', { class: 'pane', 'data-pane': 'spots' }, el('div', { class: 'tiny', style: 'cursor:help;font-size:9.5px', title: 'As on the page: C corners, M centres, O off-centres (faded = the same picture as its kind).\nDrop a picture on a spot to replace just that one, or click a spot, then a picture.\nOuter row: the flowing pictures in page order ; hover one to see if it is inside the line or outside, click one to pick it.' }, 'C corner · M centre · O off-centre · outer row: flowing ⓘ'), el('div', { class: 'map', id: 'map' })),
       el('div', { class: 'pane', 'data-pane': 'flow' }, el('div', { class: 'tiny' }, 'These take turns along the border. Click a picture below to add it; drag to reorder; drag one off to take it out.'), el('div', { class: 'strip', id: 'strip' })),
       el('div', { class: 'pane', 'data-pane': 'placed', id: 'foot' })),
     el('div', { class: 'find' }, lens, q), el('div', { class: 'found', id: 'found' }), el('label', {}, c),
@@ -823,7 +823,7 @@ function fillMap() {
   const [Wp, Hp] = size(); try { drawSvg(Wp, Hp, false); } catch (er) { /* drawn later */ }
   const sideOf = (f) => { const d = [f.hy, Wp - f.hx, Hp - f.hy, f.hx]; return d.indexOf(Math.min(...d)); };   // 0 top, 1 right, 2 bottom, 3 left
   const band = (io, side, style) => { const v = side === 1 || side === 3, b = el('div', { class: `band ${io === 'in' ? 'in' : 'out'}${v ? ' v' : ''}`, style: style || '',
-      title: 'Flowing pictures on this side, in page order. Blue tile: inside the line (under). Orange: outside (over). Grey: on the line. Click one to pick it.' });
+      title: 'Flowing pictures on this side, in page order. Hover one to see if it is inside the line (under), outside (over) or on it. Click one to pick it.' });
     FLOWPOS.filter((f) => sideOf(f) === side).sort((a, c) => (v ? a.hy - c.hy : a.hx - c.hx)).forEach((f) => {
       const g = (S.flo && S.flo[f.key]) || {}, c = 1000 + f.i, sel = window.ABD_points && ABD_points.pic === c;
       const x = el('span', { class: 'fp ' + (f.io === 'in' ? 'fin' : f.io === 'out' ? 'fout' : 'fon') + (g.hide ? ' hid' : '') + (sel ? ' sel' : ''), title: `Flowing picture ${f.i + 1}: ${ICONS[f.id] ? ICONS[f.id][0] : f.id} · ${f.io === 'in' ? 'inside the line (under)' : f.io === 'out' ? 'outside the line (over)' : 'on the line'}${g.hide ? ' · deleted (right-click it on the page › Bring it back)' : ''}${g.o || g.s || g.r ? ' · changed by hand' : ''}`,
@@ -833,7 +833,7 @@ function fillMap() {
   [[0, 'grid-row:1;grid-column:2/7'], [1, 'grid-row:2/7;grid-column:7'], [2, 'grid-row:7;grid-column:2/7'], [3, 'grid-row:2/7;grid-column:1']].forEach(([sd, st]) => m.append(band('out', sd, st)));
   m.append(el('div', { class: 'mapmid', style: 'display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:4px' },
     pickSpot >= 0 ? `Now click a picture for ${LBL[pickSpot]}` : null,
-    el('span', { style: 'cursor:help', title: 'Spots: faded = the same picture as all of its kind; solid = its own picture.\nOuter row: the flowing pictures in page order, one strip per segment. Blue tile: inside the line (under). Orange: outside (over). Grey: on the line. Click one to pick it.' }, el('b', { style: 'color:#2563eb' }, '■'), ' in ', el('b', { style: 'color:#ea8c00' }, '■'), ' out ⓘ'),
+    el('span', { style: 'cursor:help', title: 'Spots: faded = the same picture as all of its kind; solid = its own picture.\nOuter row: the flowing pictures in page order, one strip per segment. Hover one to see if it is inside the line (under), outside (over) or on it. Click one to pick it.' }, 'ⓘ'),
     flowList().length ? el('a', { href: '#', style: 'color:#2453c7', title: 'The flowing pictures repeat from the Flowing along strip, once per segment (between two spots). Click to open it.', onclick: (e) => { e.preventDefault(); setTab('flow'); } }, 'Strip ›') : null));
 }
 function fillGrid() {
