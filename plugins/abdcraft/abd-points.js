@@ -280,7 +280,7 @@
   function tfBuild() {
     tf = document.createElement('div'); tf.className = 'abd-tf';
     tf.innerHTML = `<div class="tf-hd" title="Drag to move this box"><b></b><span class="tf-x" title="Nothing picked (Esc)">✕</span></div>
-      <label title="Size, % of its home size (with several picked: all get this size)">Size <input data-f="s" type="number" step="5" min="5" max="2000">%</label>
+      <label title="Size against its home size: 0 = as at home, −50 = half, +100 = twice (with several picked: all get this size)">Size <input data-f="s" type="number" step="5" min="-95" max="1900">±%</label>
       <label title="Turn, degrees (0 = as at home)">Turn <input data-f="r" type="number" step="15" min="-180" max="180">°</label>
       <label title="Across from its home anchor (with several picked: each from its own anchor)">X <input data-f="x" type="number" step="any"><i class="tf-u"></i></label>
       <label title="Down from its home anchor (with several picked: each from its own anchor)">Y <input data-f="y" type="number" step="any"><i class="tf-u"></i></label>
@@ -300,7 +300,7 @@
     document.head.appendChild(st); document.body.appendChild(tf);
     tf.querySelector('.tf-x').onclick = () => { pic = -1; msel = []; draw(); ABD.update(); };
     tf.addEventListener('change', (e) => { const f = e.target.dataset.f; if (!f) return; const v = parseFloat(e.target.value); if (!isFinite(v)) return;
-      snap(); selList().forEach((c) => { if (f === 's') setScale(c, v / 100); else if (f === 'r') setRot(c, v);
+      snap(); selList().forEach((c) => { if (f === 's') setScale(c, (100 + v) / 100); else if (f === 'r') setRot(c, v);
         else { const o = getOff(c), d = U2() ? U2().from(v) * IN2 : v; if (f === 'x') putOff(c, d, o[1]); else putOff(c, o[0], d); } }); refresh(); });
     tf.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter' || e.keyCode === 13) { e.preventDefault(); e.target.blur(); } else if (e.key === 'Escape') e.target.blur(); e.stopPropagation(); });   // Enter: leave the box (the browser applies the change once) and give the keys back to the page, so Ctrl+Z undoes it
     tf.addEventListener('click', (e) => { const b = e.target.closest('[data-b]'); if (!b) return; snap();
@@ -317,7 +317,7 @@
     if (!tfPos) { const v = $('#view') && $('#view').getBoundingClientRect(); if (v) { tf.style.left = (v.left + 30) + 'px'; tf.style.top = (v.top + 30) + 'px'; } }
     tf.querySelector('.tf-hd b').textContent = L.length > 1 ? `${L.length} pictures picked · typed values go to all` : (typeof nameOfObj === 'function' ? nameOfObj(L[0]) : 'Picked picture');
     const u = U2(), dec = u ? u.dec : 0; tf.querySelectorAll('.tf-u').forEach((i) => { i.textContent = u ? u.short : 'px'; });
-    const val = (c, f) => { if (f === 's') return Math.round(scaleOf(c) * 100); if (f === 'r') return Math.round(((objPos(W, H, c) || {}).rot || 0) * 10) / 10;
+    const val = (c, f) => { if (f === 's') return Math.round(scaleOf(c) * 100) - 100; if (f === 'r') return Math.round(((objPos(W, H, c) || {}).rot || 0) * 10) / 10;
       const o = getOff(c)[f === 'x' ? 0 : 1]; return u ? +u.to(o / IN2).toFixed(dec) : Math.round(o); };
     tf.querySelectorAll('input').forEach((inp) => { if (document.activeElement === inp) return; const f = inp.dataset.f, vs = L.map((c) => val(c, f)), same = vs.every((x) => x === vs[0]);
       inp.value = same ? vs[0] : ''; inp.placeholder = same ? '' : 'mixed'; });

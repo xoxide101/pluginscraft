@@ -27,6 +27,12 @@ const SLOT_KIND = { icCorner: 'c', icCenter: 'm', icOff: 'o' }, KEY_OF = { c: 'i
 const icSel = (key, label) => { const s = el('select', { onchange: () => { snap(); setSlot(key, s.value); refresh(); } }, el('option', { value: '' }, '(none)'),
   CATS.map((c) => el('optgroup', { label: c }, Object.keys(ICONS).filter((k) => CAT[k] === c).map((k) => el('option', { value: k, ...(S[key] === k ? { selected: '' } : {}) }, ICONS[k][0])))));
   const r = row(key, label, s); r.classList.add('slot'); r.dataset.key = key; r.title = `Pick here, or drag a picture onto this box: all the ${KN[SLOT_KIND[key]]}`; return r; };
+// a centred slider: 0 in the middle = as designed (the setting is kept as % of normal: 100 + the slider), −/+ either side
+const sgn = (v) => (v > 0 ? '+' + v : v < 0 ? '−' + Math.abs(v) : '0');
+const crng = (key, label, span, step = 5, tip) => { const cur = () => Math.round(S[key] - 100), v = el('span', { class: 'val', title: `${S[key]} % of normal` }, sgn(cur()));
+  const r = el('input', { type: 'range', min: -span, max: span, step, value: cur(), title: tip || '0 (the middle) = normal; left smaller, right bigger',
+    onpointerdown: snap, onkeydown: snap, ondblclick: () => { snap(); S[key] = 100; r.value = 0; v.textContent = '0'; draw(); markChg(); },
+    oninput: () => { S[key] = 100 + +r.value; v.textContent = sgn(+r.value); v.title = `${S[key]} % of normal`; draw(); markChg(); } }); return row(key, label, r, v); };
 const rng = (key, label, min, max, step = 1) => { const v = el('span', { class: 'val' }, String(S[key])); const r = el('input', { type: 'range', min, max, step, value: S[key], onpointerdown: snap, onkeydown: snap, oninput: () => { S[key] = +r.value; v.textContent = r.value; draw(); markChg(); } }); return row(key, label, r, v); };
 // a measurement: the slider works in the stored unit (inches, or the drawing's 96 an inch); the box beside it shows and
 // takes the value in the unit chosen (the rulers' Units: inches, mm, cm, points or pixels at the design's DPI)
@@ -52,7 +58,7 @@ const PANES = {
     tick('bw', 'Black and white (line art)'), tick('showPts', 'Show the 16 spots (C1, M1, O1…)'),
     sub('Made for'), sel('use', 'Page', USES.map(([k, l]) => [k, l]), false, () => { const u = USES.find((x) => x[0] === S.use); if (u[2]) S.room = u[2]; build(); }),
     S.use === 'free' ? tiny('No limit. Pick a page to keep the border inside the room that page leaves.') : lenRng('room', 'Room', 0.1, 1.5, 0.05, 'in'),
-    sub('Size and fit'), rng('size', 'Whole border %', 30, 150), rng('slim', 'Lines %', 30, 250, 5), lenRng('margin', 'From the edge', 0.2, 1, 0.01, 'in'),
+    sub('Size and fit'), crng('size', 'Whole border', 70, 5, 'Everything bigger or smaller: 0 (the middle) = normal, −70 = 30 % of normal, +70 = 170 %. Double-click: back to 0'), crng('slim', 'Lines', 90, 5, 'Slimmer or thicker lines: 0 (the middle) = normal, −90 = 10 % of normal, +90 = 190 %. Double-click: back to 0'), lenRng('margin', 'From the edge', 0.2, 1, 0.01, 'in'),
     tiny('Whole border: everything bigger or smaller, in proportion. Lines: slimmer or thicker lines only (pictures stay their size).')],
   lines: () => [sel('lines', 'Line set', Object.entries(LINESETS).map(([k, v]) => [k, v[0]])), col('color', 'Colour'), col('accent', 'Second colour'),
     lenRng('weight', 'Weight', 0.5, 5, 0.1, 'u'), lenRng('gap', 'Space between', 2, 16, 0.5, 'u'), sel('dash', 'Drawn', [['solid', 'Solid'], ['dashed', 'Dashed'], ['dotted', 'Dotted']])],
@@ -61,7 +67,7 @@ const PANES = {
     tiny('One spot only: use the Spots map in the Pictures panel, or right-click a spot.'),
     sub('The line at the spots'), sel('corner', 'Corners', TREATS), lenRng('rCorner', '  room round', 6, 60, 1, 'u'), sel('center', 'Centres', TREATS.filter(([k]) => k !== 'round')), lenRng('rCenter', '  room round', 6, 60, 1, 'u'), sel('off', 'Off-centres', TREATS.filter(([k]) => k !== 'round')), lenRng('rOff', '  room round', 4, 50, 1, 'u')],
   flow: () => [sel('flow', 'Where', FLOWS), lenRng('szFlow', 'Size', 8, 40, 1, 'u'),
-    S.flow === 'line' ? null : rng('flowNear', 'From the line %', 0, 200, 5),
+    S.flow === 'line' ? null : crng('flowNear', 'From the line', 100, 5, 'All flowing pictures: −100 = on the line, 0 (the middle) = where the pattern puts them, +100 = twice as far. Double-click: back to 0'),
     S.flow === 'line' ? null : tiny('All flowing pictures nearer the line (0 % sits on it) or farther away (200 %). Pictures moved by hand keep their own nudge on top.'),
     flowEachRows(), tiny('Which pictures: the Flowing along tab in the Pictures panel →')],
 };
@@ -70,18 +76,18 @@ function flowEachRows() {
   const l = flowList(); if (!l.length) return null;
   const E = S.flowEach || (S.flowEach = {}), get = (id, k) => (E[id] && E[id][k] != null ? E[id][k] : 100);
   const put = (id, k, v) => { E[id] = { ...(E[id] || {}), [k]: v }; if (get(id, 's') === 100 && get(id, 'd') === 100) delete E[id]; draw(); markChg(); };
-  const num = (id, k, tip, max) => { const b = el('input', { type: 'number', class: 'lenbox', min: k === 's' ? 20 : 0, max, step: 5, value: get(id, k), title: tip, style: 'width:52px',
-    onfocus: () => snap(), onchange: () => { const v = Math.max(+b.min, Math.min(max, Math.round(+b.value || 0))); b.value = v; put(id, k, v); } }); return b; };
+  const num = (id, k, tip, max) => { const b = el('input', { type: 'number', class: 'lenbox', min: k === 's' ? -80 : -100, max: max - 100, step: 5, value: get(id, k) - 100, title: tip, style: 'width:52px',
+    onfocus: () => snap(), onchange: () => { const v = Math.max(+b.min, Math.min(max - 100, Math.round(+b.value || 0))); b.value = v; put(id, k, v + 100); } }); return b; };   // shown as the change: 0 = normal
   const pickAll = (id) => { const L = FLOWPOS.filter((f) => f.id === id && !((S.flo || {})[f.key] || {}).hide).map((f) => (window.ABD_points ? ABD_points.FL : 1000) + f.i);
     if (L.length && window.ABD_points) ABD_points.select(L); };
   return el('div', { class: 'floeach' }, sub('Each picture'),
-    el('div', { class: 'floehd', style: 'display:flex;gap:6px;padding-left:30px;font-size:10.5px;color:#6b7385' }, el('span', { style: 'flex:1' }, ''), el('span', { style: 'width:52px', title: 'Size, % of the Size above' }, 'Size %'), el('span', { style: 'width:52px', title: 'Distance from the line, % of the one above (0 = on the line)' }, S.flow === 'line' ? '' : 'Line %'), el('span', { style: 'width:44px' }, '')),
+    el('div', { class: 'floehd', style: 'display:flex;gap:6px;padding-left:30px;font-size:10.5px;color:#6b7385' }, el('span', { style: 'flex:1' }, ''), el('span', { style: 'width:52px', title: 'Size: 0 = as the Size above, −80 … +200' }, 'Size ±'), el('span', { style: 'width:52px', title: 'From the line: −100 = on the line, 0 = as above, +100 = twice as far' }, S.flow === 'line' ? '' : 'Line ±'), el('span', { style: 'width:44px' }, '')),
     [...new Set(l)].map((id) => el('div', { style: 'display:flex;align-items:center;gap:6px;margin:3px 0' },
       (() => { const t = el('span', { style: 'width:22px;height:22px;flex:none;display:inline-flex' }); t.innerHTML = svgOf(id); return t; })(), el('span', { style: 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: ICONS[id][0] }, ICONS[id][0]),
-      num(id, 's', `Size of every ${ICONS[id][0]} in the flow, % of the Size above`, 300),
-      S.flow === 'line' ? el('span', { style: 'width:52px' }) : num(id, 'd', `How far every ${ICONS[id][0]} sits from the line, % (0 = on the line, 100 = its home, 200 = twice as far)`, 300),
+      num(id, 's', `Size of every ${ICONS[id][0]} in the flow: 0 = normal, −80 = a fifth, +100 = twice`, 300),
+      S.flow === 'line' ? el('span', { style: 'width:52px' }) : num(id, 'd', `How far every ${ICONS[id][0]} sits from the line: −100 = on the line, 0 = its home, +100 = twice as far`, 300),
       el('button', { class: 'btn', type: 'button', style: 'padding:1px 6px;font-size:11px', title: `Pick every ${ICONS[id][0]} in the flow, so the Transform box and drags move them all together`, onclick: () => pickAll(id) }, 'Pick all'),
-      el('button', { class: 'rs', type: 'button', title: 'This picture back to 100 % and 100 %', onclick: () => { snap(); delete E[id]; build(); draw(); markChg(); } }, '↺'))));
+      el('button', { class: 'rs', type: 'button', title: 'This picture back to 0 and 0 (normal)', onclick: () => { snap(); delete E[id]; build(); draw(); markChg(); } }, '↺'))));
 }
 function setOptTab(key) { if (optTab === key) return; optTab = key; build(); }
 function build() {
