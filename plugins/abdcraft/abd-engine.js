@@ -116,8 +116,8 @@ const flowK = (id, k) => { const e = (S.flowEach && S.flowEach[id]) || {}; retur
 // stacking (abd-points.js): z orders pictures inside their layer; back: true draws it behind the lines, outside any fade
 let FLOWPOS = [], ZITEMS = [], ZBACK = '';
 function zEmit() { const by = (a, b) => a.z - b.z || a.n - b.n; let fr = ''; ZITEMS.filter((o) => o.back).sort(by).forEach((o) => { ZBACK += o.h; }); ZITEMS.filter((o) => !o.back).sort(by).forEach((o) => { fr += o.h; }); ZITEMS = []; return fr; }
-function flowPic(id, x, y, sz, disc, key, io) {
-  const i = FLOWPOS.length, f = (S.flo && S.flo[key]) || {}; FLOWPOS.push({ i, key, id, hx: x, hy: y, hsz: sz, disc, io: io || 'on' });
+function flowPic(id, x, y, sz, disc, key, io, lx, ly) {   // lx, ly: its anchor on the line (where it would sit at 0 % from the line)
+  const i = FLOWPOS.length, f = (S.flo && S.flo[key]) || {}; FLOWPOS.push({ i, key, id, hx: x, hy: y, hsz: sz, disc, io: io || 'on', lx: lx == null ? x : lx, ly: ly == null ? y : ly });
   if (f.hide) return '';
   const o = f.o || [0, 0], k = f.s || 1, X = x + o[0], Y = y + o[1];
   ZITEMS.push({ n: i, z: +f.z || 0, back: !!f.back, h: (disc ? `<circle cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${(disc * k).toFixed(1)}" fill="#fff"/>` : '') + iconAt(id, X, Y, sz * k, f.r || 0) });
@@ -186,7 +186,7 @@ function borderBody(W, H) {
         // which side of the line it sits: toward the page middle (inside) or the page edge (outside)
         const inward = nx * (W / 2 - x0) + ny * (H / 2 - y0) > 0 ? 1 : -1, dOff = off - o;
         const io = S.flow === 'line' || Math.abs(dOff) < 1e-6 ? 'on' : dOff * inward > 0 ? 'in' : 'out';
-        out += flowPic(id, x, y, sz * flowK(id, 's'), S.flow === 'line' ? sz * 0.62 : 0, Q[i].k === 'p' ? `p${Q[i].id}.${si}` : `${Q[i].j}.${si}`, io);
+        out += flowPic(id, x, y, sz * flowK(id, 's'), S.flow === 'line' ? sz * 0.62 : 0, Q[i].k === 'p' ? `p${Q[i].id}.${si}` : `${Q[i].j}.${si}`, io, x0 + nx * o, y0 + ny * o);
       });
     }
   }

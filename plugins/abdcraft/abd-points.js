@@ -195,7 +195,7 @@
     { const p0 = toPage(e); if (pic >= 0 && objPos(p0.W, p0.H, pic)) { const h = rotHandle(p0.W, p0.H, p0.k); if (Math.hypot(p0.x - h.x, p0.y - h.y) < 8 / p0.k) { rotDrag(e, p0); return true; } } if (sizeHandleAt(p0)) { sizeDrag(e, p0); return true; } }
     // a spot picture: a plain drag moves it off its HOME anchor (always); Alt+drag carries it to another spot as before
     if (!O.on) { if (e.altKey) return false; const p0 = toPage(e), j0 = objAt(p0);
-      if (j0 >= 0) { picDrag(e, p0, j0); return true; } if (pic >= 0 && !e.shiftKey) { pic = -1; msel = []; draw(); ABD.update(); } return false; }
+      if (j0 >= 0) { picDrag(e, p0, j0); return true; } if (pic >= 0 && !e.shiftKey && !e.ctrlKey) { pic = -1; msel = []; draw(); ABD.update(); } return false; }
     const p = toPage(e); let q = hitPoint(p);
     { const j = !e.altKey ? objAt(p) : -1;   // a picture and a point both under the pointer: the nearer centre wins
       if (j >= 0) { const c = objPos(p.W, p.H, j); if (!q || Math.hypot(p.x - c.x, p.y - c.y) < Math.hypot(p.x - q.x, p.y - q.y)) { picDrag(e, p, j); return true; } } }
@@ -229,6 +229,11 @@
   let pic = -1;
   function picDrag(e, p, j) {
     if (e.shiftKey && !e.ctrlKey) { e.preventDefault(); selToggle(j); return; }   // Shift+click: add it to the picked ones, or take it out
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.__go) {   // Ctrl+click: the same; Ctrl+drag still moves it (free of snapping)
+      e.preventDefault(); const sx = e.clientX, sy = e.clientY, off = () => { removeEventListener('pointermove', mv0); removeEventListener('pointerup', up0); };
+      const mv0 = (ev) => { if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return; off(); picDrag({ __go: 1, shiftKey: false, ctrlKey: true, altKey: false, preventDefault() {}, clientX: sx, clientY: sy }, p, j); };
+      const up0 = () => { off(); selToggle(j); };
+      addEventListener('pointermove', mv0); addEventListener('pointerup', up0); return; }
     if (msel.length && !msel.includes(j)) msel = [];   // a plain click on one not picked: just that one
     e.preventDefault(); pic = j; picked = null; if (typeof cur === 'number') cur = -1; if (window.ABD_text && ABD_text.picked >= 0) ABD_text.pick(-1);
     const hm = objPos(p.W, p.H, j, true), o0 = getOff(j), r = 9 / p.k; let moved = false;
@@ -247,7 +252,7 @@
     const up = () => { snapAt = null; removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (moved) refresh(); else { draw(); ABD.update(); } };
     addEventListener('pointermove', mv); addEventListener('pointerup', up); draw(); ABD.update();
   }
-  // ---- several picked at once: Shift+click adds or takes out, a box dragged on the empty page picks all inside;
+  // ---- several picked at once: Shift+click or Ctrl+click adds or takes out, a box dragged on the empty page picks all inside;
   // they move, size (in proportion, each from its own centre) and turn together; the Transform box types the values for all
   let msel = [], mq = null;
   const selList = () => (msel.length ? msel.slice() : pic >= 0 ? [pic] : []);
@@ -258,7 +263,7 @@
   function allObjs(W, H) { drawSvgOnce(W, H); const a = []; for (let j = 0; j < 16; j++) if (ICONS[ptId(j, ptSpot(W, H, j).p)]) a.push(j);
     FLOWPOS.forEach((f, i) => { const q = objPos(W, H, FL + i); if (q && !q.hide) a.push(FL + i); }); return a; }
   window.ABD_marquee = (e, p) => {   // called by the page for a press on nothing
-    const add = e.shiftKey, x0 = p.x, y0 = p.y; let moved = false;
+    const add = e.shiftKey || e.ctrlKey, x0 = p.x, y0 = p.y; let moved = false;
     const mv = (ev) => { const pp = toPage(ev); if (!moved && Math.hypot(pp.x - x0, pp.y - y0) * p.k < 4) return; moved = true;
       mq = { x: Math.min(x0, pp.x), y: Math.min(y0, pp.y), w: Math.abs(pp.x - x0), h: Math.abs(pp.y - y0) }; draw(); };
     const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up);
@@ -316,6 +321,27 @@
       const o = getOff(c)[f === 'x' ? 0 : 1]; return u ? +u.to(o / IN2).toFixed(dec) : Math.round(o); };
     tf.querySelectorAll('input').forEach((inp) => { if (document.activeElement === inp) return; const f = inp.dataset.f, vs = L.map((c) => val(c, f)), same = vs.every((x) => x === vs[0]);
       inp.value = same ? vs[0] : ''; inp.placeholder = same ? '' : 'mixed'; });
+  }
+  // ---- Morph (Info › Object): the picked picture(s) nearer to or farther from their anchor, and bigger or smaller, all at once;
+  // with a ramp, from the first to the last in border order (spots C/M/O first, then the flowing ones in pattern order).
+  // A spot's anchor is its HOME spot; a flowing picture's anchor is its place on the line (0 % = on the line).
+  let mb = null;
+  const anchorOf = (W, H, c) => { if (!isF(c)) { const h = objPos(W, H, c, true); return [h.x, h.y]; } const f = FLOWPOS[c - FL]; return [f.lx == null ? f.hx : f.lx, f.ly == null ? f.hy : f.ly]; };
+  const mState = (L) => L.map((c) => getOff(c).map((v) => v.toFixed(2)).join(',') + ':' + scaleOf(c).toFixed(4)).join('|');
+  function morphBase() {
+    const [W, H] = size(), L = selList().filter((c) => objPos(W, H, c)).sort((a, b) => a - b), sig = L.join(',');
+    if (mb && mb.sig === sig && mState(L) === mb.wrote) return mb;   // still ours: keep the values shown
+    drawSvgOnce(W, H);
+    mb = { sig, L, v: { o0: 100, o1: 100, s0: 100, s1: 100 }, it: L.map((c) => { const h = objPos(W, H, c, true), a = anchorOf(W, H, c), o = getOff(c); return { c, hx: h.x, hy: h.y, ax: a[0], ay: a[1], px: h.x + o[0], py: h.y + o[1], s: scaleOf(c) }; }) };
+    mb.wrote = mState(L); return mb;
+  }
+  function morphSet(v, final) {
+    const b = morphBase(); if (!b.it.length) return; if (!b.busy) { snap(); b.busy = true; }
+    Object.assign(b.v, v); const n = b.it.length;
+    b.it.forEach((q, i) => { const t = n > 1 ? i / (n - 1) : 0, ko = (b.v.o0 + (b.v.o1 - b.v.o0) * t) / 100, ks = (b.v.s0 + (b.v.s1 - b.v.s0) * t) / 100;
+      putOff(q.c, q.ax + (q.px - q.ax) * ko - q.hx, q.ay + (q.py - q.ay) * ko - q.hy); setScale(q.c, q.s * ks); });
+    b.wrote = mState(b.L);
+    if (final) { b.busy = false; refresh(); } else draw();
   }
   // a flowing picture's own menu
   function flowItems(c) {
@@ -490,5 +516,5 @@
   setTimeout(() => { try { const [W, H] = size(); migrateFlo(W, H); draw(); } catch (er) { /* later */ } }, 0);
   window.ABD_points = { FL, fkey, objPos, refOf, grpOf, mates, get grpAdd() { return grpAdd; }, scaleOf, nameOfObj,
     picBox: (W, H) => { if (pic < 0) return null; const q = objPos(W, H, pic); return q ? { kind: isF(pic) ? 'flow' : 'spot', j: pic, name: nameOfObj(pic), x: q.x - q.sz / 2, y: q.y - q.sz / 2, w: q.sz, h: q.sz } : null; },
-    setScale, setRot, get mir() { return O.mir; }, setMir: (v) => { O.mir = !!v; keepO(); ABD.update(); }, get pic() { return pic; }, get sel() { return selList(); }, select: (L) => { msel = L.length > 1 ? L.slice() : []; pic = L.length ? L[0] : -1; picked = null; draw(); ABD.update(); }, pick: (c) => { pic = c; msel = []; picked = null; draw(); ABD.update(); if (typeof fillMap === 'function') fillMap(); }, get picked() { return picked; }, pickedPos, get on() { return O.on; }, toggle, addAt };
+    setScale, setRot, get mir() { return O.mir; }, setMir: (v) => { O.mir = !!v; keepO(); ABD.update(); }, get pic() { return pic; }, get sel() { return selList(); }, morph: { base: () => morphBase(), set: morphSet }, select: (L) => { msel = L.length > 1 ? L.slice() : []; pic = L.length ? L[0] : -1; picked = null; draw(); ABD.update(); }, pick: (c) => { pic = c; msel = []; picked = null; draw(); ABD.update(); if (typeof fillMap === 'function') fillMap(); }, get picked() { return picked; }, pickedPos, get on() { return O.on; }, toggle, addAt };
 })();

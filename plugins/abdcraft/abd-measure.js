@@ -127,6 +127,12 @@
     #p-info .sw{display:flex;align-items:center;gap:8px;padding:5px 2px;border-bottom:1px solid #eef0f4;cursor:pointer;user-select:none}#p-info .sw span{flex:1}
     #p-info .sw b{flex:none;width:30px;height:16px;border-radius:9px;background:#c9cedb;position:relative;transition:background .15s}#p-info .sw b::after{content:'';position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:left .15s}
     #p-info .sw.on b{background:#0891b2}#p-info .sw.on b::after{left:16px}#p-info .sw small{color:#8a93a5;font-size:10.5px;display:block}
+    #p-info .ihd.fold{cursor:pointer;user-select:none;border-radius:4px;padding:2px 3px;margin-left:-3px;margin-right:-3px}#p-info .ihd.fold:hover{background:#ecfeff}#p-info .ihd.fold u{text-decoration:none;width:10px;color:#0891b2}
+    #p-info .ihd .n{color:#8a93a5;font-weight:600;text-transform:none;letter-spacing:0}
+    #p-info .mo{display:grid;grid-template-columns:auto 1fr auto;gap:4px 6px;align-items:center;padding:2px 0 4px}#p-info .mo label{color:#5b6478;white-space:nowrap}
+    #p-info .mo input[type=range]{width:100%;min-width:60px;accent-color:#0891b2}#p-info .mo input[type=number]{width:52px;padding:1px 3px;border:1px solid #c8cfdc;border-radius:4px;font:inherit}
+    #p-info .mo .rp{display:flex;align-items:center;gap:4px}#p-info .mo .rp i{font-style:normal;color:#8a93a5}#p-info .mo .full{grid-column:1/-1;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+    #p-info .mo button{font:11px system-ui;padding:1px 8px;border:1px solid #c9cedb;border-radius:5px;background:#fff;cursor:pointer}#p-info .mo button:hover{border-color:#0891b2;background:#ecfeff}
     #p-info #anchors{border:0;padding:0;margin:0}#p-info #anchors>.hd>.tabs{margin-top:0}#p-info #anchors .tab{white-space:nowrap;padding:4px 6px}`));
   const ITABS = [['anchors', 'Anchor points', 'The 16 spots, flowing along and placed pictures'], ['obj', 'Object', 'The picked object (or the one under the pointer): size, anchors, gaps'],
     ['page', 'Page', 'The pointer, the margins and the border band'], ['show', 'Show', 'What is shown on the page: simple on/off']];
@@ -144,6 +150,38 @@
     onclick: () => { M[key] = !M[key]; keepM(); draw(); paint(); }, onkeydown: (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.currentTarget.click(); } } }, E('span', {}, l, E('small', {}, tip)), E('b')))); }
   const rows = (list) => E('table', {}, list.map(([k, v, p]) => E('tr', {}, E('td', {}, k), E('td', {}, v, p != null ? E('span', { class: 'px' }, ` · ${p} px`) : null))));
   const copyBtn = (get) => E('button', { type: 'button', class: 'cp', title: 'Copy this as text', onclick: async (e) => { try { await navigator.clipboard.writeText(get()); e.target.textContent = 'Copied'; setTimeout(() => { e.target.textContent = 'Copy'; }, 1200); } catch { e.target.textContent = 'Blocked'; } } }, 'Copy');
+  // a heading that opens and shrinks its section (remembered)
+  M.fold = M.fold || {};
+  const foldHd = (key, label, extra) => E('div', { class: 'ihd fold', role: 'button', tabindex: '0', 'aria-expanded': String(!M.fold[key]), title: M.fold[key] ? 'Open this section' : 'Shrink this section',
+    onpointerdown: (e) => { if (e.button) return; e.preventDefault(); M.fold[key] = !M.fold[key]; keepM(); objSig = ''; paint(); morphPaint(); }, onkeydown: (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); M.fold[key] = !M.fold[key]; keepM(); objSig = ''; paint(); } } },
+    E('u', {}, M.fold[key] ? '▸' : '▾'), E('i', {}, label), extra || null);
+  // ---- Morph: offset (toward or away from the anchor) and size of the picked picture(s); a ramp goes from the first to the last
+  const infoWrap = E('div'), morphWrap = E('div'); pane.obj.append(infoWrap, morphWrap);
+  let ramp = false, objSig = '', moSig = '';
+  function morphPaint() {
+    const P = window.ABD_points, L = P && P.morph ? P.sel : [];
+    if (!L.length) { moSig = ''; morphWrap.replaceChildren(); return; }
+    { const ae = document.activeElement; if (ae && morphWrap.contains(ae) && /^(number|range)$/.test(ae.type) && morphWrap.childNodes.length) { syncMorph(); return; } }   // being typed in or dragged: leave it be
+    const b = P.morph.base(), many = b.it.length > 1, open = !M.fold.morph, sig = [b.sig, ramp, open].join('|');
+    if (sig === moSig && morphWrap.childNodes.length) { syncMorph(); return; } moSig = sig;   // the same rows: only the values move (a click in it is never lost)
+    const hd = foldHd('morph', 'Morph', E('span', { class: 'n', title: many ? 'Typed values go to all the picked pictures' : '' }, many ? `${b.it.length} picked` : ''));
+    if (!open) { morphWrap.replaceChildren(hd); return; }
+    const go = (k, v, final) => { if (!isFinite(v)) return; const o = { [k]: v }; if (!ramp || !many) { if (k === 'o0') o.o1 = v; if (k === 's0') o.s1 = v; } P.morph.set(o, final); syncMorph(); };
+    const num = (k, min, max, step, tip) => E('input', { type: 'number', 'data-m': k, min, max, step, title: tip, onchange: (e) => go(k, +e.target.value, true), onkeydown: (e) => { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); } });
+    const rng2 = (k, min, max, step, tip) => E('input', { type: 'range', 'data-m': k, min, max, step, title: tip, oninput: (e) => go(k, +e.target.value, false), onchange: (e) => { go(k, +e.target.value, true); e.target.blur(); } });
+    const row = (lab, tip, k0, k1, min, max, step) => [E('label', { title: tip }, lab),
+      ramp && many ? E('div', { class: 'rp' }, num(k0, min, max, step, 'The first picked one'), E('i', {}, '→'), num(k1, min, max, step, 'The last picked one; the ones between go evenly')) : rng2(k0, min, max, step, tip),
+      ramp && many ? E('span') : num(k0, min, max, step, tip)];
+    const kids = [...row('Offset %', 'How far from its anchor: 0 = on the anchor (a flowing picture: on the line), 100 = where it is now, 200 = twice as far', 'o0', 'o1', 0, 300, 5),
+      ...row('Size %', 'Its size against now: 100 = as it is', 's0', 's1', 10, 400, 5)];
+    const ctl = E('div', { class: 'full' });
+    if (many) ctl.append(E('label', { title: 'Ramp: the first picked one gets the left value, the last the right, the ones between go evenly (in border order)' }, E('input', { type: 'checkbox', ...(ramp ? { checked: '' } : {}), onchange: (e) => { ramp = e.target.checked; moSig = ''; if (!ramp) P.morph.set({ o1: b.v.o0, s1: b.v.s0 }, true); morphPaint(); } }), ' Ramp first → last'));
+    if (many && ramp) ctl.append(E('button', { type: 'button', title: 'Swap the first and last values', onclick: () => { const v = P.morph.base().v; P.morph.set({ o0: v.o1, o1: v.o0, s0: v.s1, s1: v.s0 }, true); syncMorph(); } }, '⇄ Swap'));
+    ctl.append(E('button', { type: 'button', title: 'Back to how they were when you picked them (100 %)', onclick: () => { P.morph.set({ o0: 100, o1: 100, s0: 100, s1: 100 }, true); syncMorph(); } }, '↺ 100 %'));
+    morphWrap.replaceChildren(hd, E('div', { class: 'mo' }, ...kids, ctl)); syncMorph();
+  }
+  function syncMorph() { const P = window.ABD_points; if (!P || !P.morph || !P.sel.length) return; const v = P.morph.base().v;
+    morphWrap.querySelectorAll('[data-m]').forEach((i) => { if (document.activeElement === i && i.type === 'number') return; i.value = Math.round(v[i.dataset.m] * 10) / 10; }); }
   let lastText = '';
   function paint() {
     if (!box) return;
@@ -152,14 +190,18 @@
     const [W, H] = size(), m = S.margin * IN;
     if (M.tab === 'obj') {
       const list = objects(W, H), f = focusObj(W, H, list);
-      if (!f) { pane.obj.replaceChildren(E('div', { class: 'none' }, 'Pick a picture or text, or point at one.')); lastText = ''; return; }
+      morphPaint();
+      if (!f) { objSig = ''; infoWrap.replaceChildren(E('div', { class: 'none' }, 'Pick a picture or text, or point at one (Ctrl+click or Shift+click picks more).')); lastText = ''; return; }
       const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
       const r = [['Size W × H', `${fmt(f.w)} × ${fmt(f.h)}`], ['Centre anchor', `${fmt(cx)}, ${fmt(cy)}`, `${pxOf(cx)}, ${pxOf(cy)}`],
         ['Gap to page L / R', `${fmt(f.x)} / ${fmt(W - f.x - f.w)}`], ['Gap to page T / B', `${fmt(f.y)} / ${fmt(H - f.y - f.h)}`],
         ['Gap to margin L / R', `${fmt(f.x - m)} / ${fmt(W - m - f.x - f.w)}`], ['Gap to margin T / B', `${fmt(f.y - m)} / ${fmt(H - m - f.y - f.h)}`]];
       const ar = ANCH.map(([n, ax, ay]) => [E('abbr', { title: ANAME[n] }, n), `${fmt(f.x + f.w * ax)}, ${fmt(f.y + f.h * ay)}`]);
       lastText = [f.name, ...r.map((x) => `${x[0]}: ${x[1]}`), ...ANCH.map(([n, ax, ay]) => `${ANAME[n]}: ${fmt(f.x + f.w * ax)}, ${fmt(f.y + f.h * ay)}`)].join('\n');
-      pane.obj.replaceChildren(E('div', { class: 'ihd' }, E('i', {}, f.name)), rows(r), E('div', { class: 'ihd' }, E('i', {}, 'Anchor points')), rows(ar), copyBtn(() => lastText));
+      const nSel = window.ABD_points ? ABD_points.sel.length : 0, sig = lastText + '|' + nSel + '|' + JSON.stringify(M.fold);
+      if (sig === objSig) return; objSig = sig;   // nothing new: leave it (a click or a text selection in it stays)
+      infoWrap.replaceChildren(...[foldHd('obj', f.name, nSel > 1 ? E('span', { class: 'n', title: 'Ctrl+click or Shift+click a picture to add it or take it out' }, `+ ${nSel - 1} more`) : null), M.fold.obj ? null : rows(r),
+        foldHd('anc', 'Anchor points'), M.fold.anc ? null : rows(ar), copyBtn(() => lastText)].filter(Boolean));
       return;
     }
     // page: pointer, margins, band
