@@ -121,7 +121,9 @@
       const def = { id, kind, name: f.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'My art', imported: true, art };
       Object.assign(def.art, await defaults(def));   // anchors and margins, always (even if wrong: the fitter is next)
       if (done) done(def);
-      open(def, (fit) => { Object.assign(def.art, fit); if (done) done(def); }); };
+      const fitter = () => open(def, (fit) => { Object.assign(def.art, fit); if (done) done(def); });
+      // into the mini vector editor first (abd-vector.js), then always the margins (the fitter): every import gets its anchors and margins
+      if (window.ABD_vector) ABD_vector.open(def, (art) => { Object.assign(def.art, art); if (done) done(def); fitter(); }); else fitter(); };
     i.click();
   }
   window.ABD_fit = { open, close, importFile, fitOf: (id) => FIT[id], defaults };

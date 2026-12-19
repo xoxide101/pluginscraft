@@ -304,9 +304,12 @@
   // the art packs browser (one per kind): which pack, which sort (corner row: corners, designs or both), which page
   const PK = { corner: { pack: '', cat: 'all', page: 0 }, seg: { pack: '', cat: 'seg', page: 0 } }, PER = 24;
   function openDesign(d) { if (!d) return;
-    if (d.art) { if (window.ABD_fit) ABD_fit.open(d, (fit) => { const all = [d, ST['u:' + d.id] && ST['u:' + d.id].def, S.pcd && S.pcd[d.id]];
-      const P = window.ABD_packs && d.pack && ABD_packs.get(d.pack); if (P) all.push(P.defs.find((x) => x.id === d.id));
-      snap(); new Set(all.filter(Boolean)).forEach((x) => Object.assign(x.art, fit)); libKey = ''; slotKey = ''; refresh(); }); return; }
+    if (d.art) {
+      const copies = () => { const all = [d, ST['u:' + d.id] && ST['u:' + d.id].def, S.pcd && S.pcd[d.id]]; const P = window.ABD_packs && d.pack && ABD_packs.get(d.pack); if (P) all.push(P.defs.find((x) => x.id === d.id)); return new Set(all.filter(Boolean)); };
+      const fitter = () => { if (window.ABD_fit) ABD_fit.open(d, (fit) => { snap(); copies().forEach((x) => Object.assign(x.art, fit)); libKey = ''; slotKey = ''; refresh(); }); };
+      // the mini vector editor first (abd-vector.js); Save + margins goes on to the fitter. An edited pack art is kept in the design as its own copy
+      if (window.ABD_vector) ABD_vector.open(d, (art, margins) => { snap(); copies().forEach((x) => { x.art = { ...x.art, ...art }; }); S.pcd = { ...(S.pcd || {}), [d.id]: { ...(S.pcd && S.pcd[d.id] || d), art: { ...d.art } } }; register(S.pcd[d.id]); libKey = ''; slotKey = ''; refresh(); if (margins) fitter(); });
+      else fitter(); return; }
     if (window.ABD_maker) ABD_maker.open(d.kind, d); }
   function packRow(kind, cur) {
     const AP = window.ABD_packs; if (!AP) return ''; const L = AP.list().filter((p) => (kind === 'seg' ? p.count.seg : (p.count.corner || p.count.design)));
