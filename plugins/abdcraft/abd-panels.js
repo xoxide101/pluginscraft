@@ -208,6 +208,7 @@ function stkItems(i) {
   return [{ head: ICONS[t.id][0] + ' (placed)' },
     { label: 'Copy', act: () => { snap(); S.stk.push({ ...t, fx: t.fx + 0.03, fy: t.fy + 0.03 }); cur = S.stk.length - 1; refresh(); } },
     ...(window.ABD_wrapItems ? ABD_wrapItems({ kind: 'stk', i }) : []), { sep: 1 },
+    ...(window.ABD_bonds ? [...ABD_bonds.items(i), { sep: 1 }] : []),
     { label: `Size back to default (${STK})`, dis: t.size === STK, act: () => { snap(); t.size = STK; refresh(); } },
     { label: 'Turn back to straight', dis: !t.rot, act: () => { snap(); t.rot = 0; refresh(); } },
     { label: 'Delete this picture', act: () => askDel('this placed picture', () => { snap(); S.stk.splice(i, 1); cur = -1; refresh(); }) },
@@ -285,6 +286,10 @@ function fillMap() {
       onpointerdown: (e) => { if (e.target.classList.contains('x')) return; if (ICONS[id]) startDrag(e, { kind: 'pic', from: 'point', id, j }); else if (!e.button) { pickSpot = pickSpot === j ? -1 : j; fillMap(); } } });
     b.innerHTML = ICONS[id] ? svgOf(id) : '';
     b.append(el('span', { class: 'lb' }, t));
+    // pictures anchored to this spot (abd-bonds.js): a small count; hover lists them
+    const tied = (S.stk || []).filter((s) => s.bond && s.bond.to === 'spot:' + j);
+    if (tied.length) b.append(el('span', { class: 'bd', title: `Anchored to ${t}: ${tied.map((s) => (ICONS[s.id] ? ICONS[s.id][0] : s.id)).join(', ')}. They follow this spot. Right-click one on the page to let go`,
+      style: 'position:absolute;left:-3px;bottom:-3px;min-width:13px;height:13px;padding:0 2px;border-radius:7px;background:#7c3aed;color:#fff;font:600 9px/13px system-ui;text-align:center;pointer-events:auto' }, '⚓' + tied.length));
     if (ICONS[id]) b.append(el('span', { class: 'x', title: 'Nothing on this spot', onpointerdown: (e) => { e.stopPropagation(); snap(); S.pt[j] = ''; refresh(); } }, '×'));
     m.append(b);
   });

@@ -149,7 +149,8 @@ function moveSticker(e) {
   const p = toPage(e), t = S.stk[drag.i]; if (!t) return;
   if (drag.kind === 'size') { t.size = Math.round(Math.max(8, Math.min(400, 2 * Math.max(Math.abs(p.x - t.fx * p.W), Math.abs(p.y - t.fy * p.H)) - 6 / p.k))); }
   else { if (!drag.moved) snap(); drag.moved = true; t.fx = (p.x - drag.dx) / p.W; t.fy = (p.y - drag.dy) / p.H; drag.out = !p.inside;
-    if (window.ABD_snapPt && p.inside) { const s = ABD_snapPt(t.fx * p.W, t.fy * p.H, p, e); t.fx = s.x / p.W; t.fy = s.y / p.H; }   // onto anchor points (abd-points.js)
+    if (window.ABD_snapPt && p.inside && !t.bond) { const s = ABD_snapPt(t.fx * p.W, t.fy * p.H, p, e); t.fx = s.x / p.W; t.fy = s.y / p.H; }   // onto anchor points (abd-points.js)
+    if (window.ABD_bonds && p.inside) ABD_bonds.dragging(t, p, e);   // the magnet: keep, break or show the bond (abd-bonds.js)
     const over = hoverTabs(e); $('#strip').classList.toggle('hot', !!(over && over.closest('#strip'))); }
   draw();
 }
@@ -161,6 +162,7 @@ function endSticker(e, d) {
     if (over && over.closest('#strip')) { const m = flowList(); m.splice(stripIndex(e), 0, t.id); S.list = m.join(','); if (S.flow === 'none') S.flow = flowDefault(); }
     cur = -1; refresh(); return;
   }
+  if (d.kind === 'stk' && d.moved && window.ABD_bonds && S.stk[d.i]) ABD_bonds.dropped(S.stk[d.i], p, e);
   foot(); fillMap(); draw();
 }
 addEventListener('keydown', (e) => {

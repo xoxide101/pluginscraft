@@ -240,6 +240,7 @@ const picScale = () => fitted((t) => t);
 function smallestPic() { return fitted(() => { const sz = []; points(frame(1000, 1300, 0)).forEach((p, j) => { if (ICONS[ptId(j, p)]) sz.push(szOf(p)); }); if (S.flow !== 'none' && flowList().length) sz.push(S.szFlow); return sz.length ? Math.min(...sz) / IN : 0; }); }
 let memoK = '', memoV = '';
 function drawSvg(W, H, screen) {
+  if (window.ABD_bonds) ABD_bonds.apply(W, H);   // bonded pictures follow their anchors (abd-bonds.js)
   const key = JSON.stringify([W, H, { ...S, stk: 0, txt: 0 }]);
   if (key !== memoK) { memoV = fitted(() => borderBody(W, H)); memoK = key; }
   const [bLines0, bFlow = '', bSpots = '', bPts = ''] = memoV.split('\u0001'), [bBack, bLines] = bLines0.includes('\u0002') ? bLines0.split('\u0002') : ['', bLines0];
@@ -268,6 +269,7 @@ function marks(W, H) {
   if (drag && drag.moved && drag.kind === 'pic') {
     curPoints(W, H).forEach((p, j) => { const hot = drag.t && drag.t.kind === 'point' && drag.t.j === j; o += `<circle cx="${p.x}" cy="${p.y}" r="${(hot ? 14 : 6) * u}" fill="${hot ? '#2453c7' : '#fff'}" fill-opacity="${hot ? 0.18 : 0.9}" stroke="#2453c7" stroke-width="${(hot ? 2 : 1.2) * u}"/>`; });
   }
+  if (window.ABD_bonds) o += ABD_bonds.marks(W, H, u);
   const t = S.stk[cur];
   if (t) { const x = t.fx * W, y = t.fy * H, h = t.size / 2 + 3 * u, hs = 5 * u;
     o += `<rect x="${x - h}" y="${y - h}" width="${h * 2}" height="${h * 2}" fill="none" stroke="#2453c7" stroke-width="${u}" stroke-dasharray="${3 * u} ${2 * u}"/><rect x="${x + h - hs}" y="${y + h - hs}" width="${hs * 2}" height="${hs * 2}" fill="#fff" stroke="#2453c7" stroke-width="${1.2 * u}"/>`; }
