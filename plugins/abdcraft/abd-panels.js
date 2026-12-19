@@ -10,10 +10,10 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const OPTLBL = {}, LABELS = {}; // a choice's words, for "Back to default (Waves)"
 const showVal = (key, v) => (OPTLBL[key] && OPTLBL[key][v] != null ? OPTLBL[key][v] : /^ic/.test(key) ? (ICONS[v] ? ICONS[v][0] : 'none') : typeof v === 'boolean' ? (v ? 'on' : 'off') : String(v));
 let optTab = 'page', TABKEYS = {};
-const STYLEKEYS = ['margin', 'weight', 'gap', 'dash', 'amp', 'offPos', 'rCorner', 'rCenter', 'rOff', 'szCorner', 'szCenter', 'szOff', 'szFlow', 'size', 'slim'];
+const STYLEKEYS = ['margin', 'weight', 'gap', 'dash', 'amp', 'offPos', 'rCorner', 'rCenter', 'rOff', 'szCorner', 'szCenter', 'szOff', 'szFlow', 'flowNear', 'size', 'slim'];
 function markChg() { document.querySelectorAll('#opts [data-k]').forEach((l) => l.classList.toggle('chg', !same(S[l.dataset.k], defOf(l.dataset.k)))); }
 function resetKeys(keys) { snap(); keys.forEach((k) => { S[k] = JSON.parse(JSON.stringify(defOf(k))); }); refresh(); }
-function resetAll() { snap(); applyTheme(S.theme); STYLEKEYS.forEach((k) => { S[k] = BASE[k]; }); refresh(); }
+function resetAll() { snap(); applyTheme(S.theme); STYLEKEYS.forEach((k) => { S[k] = BASE[k]; }); S.flowEach = {}; refresh(); }
 // a setting's row: its label, the control, and ↺ (back to default) when it has been changed
 function row(key, label, ctl, extra) {
   (TABKEYS[optTab] = TABKEYS[optTab] || []).push(key); LABELS[key] = label.trim();
@@ -60,8 +60,29 @@ const PANES = {
   spots: () => [sub('Pictures (all of each kind)'), icSel('icCorner', 'Corners'), lenRng('szCorner', '  size', 12, 90, 1, 'u'), icSel('icCenter', 'Centres'), lenRng('szCenter', '  size', 12, 80, 1, 'u'), icSel('icOff', 'Off-centres'), lenRng('szOff', '  size', 8, 60, 1, 'u'),
     tiny('One spot only: use the Spots map in the Pictures panel, or right-click a spot.'),
     sub('The line at the spots'), sel('corner', 'Corners', TREATS), lenRng('rCorner', '  room round', 6, 60, 1, 'u'), sel('center', 'Centres', TREATS.filter(([k]) => k !== 'round')), lenRng('rCenter', '  room round', 6, 60, 1, 'u'), sel('off', 'Off-centres', TREATS.filter(([k]) => k !== 'round')), lenRng('rOff', '  room round', 4, 50, 1, 'u')],
-  flow: () => [sel('flow', 'Where', FLOWS), lenRng('szFlow', 'Size', 8, 40, 1, 'u'), tiny('Which pictures: the Flowing along tab in the Pictures panel →')],
+  flow: () => [sel('flow', 'Where', FLOWS), lenRng('szFlow', 'Size', 8, 40, 1, 'u'),
+    S.flow === 'line' ? null : rng('flowNear', 'From the line %', 0, 200, 5),
+    S.flow === 'line' ? null : tiny('All flowing pictures nearer the line (0 % sits on it) or farther away (200 %). Pictures moved by hand keep their own nudge on top.'),
+    flowEachRows(), tiny('Which pictures: the Flowing along tab in the Pictures panel →')],
 };
+// each kind of flowing picture (the daisies, the leaves…): its own size and distance from the line, and Pick all (for the Transform box)
+function flowEachRows() {
+  const l = flowList(); if (!l.length) return null;
+  const E = S.flowEach || (S.flowEach = {}), get = (id, k) => (E[id] && E[id][k] != null ? E[id][k] : 100);
+  const put = (id, k, v) => { E[id] = { ...(E[id] || {}), [k]: v }; if (get(id, 's') === 100 && get(id, 'd') === 100) delete E[id]; draw(); markChg(); };
+  const num = (id, k, tip, max) => { const b = el('input', { type: 'number', class: 'lenbox', min: k === 's' ? 20 : 0, max, step: 5, value: get(id, k), title: tip, style: 'width:52px',
+    onfocus: () => snap(), onchange: () => { const v = Math.max(+b.min, Math.min(max, Math.round(+b.value || 0))); b.value = v; put(id, k, v); } }); return b; };
+  const pickAll = (id) => { const L = FLOWPOS.filter((f) => f.id === id && !((S.flo || {})[f.key] || {}).hide).map((f) => (window.ABD_points ? ABD_points.FL : 1000) + f.i);
+    if (L.length && window.ABD_points) ABD_points.select(L); };
+  return el('div', { class: 'floeach' }, sub('Each picture'),
+    el('div', { class: 'floehd', style: 'display:flex;gap:6px;padding-left:30px;font-size:10.5px;color:#6b7385' }, el('span', { style: 'flex:1' }, ''), el('span', { style: 'width:52px', title: 'Size, % of the Size above' }, 'Size %'), el('span', { style: 'width:52px', title: 'Distance from the line, % of the one above (0 = on the line)' }, S.flow === 'line' ? '' : 'Line %'), el('span', { style: 'width:44px' }, '')),
+    [...new Set(l)].map((id) => el('div', { style: 'display:flex;align-items:center;gap:6px;margin:3px 0' },
+      (() => { const t = el('span', { style: 'width:22px;height:22px;flex:none;display:inline-flex' }); t.innerHTML = svgOf(id); return t; })(), el('span', { style: 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: ICONS[id][0] }, ICONS[id][0]),
+      num(id, 's', `Size of every ${ICONS[id][0]} in the flow, % of the Size above`, 300),
+      S.flow === 'line' ? el('span', { style: 'width:52px' }) : num(id, 'd', `How far every ${ICONS[id][0]} sits from the line, % (0 = on the line, 100 = its home, 200 = twice as far)`, 300),
+      el('button', { class: 'btn', type: 'button', style: 'padding:1px 6px;font-size:11px', title: `Pick every ${ICONS[id][0]} in the flow, so the Transform box and drags move them all together`, onclick: () => pickAll(id) }, 'Pick all'),
+      el('button', { class: 'rs', type: 'button', title: 'This picture back to 100 % and 100 %', onclick: () => { snap(); delete E[id]; build(); draw(); markChg(); } }, '↺'))));
+}
 function setOptTab(key) { if (optTab === key) return; optTab = key; build(); }
 function build() {
   const o = $('#opts'), keep = $('#otbox') ? $('#otbox').scrollTop : 0; o.innerHTML = ''; TABKEYS = {};
@@ -108,7 +129,7 @@ function designBar() {
   return el('div', { class: 'dbar' }, el('h1', {}, 'ABDCraft · Art Border Design'),
     el('label', {}, el('span', {}, 'Design'), s2),
     el('div', { class: 'row' },
-      btn('New', 'A new design, starting from this theme', () => { keepNow(); const name = `Border ${b.designs.length + 1}`; applyTheme(S.theme); STYLEKEYS.forEach((k) => { S[k] = BASE[k]; }); S.stk = []; S.txt = []; const d = { id: newId(), name, s: designOf() }; const all = HOST.get(); all.designs.push(d); all.current = d.id; HOST.put(all); loadDesign(d); refresh(); }),
+      btn('New', 'A new design, starting from this theme', () => { keepNow(); const name = `Border ${b.designs.length + 1}`; applyTheme(S.theme); STYLEKEYS.forEach((k) => { S[k] = BASE[k]; }); S.flowEach = {}; S.stk = []; S.txt = []; const d = { id: newId(), name, s: designOf() }; const all = HOST.get(); all.designs.push(d); all.current = d.id; HOST.put(all); loadDesign(d); refresh(); }),
       btn('Copy', 'A copy of this design to change', () => { keepNow(); const d = { id: newId(), name: nm + ' (copy)', s: designOf() }; const all = HOST.get(); all.designs.push(d); all.current = d.id; HOST.put(all); loadDesign(d); refresh(); }),
       btn('Rename…', 'Give this design a name', () => { const n = prompt('Name for this border design:', nm); if (n && n.trim()) { design.name = n.trim().slice(0, 60); keepNow(); build(); } }),
       btn('Delete', 'Delete this design', () => { const all = HOST.get(); if (all.designs.length < 2) { alert('This is the only design. Make a new one first, or change this one.'); return; } if (!confirm(`Delete the design “${nm}”? This cannot be undone.`)) return; all.designs = all.designs.filter((x) => x.id !== design.id); all.current = all.designs[0].id; HOST.put(all); loadDesign(all.designs[0]); refresh(); })),

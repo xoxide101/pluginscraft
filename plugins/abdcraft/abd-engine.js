@@ -109,6 +109,8 @@ function iconAt(id, x, y, size, rot = 0) {
   const body = S.bw ? lineArt(ic[1]).replace('<image class="own"', '<image class="own" style="filter:grayscale(1) contrast(1.6)"') : ic[1], k = size / 24;
   return `<g transform="translate(${(x).toFixed(1)} ${(y).toFixed(1)}) rotate(${rot}) scale(${k.toFixed(3)}) translate(-12 -12)">${body}</g>`;
 }
+// each kind of flowing picture: S.flowEach[id] = { s: size %, d: distance-from-the-line % } (Settings › Flow)
+const flowK = (id, k) => { const e = (S.flowEach && S.flowEach[id]) || {}; return (e[k] == null ? 100 : +e[k]) / 100; };
 // one flowing picture: the pattern gives its HOME; S.flo[key] = { o: [dx, dy], s, r, hide, z, back } is what was changed by hand
 // (abd-points.js). key = where it belongs in the pattern ('stretch.slot'), so pictures added or taken away elsewhere never shift it
 // stacking (abd-points.js): z orders pictures inside their layer; back: true draws it behind the lines, outside any fade
@@ -146,7 +148,7 @@ function borderBody(W, H) {
         const dx = pb.x - pa.x, dy = pb.y - pa.y, len = Math.hypot(dx, dy), nx = -dy / len, ny = dx / len, off = bend(t, len) + depth / 2;
         const x = pa.x + dx * t + nx * off, y = pa.y + dy * t + ny * off;
         if (P.some((p, j) => zones[j] && Math.hypot(p.x - x, p.y - y) < zones[j])) continue;
-        out += flowPic(list[n++ % list.length], x, y, sz, disc, `L${e}.${s2}`, 'on');
+        { const id = list[n++ % list.length]; out += flowPic(id, x, y, sz * flowK(id, 's'), disc, `L${e}.${s2}`, 'on'); }
       }
     }
   }
@@ -177,13 +179,14 @@ function borderBody(W, H) {
         if (P.some((p, j) => zones[j] && Math.hypot(p.x - x0, p.y - y0) < zones[j])) return;
         // the end of one stretch is the start of the next: one picture there, not two stacked (the one on top stays, same picture)
         if (sp.edge && sp.t === 1) { n++; return; }
-        let off = o; if (sp.side !== 0) off = o + (roomIn ? sz * 0.62 + S.weight * 2 + inDepth : -(sz * 0.62 + S.weight * 2));
+        const id = list[n++ % list.length], near = (S.flowNear == null ? 100 : S.flowNear) / 100 * flowK(id, 'd');   // how far from the line: all, then this kind
+        let off = o; if (sp.side !== 0) off = o + near * (roomIn ? sz * 0.62 + S.weight * 2 + inDepth : -(sz * 0.62 + S.weight * 2));
         if (S.flow === 'line') off = 0;
-        const x = x0 + nx * off, y = y0 + ny * off, id = list[n++ % list.length];
+        const x = x0 + nx * off, y = y0 + ny * off;
         // which side of the line it sits: toward the page middle (inside) or the page edge (outside)
         const inward = nx * (W / 2 - x0) + ny * (H / 2 - y0) > 0 ? 1 : -1, dOff = off - o;
         const io = S.flow === 'line' || Math.abs(dOff) < 1e-6 ? 'on' : dOff * inward > 0 ? 'in' : 'out';
-        out += flowPic(id, x, y, sz, S.flow === 'line' ? sz * 0.62 : 0, Q[i].k === 'p' ? `p${Q[i].id}.${si}` : `${Q[i].j}.${si}`, io);
+        out += flowPic(id, x, y, sz * flowK(id, 's'), S.flow === 'line' ? sz * 0.62 : 0, Q[i].k === 'p' ? `p${Q[i].id}.${si}` : `${Q[i].j}.${si}`, io);
       });
     }
   }
@@ -217,7 +220,8 @@ function reach() {
   points(frame(1000, 1300, 0)).forEach((p, j) => { if (!ICONS[ptId(j, p)]) return; const h = szOf(p) / 2; out = Math.max(out, h - depth / 2); inn = Math.max(inn, depth / 2 + h); });
   const list = (S.list || '').split(',').filter((x) => ICONS[x]), sz = S.szFlow;
   if (list.length && S.flow === 'line') { const d = Math.max(sz * 0.62, depth / 2 + w * 2 + 2); out = Math.max(out, d - depth / 2); inn = Math.max(inn, depth / 2 + d); }
-  else if (list.length && S.flow !== 'none') { const far = sz * 0.62 + w * 2 + sz / 2; if (S.flow !== 'dips-out') inn = Math.max(inn, ai + far + (set.length > 1 ? depth : 0)); if (S.flow !== 'dips-in') out = Math.max(out, ao + far); }
+  else if (list.length && S.flow !== 'none') { const kk = list.map((id) => [flowK(id, 's'), flowK(id, 'd')]), bigS = Math.max(...kk.map((k) => k[0])), bigD = Math.max(...kk.map((k) => k[1])) * (S.flowNear == null ? 1 : S.flowNear / 100);
+    const far = (sz * 0.62 + w * 2) * bigD + sz * bigS / 2; if (S.flow !== 'dips-out') inn = Math.max(inn, ai + far + (set.length > 1 ? depth : 0)); if (S.flow !== 'dips-in') out = Math.max(out, ao + far); }
   return { out, inn };
 }
 const SCALED = ['weight', 'gap', 'amp', 'rCorner', 'rCenter', 'rOff', 'szCorner', 'szCenter', 'szOff', 'szFlow'];
