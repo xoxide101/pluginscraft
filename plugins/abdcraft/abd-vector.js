@@ -177,7 +177,7 @@
     smooth: ['Smooth (S-curve)', (t) => t * t * (3 - 2 * t)], smoother: ['Smoother', (t) => t * t * t * (t * (6 * t - 15) + 10)], linear: ['Straight (linear)', (t) => t],
     cosine: ['Cosine', (t) => (1 - Math.cos(Math.PI * t)) / 2], in: ['Late (power k)', (t, k) => Math.pow(t, k)], out: ['Early (power k)', (t, k) => 1 - Math.pow(1 - t, k)],
     expo: ['Exponential (k)', (t, k) => (Math.abs(k) < 1e-6 ? t : (Math.exp(k * t) - 1) / (Math.exp(k) - 1))], bell: ['Bell (middle of the zone)', (t) => Math.sin(Math.PI * t)], step: ['Step (hard, half way)', (t) => (t >= 0.5 ? 1 : 0)] };
-  const MZ0 = () => ({ on: false, link: true, edgeOnly: true, lv: 'ports', s: { a: { w: 15, curve: 'smooth', k: 2 }, b: { w: 15, curve: 'smooth', k: 2 } }, fx: { pull: 0, match: 0, pinch: 0, lift: 0 } });
+  const MZ0 = () => ({ on: false, link: true, edgeOnly: true, inside: true, lv: 'ports', s: { a: { w: 15, curve: 'smooth', k: 2 }, b: { w: 15, curve: 'smooth', k: 2 } }, fx: { pull: 0, match: 0, pinch: 0, lift: 0 } });
   const mzLevels = (c0, c1, lv) => (window.ABD_styles && ABD_styles.CAN ? ABD_styles.CAN : [[1], [0.75], [0.375], [0], [-0.375], [-0.75], [-1]]).filter(([v]) => lv === 'all' || Math.abs(Math.abs(v) - 0.375) < 1e-6 || v === 0).map(([v]) => c0 + (1 - v) / 2 * (c1 - c0));
   const nearestOf = (L, v) => { let b = null, d = Infinity; L.forEach((x) => { const e = Math.abs(x - v); if (e < d) { d = e; b = x; } }); return b; };
   function mzSides(kind, R, MZ) {
@@ -212,7 +212,9 @@
       const off = (x, y) => { let dx = 0, dy = 0; keys.forEach((k) => { const S = sides[k], I = info[k]; if (!I) return; const w = weightOf(S, x, y); if (!w) return; const c = crossOf(S, x, y); let d = 0;
         if (fx.pull) d += fx.pull / 100 * (nearestOf(S.lev, c) - c); if (fx.match) d += fx.match / 100 * I.shift; if (fx.pinch) d += fx.pinch / 100 * (c - (S.c0 + S.c1) / 2); if (fx.lift) d -= fx.lift / 100 * (S.c1 - S.c0) * 0.5;
         if (S.axis === 'x') dy += w * d; else dx += w * d; }); return [dx, dy]; };
-      const moves = sp.s.map((n) => [off(n.x, n.y), off(n.ix, n.iy), off(n.ox, n.oy)]);
+      const keep = (x, y, d) => { if (MZ.inside === false) return d; keys.forEach((k) => { const S = sides[k]; if (!info[k] || !weightOf(S, x, y)) return; const c = crossOf(S, x, y), i = S.axis === 'x' ? 1 : 0, lo = Math.min(S.c0, c), hi = Math.max(S.c1, c);
+          d[i] = Math.max(lo - c, Math.min(hi - c, d[i])); }); return d; };   // a point already outside as drawn stays where it was drawn, never further out
+      const moves = sp.s.map((n) => [keep(n.x, n.y, off(n.x, n.y)), keep(n.ix, n.iy, off(n.ix, n.iy)), keep(n.ox, n.oy, off(n.ox, n.oy))]);
       sp.s.forEach((n, i) => { const [a, b, c] = moves[i]; if (a[0] || a[1]) { bend += Math.hypot(a[0], a[1]); nb++; } n.x += a[0]; n.y += a[1]; n.ix += b[0]; n.iy += b[1]; n.ox += c[0]; n.oy += c[1]; }); }));
     // how well it meets, measured on the result
     const ends = (S) => P.flatMap((p) => p.sub.flatMap((sp) => sp.s)).filter((n) => Math.abs(alongOf(S, n.x, n.y) - S.edge) <= S.tol).map((n) => crossOf(S, n.x, n.y));
@@ -517,6 +519,7 @@
       right.append(zc('match', 'Meet the neighbour', kind === 'seg' ? 'Lines at one end move to meet the lines at the other end (the strip repeats): + meets, − spreads apart' : 'Lines at the ends move onto the band’s ports, where the next piece joins: + meets, − away'),
         zc('pull', 'Pull to the levels', 'Lines in the zone are pulled onto the nearest level: + pulls, − pushes off'), row(lv),
         zc('pinch', 'Pinch / flare', 'Towards the band’s centre (−) or out from it (+) at the ends'), zc('lift', 'Lift', 'Shift the ends out (+) or in (−) across the band'),
+        ck('Stay inside the band', 'No line is ever pushed past the band’s max out / max in, so nothing bends into the other frame assets (a curve stays inside its points, so it stays inside too)', MZ.inside !== false, (v) => { MZ.inside = v; }),
         ck('Only lines that reach the end', 'Bend only the lines that run into the end (the ones that join); lines that stop before it stay as drawn', MZ.edgeOnly, (v) => { MZ.edgeOnly = v; }), score,
         row(sb('Find ones that work', 'Try many curves and effects on this art and list them by how well the ends meet (seam) and how little they bend', mzFind),
           sb('Save as preset…', 'Keep these settings to try on other art (in this browser)', () => { const nm = prompt('Name for this merge', 'My merge'); if (!nm) return; let L = []; try { L = JSON.parse(localStorage.getItem('abdcraft-merge') || '[]'); } catch (e) { /* none */ } L = L.filter((x) => x.name !== nm); L.push({ name: nm, s: clone(MZ.s), fx: clone(MZ.fx), lv: MZ.lv, edgeOnly: MZ.edgeOnly, link: MZ.link }); localStorage.setItem('abdcraft-merge', JSON.stringify(L)); status.textContent = `Saved the merge “${nm}”: it is in Find ones that work`; }),
