@@ -9,7 +9,7 @@
   'use strict';
   if (!window.ABD || typeof path !== 'function') return;
   const KEY = 'abdcraft-points';
-  const O = Object.assign({ on: false, sym: true }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })());
+  const O = Object.assign({ on: false, sym: true, home: true, snap: true }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })());
   const keepO = () => localStorage.setItem(KEY, JSON.stringify(O));
   const nodes = () => { if (!S.nodes || typeof S.nodes !== 'object') S.nodes = {}; S.nodes.mv = S.nodes.mv || {}; S.nodes.add = S.nodes.add || []; return S.nodes; };
   const uid = () => Math.random().toString(36).slice(2, 9);
@@ -21,6 +21,13 @@
 
   // where everything is, as drawn (inside fitted, like the engine)
   const geo = (W, H) => fitted(() => { const r = frame(W, H, 0); return { r, w: r.x1 - r.x0, h: r.y1 - r.y0, Q: path(r) }; });
+  // HOME (start) positions: where the settings put every point — the 16 with nothing moved, added points on their straight line
+  function homeQ(W, H) {
+    const N = S.nodes; if (!N) return geo(W, H).Q;
+    try { S.nodes = { add: (N.add || []).map((a) => ({ ...a, fx: 0, fy: 0 })) }; return geo(W, H).Q; } finally { S.nodes = N; }
+  }
+  const keyOf = (q) => (q.k === 'p' ? 'p:' + q.id : 'j:' + q.j);
+  let snapAt = null;   // where the drag snapped, for the marker
   function nameOf(q, Q) {
     if (q.k === 'p') return 'Added point ' + (Q.filter((x) => x.k === 'p').indexOf(q) + 1);
     let n = 0; for (const x of Q) { if (x.k === q.k) n++; if (x === q) break; }
@@ -85,13 +92,24 @@
     e.preventDefault(); picked = q.k === 'p' ? { id: q.id } : { j: q.j };
     if (typeof cur === 'number') cur = -1; if (window.ABD_text && ABD_text.picked >= 0) ABD_text.pick(-1);
     const g = geo(p.W, p.H), N = nodes(), a = q.k === 'p' ? N.add.find((x) => x.id === q.id) : null, m0 = a ? [a.fx || 0, a.fy || 0] : (N.mv[q.j] || [0, 0]).slice();
-    drag = { x0: p.x, y0: p.y, m0, w: g.w, h: g.h, alone: e.altKey, moved: false };
+    // base: where the point sits with no move of its own (its move is base + m × frame size)
+    const HQ = homeQ(p.W, p.H), own = HQ.find((h) => keyOf(h) === keyOf(q));
+    drag = { x0: p.x, y0: p.y, m0, w: g.w, h: g.h, alone: e.altKey, moved: false, bx: q.x - m0[0] * g.w, by: q.y - m0[1] * g.h, HQ, own, r: 9 / p.k };
     const mv = (ev) => { const pp = toPage(ev); let dx = (pp.x - drag.x0) / drag.w, dy = (pp.y - drag.y0) / drag.h;
       if (ev.shiftKey) { if (Math.abs(dx * drag.w) > Math.abs(dy * drag.h)) dy = 0; else dx = 0; }   // Shift: straight across or down
+      // snap to HOME positions (Ctrl held: no snapping): a home point, else in line with this point's own home across or down
+      snapAt = null;
+      if (O.snap && !ev.ctrlKey) {
+        let x = drag.bx + (drag.m0[0] + dx) * drag.w, y = drag.by + (drag.m0[1] + dy) * drag.h, best = null;
+        drag.HQ.forEach((h) => { const d = Math.hypot(h.x - x, h.y - y); if (d < drag.r && (!best || d < best.d)) best = { d, h }; });
+        if (best) { x = best.h.x; y = best.h.y; snapAt = { x, y, kind: 'pt' }; }
+        else if (drag.own) { if (Math.abs(x - drag.own.x) < drag.r) { x = drag.own.x; snapAt = { x, y, kind: 'v' }; } if (Math.abs(y - drag.own.y) < drag.r) { y = drag.own.y; snapAt = { x, y, kind: snapAt ? 'pt' : 'h' }; } }
+        if (snapAt) { dx = (x - drag.bx) / drag.w - drag.m0[0]; dy = (y - drag.by) / drag.h - drag.m0[1]; }
+      }
       if (!drag.moved) { snap(); drag.moved = true; }
       if (picked.id) setAdded(picked.id, drag.m0[0] + dx, drag.m0[1] + dy, drag.alone); else setMove(picked.j, drag.m0[0] + dx, drag.m0[1] + dy, drag.alone);
       draw(); };
-    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (drag && drag.moved) refresh(); else { draw(); ABD.update(); } drag = null; };
+    const up = () => { snapAt = null; removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (drag && drag.moved) refresh(); else { draw(); ABD.update(); } drag = null; };
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
     draw(); ABD.update(); return true;
   };
@@ -105,6 +123,8 @@
         { label: 'Reset only this one (not its mirrors)', dis: !moved || !O.sym, act: () => resetOne(sel, true) },
         ...(q.k === 'p' ? [{ label: O.sym ? 'Delete this point (and its mirrors)' : 'Delete this point', act: () => delAdded(q.id, false) }, { label: 'Delete only this one', dis: !O.sym, act: () => delAdded(q.id, true) }] : []),
         { label: (O.sym ? '✓ ' : '') + 'Symmetric (mirror moves)', act: () => { O.sym = !O.sym; keepO(); ABD.update(); } },
+        { label: (O.home ? '✓ ' : '') + 'Show home points', act: () => { O.home = !O.home; keepO(); draw(); } },
+        { label: (O.snap ? '✓ ' : '') + 'Snap to home', act: () => { O.snap = !O.snap; keepO(); } },
         { label: 'Reset all points', dis: !changed(), act: resetAll },
         { label: O.on ? 'Stop editing points' : 'Edit points', act: () => toggle() }];
     }
@@ -130,8 +150,18 @@
   const prevOverlay = window.ABD_overlay;
   window.ABD_overlay = (W, H) => {
     let o = prevOverlay ? prevOverlay(W, H) : '';
-    if (!O.on) return o;
+    if (!O.on && !(O.home && changed())) return o;
     const k = $('#paper').getBoundingClientRect().width / W || 1, u = 1 / k, g = geo(W, H);
+    if (O.home) {   // HOME positions: hollow dashed ghosts; a thin line to where a moved point is now
+      const HQ = homeQ(W, H), now = new Map(g.Q.map((q) => [keyOf(q), q]));
+      HQ.forEach((h) => { const c = COL[h.k], s = 5.5 * u, q = now.get(keyOf(h)), moved = q && Math.hypot(q.x - h.x, q.y - h.y) > 0.5 * u;
+        if (moved) o += `<line x1="${h.x}" y1="${h.y}" x2="${q.x}" y2="${q.y}" stroke="${c}" stroke-opacity=".5" stroke-width="${u}" stroke-dasharray="${2 * u} ${2 * u}"/>`;
+        if (moved || O.on) o += `<circle cx="${h.x}" cy="${h.y}" r="${s}" fill="none" stroke="${c}" stroke-opacity="${moved ? 0.8 : 0.35}" stroke-width="${u}" stroke-dasharray="${1.6 * u} ${1.4 * u}"/><path d="M${h.x - s * 0.5} ${h.y}H${h.x + s * 0.5}M${h.x} ${h.y - s * 0.5}V${h.y + s * 0.5}" stroke="${c}" stroke-opacity=".5" stroke-width="${u}"/>`; });
+      if (!O.on) return o;
+    }
+    if (snapAt) { const s = 9 * u, c = '#0e7490';
+      o += snapAt.kind === 'pt' ? `<circle cx="${snapAt.x}" cy="${snapAt.y}" r="${s}" fill="none" stroke="${c}" stroke-width="${1.5 * u}"/>` : snapAt.kind === 'v' ? `<line x1="${snapAt.x}" y1="0" x2="${snapAt.x}" y2="${H}" stroke="${c}" stroke-width="${u}" stroke-dasharray="${4 * u} ${3 * u}"/>` : `<line x1="0" y1="${snapAt.y}" x2="${W}" y2="${snapAt.y}" stroke="${c}" stroke-width="${u}" stroke-dasharray="${4 * u} ${3 * u}"/>`;
+      o += `<text x="${snapAt.x + 11 * u}" y="${snapAt.y + 14 * u}" font-size="${10 * u}" font-family="system-ui" font-weight="700" fill="${c}" stroke="#fff" stroke-width="${3 * u}" paint-order="stroke">home</text>`; }
     o += `<path d="M${g.Q.map((q) => `${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join('L')}Z" fill="none" stroke="#d9480f" stroke-opacity=".55" stroke-width="${u}" stroke-dasharray="${3 * u} ${3 * u}"/>`;
     g.Q.forEach((q) => {
       const on = same(picked, q), s = (on ? 6 : q.k === 'p' ? 3.6 : 4.6) * u, c = COL[q.k], fill = on ? c : '#fff', sw = (on ? 1.6 : 1.2) * u;
@@ -145,11 +175,15 @@
 
   // ---------------------------------------------------------------- commands, ribbon
   function toggle() { O.on = !O.on; keepO(); if (!O.on) picked = null; draw(); ABD.update(); }
+  if (ABD.icons && !ABD.icons.target) ABD.icons.target = 'M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16M12 9v6M9 12h6';
+  if (ABD.icons && !ABD.icons.magnet) ABD.icons.magnet = 'M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4zM6 8h4M14 8h4';
   if (ABD.icons && !ABD.icons.nodes) ABD.icons.nodes = 'M4 6h3v3H4zM17 6h3v3h-3zM10.5 15.5h3v3h-3zM7 7.5l3.5 8.5M17 7.5l-3.5 8.5';
   ABD.addCmd('pt.edit', { l: 'Edit points', i: 'nodes', key: 'P', tip: 'Show the outline’s points: drag them to reshape the border, right-click the outline to add one', run: toggle, on: () => O.on });
   ABD.addCmd('pt.sym', { l: 'Symmetric', i: 'flow', tip: 'Moving or adding a point does the same to its mirror points (Alt: only this one)', run: () => { O.sym = !O.sym; keepO(); ABD.update(); }, on: () => O.sym });
+  ABD.addCmd('pt.home', { l: 'Home points', i: 'target', tip: 'Show each point’s HOME (start) position — where the settings put it — as a dashed ghost, with a line to where a moved point is now', run: () => { O.home = !O.home; keepO(); draw(); ABD.update(); }, on: () => O.home });
+  ABD.addCmd('pt.snap', { l: 'Snap to home', i: 'magnet', tip: 'While dragging, a point snaps onto HOME positions and lines up with its own home across or down (hold Ctrl to drag freely)', run: () => { O.snap = !O.snap; keepO(); ABD.update(); }, on: () => O.snap });
   ABD.addCmd('pt.reset', { l: 'Reset points', i: 'reset', tip: 'Every point back to where the settings put it; added points taken out', run: resetAll, dis: () => !changed() });
-  ABD.addTab('points', 'Points', [['Points', ['pt.edit:big', 'pt.sym', 'pt.reset']]], 'border');
+  ABD.addTab('points', 'Points', [['Points', ['pt.edit:big', 'pt.sym', 'pt.reset']], ['Home', ['pt.home', 'pt.snap']]], 'border');
   ABD.addMenuItem('Format', 'pt.edit');
   window.ABD_points = { get picked() { return picked; }, pickedPos, get on() { return O.on; }, toggle, addAt };
 })();
