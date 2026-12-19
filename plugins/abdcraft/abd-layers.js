@@ -8,7 +8,7 @@
   'use strict';
   const box = document.getElementById('p-layers'); if (!box || !window.ABD) return;
   const E = (t, a = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(a)) { if (v == null || v === false) continue; if (n.startsWith('on')) e[n] = v; else if (n === 'style') e.style.cssText = v; else e.setAttribute(n, v === true ? '' : v); } k.flat(9).forEach((c) => c != null && c !== false && e.append(c.nodeType ? c : document.createTextNode(c))); return e; };
-  const BORDER = { ink: ['Drawing', 'Pen, pencil and highlighter strokes (Draw ribbon)', 'pen'], pieces: ['Border style', 'Art Deco, Greek, Nouveau, Baroque, Filigree, Victorian… drawn from the corners and segments (Segments tab)', 'pieces'], spots: ['Spot pictures', 'The pictures on the 16 anchor points', 'spots'], flow: ['Flowing pictures', 'The pictures flowing along the border', 'flow'], lines: ['Border lines', 'The border’s lines and shape', 'lines'], paper: ['Paper', 'The white page under everything (hidden: see-through when saved as PNG or SVG)', 'page'] };
+  const BORDER = { ink: ['Drawing', 'Pen, pencil and highlighter strokes (Draw ribbon)', 'pen'], pieces: ['Border segments', 'The border style’s segments and every frame layer (Anchor points › Segments). Under the corners by default: drag to change', 'pieces'], corners: ['Border corners', 'The border style’s corners and welds. Over the segments by default (corners are the top blend): drag to change', 'pieces'], spots: ['Spot pictures', 'The pictures on the 16 anchor points', 'spots'], flow: ['Flowing pictures', 'The pictures flowing along the border', 'flow'], lines: ['Border lines', 'The border’s lines and shape', 'lines'], paper: ['Paper', 'The white page under everything (hidden: see-through when saved as PNG or SVG)', 'page'] };
   const BLENDS = [['normal', 'Normal'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay'], ['darken', 'Darken'], ['lighten', 'Lighten'], ['color-burn', 'Colour burn'], ['color-dodge', 'Colour dodge'], ['difference', 'Difference'], ['luminosity', 'Luminosity']];
   const lay = () => { if (!S.lay || typeof S.lay !== 'object') S.lay = { order: [], p: {} }; S.lay.order = S.lay.order || []; S.lay.p = S.lay.p || {}; return S.lay; };
   const uid = () => Math.random().toString(36).slice(2, 9);
@@ -16,11 +16,11 @@
   function ids() { const seen = new Set(); [S.stk, S.txt || []].forEach((l) => l.forEach((t) => { if (!t.lid || seen.has(t.lid)) t.lid = uid(); seen.add(t.lid); })); }
   // the layers now, top first: known ones keep their place, new ones go on top (as in Photoshop)
   function order() {
-    ids(); const L = lay(), have = [...(S.txt || []).map((t) => 'txt:' + t.lid), ...S.stk.map((t) => 'stk:' + t.lid), ...(S.pl || []).map((l) => 'pnt:' + l.lid), ...(S.ink && S.ink.some((s) => !s.L) ? ['ink'] : []), ...(window.ABD_styles && ABD_styles.any() ? ['pieces'] : []), 'spots', 'flow', 'lines', 'paper'];
+    ids(); const L = lay(), have = [...(S.txt || []).map((t) => 'txt:' + t.lid), ...S.stk.map((t) => 'stk:' + t.lid), ...(S.pl || []).map((l) => 'pnt:' + l.lid), ...(S.ink && S.ink.some((s) => !s.L) ? ['ink'] : []), ...(window.ABD_styles && ABD_styles.any() ? ['corners', 'pieces'] : []), 'spots', 'flow', 'lines', 'paper'];
     const set = new Set(have), kept = L.order.filter((k) => set.has(k)), fresh = have.filter((k) => !kept.includes(k));
     const items = fresh.filter((k) => k.includes(':')), fixed = fresh.filter((k) => !k.includes(':'));
     let o = [...items, ...kept];
-    fixed.forEach((k) => { const FX = ['ink', 'spots', 'flow', 'pieces', 'lines', 'paper'], at = FX.indexOf(k), after = o.findIndex((x) => FX.indexOf(x) > at); o.splice(after < 0 ? o.length : after, 0, k); });
+    fixed.forEach((k) => { const FX = ['ink', 'spots', 'flow', 'corners', 'pieces', 'lines', 'paper'], at = FX.indexOf(k), after = o.findIndex((x) => FX.indexOf(x) > at); o.splice(after < 0 ? o.length : after, 0, k); });
     L.order = o; return o;
   }
   const P = (k) => lay().p[k] || {};
@@ -37,7 +37,8 @@
       let s = '';
       if (k === 'paper') s = `<rect width="${W}" height="${H}" fill="#fff"/>`;
       else if (k === 'lines' && window.ABD_styles && ABD_styles.replaces()) continue;   // a border style in its place
-      else if (k === 'pieces') s = window.ABD_styles ? ABD_styles.svg(W, H) : '';
+      else if (k === 'pieces') s = window.ABD_styles ? ABD_styles.svg(W, H, (o.includes('corners') ? 'segs' : undefined)) : '';
+      else if (k === 'corners') s = window.ABD_styles ? ABD_styles.svg(W, H, 'corners') : '';
       else if (k === 'lines' || k === 'flow' || k === 'spots') s = parts[k] || '';
       else if (k === 'ink') s = window.ABD_ink ? ABD_ink.svg(screen) : '';
       else { const f = find(k); if (!f) continue; s = f.kind === 'pnt' ? (window.ABD_ink ? ABD_ink.svg(screen, f.t.lid) : '') : f.kind === 'stk' ? parts.stk(f.i) : (window.ABD_text ? ABD_text.one(f.i, W, H) : ''); }

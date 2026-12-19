@@ -142,26 +142,31 @@
       S.pcs = { style: 'none', replace: true, seg: l.seg || (keep.pcs && (keep.pcs.seg || keep.pcs.style)) || 'none', corner: 'none', by: l.by || {} }; S.pcx = l.pcx;
       return fn(); } finally { lyTag = ''; Object.assign(S, keep); if (keep.pc === undefined) delete S.pc; if (keep.pcs === undefined) delete S.pcs; if (keep.pcx === undefined) delete S.pcx; } }
   const layers = () => (Array.isArray(S.pcl) ? S.pcl : []);
-  function layerSvg(l, W, H) { if (l.hide) return ''; return withLayer(l, () => { const o = frame(W, H, true); return o ? `<g data-layer="${l.id}">${o}</g>` : ''; }); }
-  function svg(W, H) { DONE = new Set(); try { return svg0(W, H); } finally { DONE = null; } }
-  function svg0(W, H) {
+  function layerSvg(l, W, H) { if (l.hide) return ''; return withLayer(l, () => { const o = frame(W, H, 'segs'); return o ? `<g data-layer="${l.id}">${o}</g>` : ''; }); }
+  // part: 'segs' = every ring of segments (layers behind, the frame's, layers in front), 'corners' = the corners and welds,
+  // none = both. The page draws them as two layers (Layers panel: Border corners over Border segments, the default a frame reads by)
+  function svg(W, H, part) { DONE = new Set(); try { return svg0(W, H, part); } finally { DONE = null; } }
+  function svg0(W, H, part) {
     syncDefs(); if (!window.ABD_pieces || !(anyStyle() || layers().some((l) => !l.hide))) return '';
-    const L = layers(), back = L.filter((l) => !l.front).map((l) => layerSvg(l, W, H)).join(''), front = L.filter((l) => l.front).map((l) => layerSvg(l, W, H)).join('');
-    return back + (anyStyle() ? frame(W, H, false) : '') + front; }
-  function frame(W, H, segsOnly) {
+    let o = '';
+    if (part !== 'corners') { const L = layers(); o += L.filter((l) => !l.front).map((l) => layerSvg(l, W, H)).join('') + (anyStyle() ? frame(W, H, 'segs') : '') + L.filter((l) => l.front).map((l) => layerSvg(l, W, H)).join(''); }
+    if (part !== 'segs' && anyStyle()) o += frame(W, H, 'corners');
+    return o; }
+  function frame(W, H, mode) {
     const G = ABD_pieces.geo(W, H), J = ABD_pieces.set;
     const one = (pc) => { const sty = ST[styleOf(pc)]; if (!sty) return ''; const o = xf(pc, piece(sty, pc)); if (!o) return ''; return `<g data-pc="${lyTag}${pc.id}">${pc.fade && pc.kind === 'corner' ? fadeOver(pc, o) : o}</g>`; };   // tagged: a click on its ink finds it
     // segments first, corners on top (a fading corner lies over the segment it meets)
     // under: each side's segments are cut in a mitre at the page's corners, so the sides make a frame even with no corner design
     let segs = '';
-    if (S.pc && S.pc.under === false) { segs = G.filter((p) => p.kind !== 'corner').map(one).join(''); /* segments stop at the corners */ } else {
+    if (mode === 'corners') { /* corners only */ } else if (S.pc && S.pc.under === false) { segs = G.filter((p) => p.kind !== 'corner').map(one).join(''); /* segments stop at the corners */ } else {
       // the mitre: through each corner's outer point at 45°, so it stays true when a side is moved on its own (Settings › Frame)
       const h = Math.min(W, H) / 2, Q = Object.fromEntries(G.filter((p) => p.kind === 'corner').map((p) => [p.id, p.B.mo])), O = { tl: [-1, -1], tr: [1, -1], br: [1, 1], bl: [-1, 1] };
       const quad = (a, b) => [[Q[a][0] + O[a][0] * 300, Q[a][1] + O[a][1] * 300], [Q[b][0] + O[b][0] * 300, Q[b][1] + O[b][1] * 300], [Q[b][0] - O[b][0] * h, Q[b][1] - O[b][1] * h], [Q[a][0] - O[a][0] * h, Q[a][1] - O[a][1] * h]];
       const T = { top: quad('tl', 'tr'), right: quad('tr', 'br'), bottom: quad('br', 'bl'), left: quad('bl', 'tl') }, out = (P) => P;
       segs = Object.keys(T).map((sd) => { const id = 'abm-' + sd + (++fadeN % 1e6); const body = G.filter((p) => p.kind !== 'corner' && p.side === sd).map(one).join(''); if (!body) return '';
         return `<defs><clipPath id="${id}" clipPathUnits="userSpaceOnUse"><polygon points="${out(T[sd]).map(xy).join(' ')}"/></clipPath></defs><g clip-path="url(#${id})">${body}</g>`; }).join(''); }
-    return segsOnly ? segs : segs + G.filter((p) => p.kind === 'corner').map(one).join('') + (J.weld.on ? welds(G, J.weld) : '');
+    const cor = () => G.filter((p) => p.kind === 'corner').map(one).join('') + (J.weld.on ? welds(G, J.weld) : '');
+    return mode === 'segs' ? segs : mode === 'corners' ? cor() : segs + cor();
   }
   // a piece changed by hand (S.pcx[id] = { fx, fy: flipped, rot: turned 90° steps, k: size % −100…100, 0 = HOME }), on top of the
   // automatic mirroring: for a corner (or a segment) that should differ on purpose. Turned/flipped about the piece's own middle.
@@ -526,7 +531,7 @@
   // built when its tab is shown, and again when anything changes while it shows
   ABD.onUpdate(segHome);
   setTimeout(() => { const h = document.getElementById('p-seg'); if (!h) return; const mo = new MutationObserver(() => segHome()); for (let e = h; e && e !== document.body; e = e.parentElement) mo.observe(e, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] }); segHome(); let was = homeOn(); new MutationObserver(() => { const on = homeOn(); if (on !== was) { was = on; if (selP !== 'all') draw(); } }).observe(h.parentElement, { attributes: true, subtree: true, attributeFilter: ['style', 'class', 'hidden'] }); }, 300);
-  window.ABD_styles = { slots, pickPiece, svg, list: () => LIST.map((x) => x[0]), get style() { return pcs().style; }, replaces: () => anyStyle() && pcs().replace, any: () => anyStyle(),
+  window.ABD_styles = { slots, pickPiece, svg, list: () => LIST.map((x) => x[0]), get style() { return pcs().style; }, replaces: () => anyStyle() && pcs().replace, any: () => anyStyle() || layers().some((l) => !l.hide && l.seg && l.seg !== 'none'),
     // for the maker: the library, a preview of a design on a real piece, and putting it to use
     lib: () => LIB, CAN,
     save: (def) => { LIB[def.id] = def; keepLib(); register(def); if (S.pcd && S.pcd[def.id]) { S.pcd = { ...S.pcd, [def.id]: def }; } libKey = ''; refresh(); },
