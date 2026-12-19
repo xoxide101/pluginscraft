@@ -69,6 +69,8 @@
     'pn.pictures': { l: 'Pictures panel', i: 'panel', tip: 'Show or shrink the Pictures panel', run: () => togglePanel('pictures'), on: () => panelOpen('pictures') },
     'pn.reset': { l: 'Panels back to where they started', i: 'reset', tip: 'Every panel back to its own side, open', run: () => P_ && P_.reset() },
     'ribbon': { l: 'Show the ribbon', i: 'panel', tip: 'Show or hide the ribbon (double-click a ribbon tab does the same)', run: () => { UI.collapsed = !UI.collapsed; keepUI(); paintRibbon(); }, on: () => !UI.collapsed },
+    'view.preview': { l: 'Preview: hide all lines', i: 'eye', key: '\\', tip: 'Preview: see the page as it prints (WYSIWYG): every guide, measurement, anchor, zone and selection line hidden. Click again to bring them back', on: () => !!window.ABD_preview,
+      run: () => { window.ABD_preview = !window.ABD_preview; document.body.classList.toggle('abd-preview', window.ABD_preview); if (typeof draw === 'function') draw(); } },
     'search': { l: 'Search commands', i: 'search', key: 'Alt+Q', tip: 'Find any command by name', run: () => sIn.focus() },
     'help.keys': { l: 'Keyboard shortcuts', i: 'keys', tip: 'The keys ABDCraft knows', run: () => showKeys() },
     'help.about': { l: 'About ABDCraft', i: 'help', tip: 'Art Border Design Craft', run: () => alert('ABDCraft – Art Border Design Craft\n\nParametric borders at full DPI (150 to 2400).\nEverything is kept in this browser as you work.') },
@@ -163,7 +165,10 @@
   #p-design h1 { display: none; }
   #stage .dread { display: none; }
   #stage { grid-template-rows: minmax(0, 1fr) !important; }`;
-  document.head.append(E('style', {}, css));
+  document.head.append(E('style', {}, css + `
+  .atb .pvtop { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid rgba(255,255,255,.35); background: transparent; color: #fff; font: 600 12px system-ui, "Segoe UI", sans-serif; cursor: pointer; }
+  .atb .pvtop:hover { background: rgba(255,255,255,.14); }
+  .atb .pvtop.on, #abd-status .abd-pv.on { background: #ffd43b; color: #1d2330; border-color: #ffd43b; }`));
 
   // ---- the heading bar
   const qb = (id) => { const c = CMD[id]; return E('button', { type: 'button', title: c.tip + (c.key ? ` (${c.key})` : ''), 'aria-label': c.l, html: ico(c.i, 16), onclick: () => run(id) }); };
@@ -171,11 +176,15 @@
   const sRes = E('div', { class: 'res', hidden: '' });
   const ttl = E('div', { class: 'ttl' });
   const dpiChip = E('button', { class: 'chip', type: 'button', title: 'The design’s DPI: click to change it (in the status bar)', onclick: () => { const d = document.querySelector('#abd-status .dbar select'); if (d) { d.focus(); if (d.showPicker) try { d.showPicker(); } catch { /* needs a click */ } } } });
+  // Preview (WYSIWYG): one click hides every line that never prints, again brings them back; beside the search and in the status bar
+  const pvBtn = (cls) => { const b = E('button', { type: 'button', class: cls + ' abd-pv', title: 'Preview: see the page as it prints, every guide and line hidden (\\). Click again to show them', 'aria-label': 'Preview: hide all lines', onclick: () => run('view.preview') });
+    b.innerHTML = ico('eye', 15) + '<span>Preview</span>'; return b; };
+  const pvTop = pvBtn('pvtop');
   const tb = E('div', { class: 'atb' },
     E('span', { class: 'mark', title: 'ABDCraft – Art Border Design Craft' }, 'ABD'),
     E('div', { class: 'q' }, qb('undo'), qb('redo'), qb('save.svg'), qb('save.png'), qb('save.pdf')), E('span', { class: 'sep' }),
     ttl, E('span', { class: 'sp' }),
-    E('div', { class: 'asrch' }, E('span', { class: 'si', html: ico('search', 16) }), sIn, E('kbd', {}, 'Alt+Q'), sRes),
+    E('div', { class: 'asrch' }, E('span', { class: 'si', html: ico('search', 16) }), sIn, E('kbd', {}, 'Alt+Q'), sRes), pvTop,
     E('span', { class: 'sp' }), dpiChip, qb('help.keys'));
 
   // ---- the menu bar + the ribbon tabs
@@ -257,10 +266,11 @@
   // the page, like Office's status bar: paper, turned, DPI, units, size; then the pointer; then guides, Info and zoom
   const pSel = E('select', { class: 'ssel', title: 'The paper', 'aria-label': 'Paper', onchange: () => run('paper.' + pSel.value) }, Object.keys(PAPERS).map((k) => E('option', { value: k }, PAPER_NAMES[k] || k)));
   const oBtn = E('button', { type: 'button', class: 'sbtn', title: 'Portrait or landscape: click to turn the page', onclick: () => run(S.orient === 'landscape' ? 'orient.portrait' : 'orient.landscape') });
+  const pvBot = pvBtn('sbtn');
   const gBtn = E('button', { type: 'button', class: 'sbtn', title: 'Guides & measurements on the page (Ctrl+;)', onclick: () => run('m.show') });
   const iBtn = E('button', { type: 'button', class: 'sbtn', title: 'The Info panel: anchor points, object, page, what is shown', onclick: () => run('pn.info') });
   st.paper = E('span', { class: 'spg' }, pSel, oBtn);
-  const status = E('footer', { id: 'abd-status' }, st.name, st.paper, st.dpi, E('span', { class: 'sp' }), st.ptr, E('span', { class: 'sp' }), gBtn, iBtn,
+  const status = E('footer', { id: 'abd-status' }, st.name, st.paper, st.dpi, E('span', { class: 'sp' }), st.ptr, E('span', { class: 'sp' }), pvBot, gBtn, iBtn,
     E('button', { type: 'button', title: 'Zoom out (Ctrl+−)', onclick: () => run('z.out') }, '−'), zr, E('button', { type: 'button', title: 'Zoom in (Ctrl+=)', onclick: () => run('z.in') }, '+'), zp,
     E('button', { type: 'button', title: 'Fit the page (Ctrl+0)', onclick: () => run('z.fit') }, 'Fit'));
 
@@ -277,6 +287,7 @@
     document.title = nm + ' – ABDCraft';
     st.name.textContent = nm; pSel.value = S.paper; const land = S.orient === 'landscape'; oBtn.innerHTML = `<svg width="${land ? 16 : 12}" height="${land ? 12 : 16}" viewBox="0 0 ${land ? 16 : 12} ${land ? 12 : 16}"><rect x="1" y="1" width="${land ? 14 : 10}" height="${land ? 10 : 14}" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span>${land ? 'Landscape' : 'Portrait'}</span>`;
     gBtn.classList.toggle('on', !!(CMD['m.show'] && CMD['m.show'].on()));
+    for (const b of [pvTop, pvBot]) { b.classList.toggle('on', !!window.ABD_preview); b.setAttribute('aria-pressed', String(!!window.ABD_preview)); }
     const inf = V() ? V().info() : ''; const px = (inf.match(/[\d,]+ × [\d,]+ px/) || [''])[0];
     st.dpi.textContent = px; dpiChip.textContent = `${V() ? V().dpi : 300} DPI`;
     if (V()) { const k = V().k; zr.value = toR(k); zp.textContent = Math.round(k * 100) + '%'; }

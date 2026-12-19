@@ -103,10 +103,10 @@
   .tab[aria-selected="true"] { box-shadow: inset 0 3px 0 var(--tab-hue); background: color-mix(in srgb, var(--tab-hue) 6%, #fff); }
   .tabbox { border: 1px solid #c9cedb; border-top: 0; border-radius: 0 0 8px 8px; padding: 6px 8px 8px; }
   .pane { display: none; } .pane.on { display: block; }
-  .find { display: flex; align-items: center; gap: 6px; margin-top: 8px; border: 1.5px solid #9db3e8; border-radius: 8px; padding: 2px 8px; background: #fff; }
+  .find { display: flex; align-items: center; gap: 5px; margin-top: 6px; border: 1.5px solid #9db3e8; border-radius: 7px; padding: 1px 7px; background: #fff; }
   .find:focus-within { border-color: #2453c7; box-shadow: 0 0 0 2px rgba(36, 83, 199, .15); }
   .find svg { flex: none; }
-  .find input[type=search] { border: 0; padding: 5px 0; outline: none; }
+  .find input[type=search] { border: 0; padding: 3px 0; outline: none; font-size: 12.5px; }
   .found { font-size: 10.5px; color: var(--muted); margin: 2px 0 0 2px; }
   .fitnote { font-size: 11px; color: #2453c7; margin: 4px 0 0; min-height: 0; }
   .fitnote.warn { color: #b3261e; }
@@ -775,7 +775,7 @@ const svgOf = (id) => `<svg viewBox="0 0 24 24">${S.bw ? lineArt(ICONS[id][1]) :
 function buildPicker() {
   const k = $('#pick'); k.innerHTML = '';
   const q = el('input', { type: 'search', id: 'findPic', placeholder: 'Search pictures: cake, car, pumpkin…', value: pickQ, 'aria-label': 'Search pictures', oninput: () => { pickQ = q.value; fillGrid(); } });
-  const lens = el('span', {}); lens.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2453c7" stroke-width="2.4" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/></svg>';
+  const lens = el('span', {}); lens.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#2453c7" stroke-width="2.4" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/></svg>';
   const tab = (key, label) => el('button', { class: 'tab', role: 'tab', 'data-tab': key, id: 'tab-' + key, 'aria-selected': String(pickTab === key), onclick: () => setTab(key) }, label);
   const c = el('select', { 'aria-label': 'Group', onchange: () => { pickCat = c.value; fillGrid(); } }, el('option', { value: '*all' }, `All groups (${Object.keys(ICONS).length})`),
     CATS.map((g) => el('option', { value: g, ...(pickCat === g ? { selected: '' } : {}) }, `${g} (${Object.keys(ICONS).filter((x) => CAT[x] === g).length})`)));
@@ -788,7 +788,7 @@ function buildPicker() {
     el('div', { class: 'find' }, lens, q), el('div', { class: 'found', id: 'found' }), el('label', {}, c),
     el('div', { class: 'row', style: 'gap:6px;margin-top:6px;flex-wrap:wrap' },
       HOST && HOST.clipart ? el('button', { class: 'btn', title: 'A picture from the clip-art library (the clip-art server, or this browser’s): kept in this design', onclick: () => HOST.clipart((file, name) => addOwn(file, name)) }, '+ Clip art…') : null,
-      el('button', { class: 'btn', title: 'A picture file from this computer: kept in this design', onclick: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => i.files[0] && addOwn(i.files[0]); i.click(); } }, '+ Picture file…'))),
+      el('button', { class: 'btn', title: 'A picture file from this computer: kept in this design', onclick: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => i.files[0] && addOwn(i.files[0]); i.click(); } }, (() => { const ic = el('span', { style: 'display:inline-flex;vertical-align:-3px;margin-right:5px' }); ic.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2453c7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="13" rx="2"/><circle cx="8" cy="9" r="1.6"/><path d="M3 15l4-4 3 3 2-2 5 5"/><path d="M19.5 13v8M15.5 17h8"/></svg>'; return ic; })(), 'Picture file…'))),
   el('div', { class: 'grid', id: 'grid' }));
   // two panels: the anchor points (spots, flowing along, placed) and the pictures to put on them
   const hd = k.querySelector('.hd'), an = $('#anchors');
@@ -1044,6 +1044,7 @@ addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !inField) { e.preventDefault(); undo(); return; }
   if (e.key === 'Escape' && pickSpot >= 0) { pickSpot = -1; fillMap(); return; }
   if (e.key === '/' && !inField) { e.preventDefault(); $('#findPic').focus(); return; }
+  if ((e.key === '\\' || e.code === 'Backslash') && !inField && !e.ctrlKey && !e.altKey && window.ABD) { e.preventDefault(); ABD.run ? ABD.run('view.preview') : null; return; }
   const t = S.stk[cur]; if (!t || inField) return;
   const [W, H] = size(), n = e.shiftKey ? 10 : 1; let did = true;
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); const i = cur, go = () => { snap(); S.stk.splice(i, 1); cur = -1; refresh(); }; askDel('this placed picture', go); return; }
@@ -1067,7 +1068,7 @@ function size() { const [a, b] = PAPERS[S.paper]; return S.orient === 'landscape
 function draw() {
   keepSoon();
   const [W, H] = size(), view = $('#view'), k = window.ABD_k ? ABD_k(W, H, view) : Math.min((view.clientWidth - 44) / W, (view.clientHeight - 44) / H);
-  const p = $('#paper'); p.style.width = W * k + 'px'; p.style.height = H * k + 'px'; p.innerHTML = drawSvg(W, H, true);
+  const p = $('#paper'); p.style.width = W * k + 'px'; p.style.height = H * k + 'px'; p.innerHTML = drawSvg(W, H, !window.ABD_preview);   // Preview: drawn as it prints, no lines that never print
   const n = $('#fitNote');
   if (n) { const f = fitted((t, fit) => fit), small = smallestPic();
     n.textContent = (S.use === 'free' ? '' : f < 0.999 ? `Shrunk to ${Math.round(f * 100)}% to fit inside ${S.room.toFixed(2)} in. ` : `Fits the ${S.room.toFixed(2)} in room. `) +
@@ -1146,5 +1147,6 @@ build(); buildPicker(); draw();
 <script src="abd-layers.js"></script>
 <script src="abd-points.js"></script>
 <script src="abd-wrap.js"></script>
+<script src="abd-info.js"></script>
 </body>
 </html>

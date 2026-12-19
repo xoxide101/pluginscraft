@@ -212,7 +212,7 @@
     sizeRow = row('Size', 'How big the PNG or JPG is', num, E('span', { style: 'color:#8a93a5' }, 'px'), E('label', { title: 'As big as it is on the page, at the design’s DPI', style: 'display:flex;align-items:center;gap:3px;color:#4b5366' }, E('input', { type: 'checkbox', ...(O.asPlaced ? { checked: true } : {}), onchange: (e) => { O.asPlaced = e.target.checked; keepO(); } }), 'as on page'));
     const bgRow = row('JPG paper', 'JPG has no see-through: this colour goes behind', E('input', { type: 'color', value: O.bg, oninput: (e) => { O.bg = e.target.value; keepO(); } }));
     const showRows = () => { sizeRow.style.display = O.fmt === 'svg' ? 'none' : 'flex'; bgRow.style.display = O.fmt === 'jpg' ? 'flex' : 'none'; };
-    box.append(H('Export selected'), E('div', { style: 'font-size:11px;color:#8a93a5;margin:-2px 0 4px' }, 'One thing, not the whole page: SVG, PNG and JPG all open in CorelDRAW.'),
+    box.append(H('Export selected'), E('div', { class: 'abd-note', style: 'font-size:11px;color:#8a93a5;margin:-2px 0 4px' }, 'One thing, not the whole page: SVG, PNG and JPG all open in CorelDRAW.'),
       row('What', 'The picture or text to export', selWrap),
       row('As', 'SVG: a vector, sharp at any size · PNG: a picture with see-through · JPG: a picture on a paper colour', seg('fmt', [['svg', 'SVG'], ['png', 'PNG'], ['jpg', 'JPG']], 'The file type', showRows)),
       sizeRow, bgRow,
