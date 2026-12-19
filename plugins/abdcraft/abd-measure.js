@@ -166,22 +166,23 @@
     if (sig === moSig && morphWrap.childNodes.length) { syncMorph(); return; } moSig = sig;   // the same rows: only the values move (a click in it is never lost)
     const hd = foldHd('morph', 'Morph', E('span', { class: 'n', title: many ? 'Typed values go to all the picked pictures' : '' }, many ? `${b.it.length} picked` : ''));
     if (!open) { morphWrap.replaceChildren(hd); return; }
-    const go = (k, v, final) => { if (!isFinite(v)) return; const o = { [k]: v }; if (!ramp || !many) { if (k === 'o0') o.o1 = v; if (k === 's0') o.s1 = v; } P.morph.set(o, final); syncMorph(); };
+    const go = (k, v, final) => { if (!isFinite(v)) return; v = Math.max(k[0] === 's' ? 5 : 0, Math.min(100, Math.max(-100, v)) + 100);   // shown −100…100, 0 = as it is; kept as % of now
+      const o = { [k]: v }; if (!ramp || !many) { if (k === 'o0') o.o1 = v; if (k === 's0') o.s1 = v; } P.morph.set(o, final); syncMorph(); };
     const num = (k, min, max, step, tip) => E('input', { type: 'number', 'data-m': k, min, max, step, title: tip, onchange: (e) => go(k, +e.target.value, true), onkeydown: (e) => { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); } });
     const rng2 = (k, min, max, step, tip) => E('input', { type: 'range', 'data-m': k, min, max, step, title: tip, oninput: (e) => go(k, +e.target.value, false), onchange: (e) => { go(k, +e.target.value, true); e.target.blur(); } });
     const row = (lab, tip, k0, k1, min, max, step) => [E('label', { title: tip }, lab),
       ramp && many ? E('div', { class: 'rp' }, num(k0, min, max, step, 'The first picked one'), E('i', {}, '→'), num(k1, min, max, step, 'The last picked one; the ones between go evenly')) : rng2(k0, min, max, step, tip),
       ramp && many ? E('span') : num(k0, min, max, step, tip)];
-    const kids = [...row('Offset %', 'How far from its anchor: 0 = on the anchor (a flowing picture: on the line), 100 = where it is now, 200 = twice as far', 'o0', 'o1', 0, 300, 5),
-      ...row('Size %', 'Its size against now: 100 = as it is', 's0', 's1', 10, 400, 5)];
+    const kids = [...row('Offset', 'Toward or away from its anchor: −100 = on the anchor (a flowing picture: on the line), 0 = where it is now, +100 = twice as far', 'o0', 'o1', -100, 100, 5),
+      ...row('Size', 'Smaller or bigger: −100 = as small as it goes, 0 = as it is, +100 = twice the size', 's0', 's1', -100, 100, 5)];
     const ctl = E('div', { class: 'full' });
     if (many) ctl.append(E('label', { title: 'Ramp: the first picked one gets the left value, the last the right, the ones between go evenly (in border order)' }, E('input', { type: 'checkbox', ...(ramp ? { checked: '' } : {}), onchange: (e) => { ramp = e.target.checked; moSig = ''; if (!ramp) P.morph.set({ o1: b.v.o0, s1: b.v.s0 }, true); morphPaint(); } }), ' Ramp first → last'));
     if (many && ramp) ctl.append(E('button', { type: 'button', title: 'Swap the first and last values', onclick: () => { const v = P.morph.base().v; P.morph.set({ o0: v.o1, o1: v.o0, s0: v.s1, s1: v.s0 }, true); syncMorph(); } }, '⇄ Swap'));
-    ctl.append(E('button', { type: 'button', title: 'Back to how they were when you picked them (100 %)', onclick: () => { P.morph.set({ o0: 100, o1: 100, s0: 100, s1: 100 }, true); syncMorph(); } }, '↺ 100 %'));
+    ctl.append(E('button', { type: 'button', title: 'Back to how they were when you picked them (0)', onclick: () => { P.morph.set({ o0: 100, o1: 100, s0: 100, s1: 100 }, true); syncMorph(); } }, '↺ 0'));
     morphWrap.replaceChildren(hd, E('div', { class: 'mo' }, ...kids, ctl)); syncMorph();
   }
   function syncMorph() { const P = window.ABD_points; if (!P || !P.morph || !P.sel.length) return; const v = P.morph.base().v;
-    morphWrap.querySelectorAll('[data-m]').forEach((i) => { if (document.activeElement === i && i.type === 'number') return; i.value = Math.round(v[i.dataset.m] * 10) / 10; }); }
+    morphWrap.querySelectorAll('[data-m]').forEach((i) => { if (document.activeElement === i && i.type === 'number') return; i.value = Math.max(-100, Math.round((v[i.dataset.m] - 100) * 10) / 10); }); }
   let lastText = '';
   function paint() {
     if (!box) return;
