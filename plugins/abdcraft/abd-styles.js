@@ -216,14 +216,25 @@
       <button data-act="home" title="One design for everything again: every piece’s own design and the corner/segment choices are cleared">Home (one design)</button></div></div>
       ${showC ? '<h4>Corners</h4>' + tiles('corner', pick && pick.kind === 'corner' ? pick : tl) : ''}${showS ? '<h4>Segments</h4>' + tiles('seg', pick && pick.kind !== 'corner' ? pick : sg) : ''}`;
     host.onclick = (e) => { const pg = e.target.closest('polygon[data-id]'), t = e.target.closest('.sgt'), a = e.target.closest('[data-act]');
-      if (pg) { selP = selP === pg.dataset.id ? 'all' : pg.dataset.id; segHome(); return; }
+      if (pg) { selP = selP === pg.dataset.id ? 'all' : pg.dataset.id; segHome(); draw(); return; }
       if (t) { assign(t.dataset.kind, t.dataset.v); return; }
-      if (a) { const A = a.dataset.act; if (A === 'all') { selP = 'all'; segHome(); } else if (A === 'same') { snap(); const Q = { ...pcs() }, by = { ...(Q.by || {}) }; delete by[selP]; Q.by = by; S.pcs = Q; refresh(); }
+      if (a) { const A = a.dataset.act; if (A === 'all') { selP = 'all'; segHome(); draw(); } else if (A === 'same') { snap(); const Q = { ...pcs() }, by = { ...(Q.by || {}) }; delete by[selP]; Q.by = by; S.pcs = Q; refresh(); }
         else { snap(); const Q = { ...pcs() }; if (Q.style === 'none') Q.style = Q.corner || Q.seg || 'none'; delete Q.corner; delete Q.seg; delete Q.by; S.pcs = Q; refresh(); } } };
   }
+  // on the page too, while the Segments home shows: the picked piece is outlined, and a click on a piece's band picks it
+  const homeOn = () => { const h = document.getElementById('p-seg'); return !!(h && h.offsetParent); };
+  const band4 = (pc) => { const s = pc.kind === 'corner' ? ['A', 'B', 'C'] : ['A', 'C']; return [...s.map((q) => pc[q].mo), ...s.slice().reverse().map((q) => pc[q].mi)]; };
+  const inside = (pt, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) c = !c; } return c; };
+  window.ABD_segPick = (p) => { if (!homeOn() || !window.ABD_pieces) return false;
+    const pc = ABD_pieces.geo(p.W, p.H).find((q) => inside([p.x, p.y], band4(q))); if (!pc) return false;
+    selP = selP === pc.id ? 'all' : pc.id; segHome(); draw(); return true; };
+  { const prev = window.ABD_overlay;
+    window.ABD_overlay = (W, H) => { let o = prev ? prev(W, H) : ''; if (selP === 'all' || !homeOn() || !window.ABD_pieces) return o;
+      const pc = ABD_pieces.geo(W, H).find((q) => q.id === selP); if (!pc) return o; const d = 'M' + band4(pc).map(xy).join('L') + 'Z', k = Math.max(W, H) / 1056;
+      return o + `<path d="${d}" fill="#7c3aed" fill-opacity=".12" stroke="#7c3aed" stroke-width="${f2(2.2 * k)}" stroke-dasharray="${f2(7 * k)} ${f2(4 * k)}" pointer-events="none"/>`; }; }
   // built when its tab is shown, and again when anything changes while it shows
   ABD.onUpdate(segHome);
-  setTimeout(() => { const h = document.getElementById('p-seg'); if (!h) return; const mo = new MutationObserver(() => segHome()); for (let e = h; e && e !== document.body; e = e.parentElement) mo.observe(e, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] }); segHome(); }, 300);
+  setTimeout(() => { const h = document.getElementById('p-seg'); if (!h) return; const mo = new MutationObserver(() => segHome()); for (let e = h; e && e !== document.body; e = e.parentElement) mo.observe(e, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] }); segHome(); let was = homeOn(); new MutationObserver(() => { const on = homeOn(); if (on !== was) { was = on; if (selP !== 'all') draw(); } }).observe(h.parentElement, { attributes: true, subtree: true, attributeFilter: ['style', 'class', 'hidden'] }); }, 300);
   window.ABD_styles = { svg, list: () => LIST.map((x) => x[0]), get style() { return pcs().style; }, replaces: () => anyStyle() && pcs().replace, any: () => anyStyle(), styleOf, piece, names: () => Object.fromEntries(LIST),
     use: (k) => { if (k !== 'none' && !ST[k]) return false; setP({ style: k }); return true; } };
 })();
