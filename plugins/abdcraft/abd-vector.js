@@ -195,20 +195,21 @@
       let A = a; for (let j = cnt; j > 1; j--) { const N = splitAt(A, b, 1 / j); out.push(N); A = N; } }
     sp.s = out; }
   // the merged copy of a drawing, with how well the ends meet (seam) and how much it bent (bend), both in % of the band
-  function mzWarp(doc0, MZ, kind, R) {
+  function mzWarp(doc0, MZ, kind, R, opt = {}) {
     const doc = clone(doc0), sides = mzSides(kind, R, MZ), fx = MZ.fx, P = []; let kept = 0;
     const dig = (it) => { if (it.t === 'path') P.push(it); else if (it.t === 'g') it.kids.forEach(dig); else kept++; }; doc.items.forEach(dig);
     P.forEach((p) => p.sub.forEach((sp) => mzSplit(sp, sides)));
     const nodes = P.flatMap((p) => p.sub.flatMap((sp) => sp.s)), keys = Object.keys(sides);
     keys.forEach((k) => { const S = sides[k]; S.tol = Math.max(S.len * 0.15, S.ref * 0.01);
+      if (opt.band && opt.band[k]) [S.c0, S.c1] = opt.band[k];
       if (S.c0 == null) { const cs = nodes.filter((n) => (alongOf(S, n.x, n.y) - S.edge) * S.inward <= S.len).map((n) => crossOf(S, n.x, n.y)); S.c0 = cs.length ? Math.min(...cs) : 0; S.c1 = cs.length ? Math.max(...cs) : 0; }
       S.ends = nodes.filter((n) => Math.abs(alongOf(S, n.x, n.y) - S.edge) <= S.tol).map((n) => crossOf(S, n.x, n.y)); S.lev = mzLevels(S.c0, S.c1, MZ.lv); S.ports = mzLevels(S.c0, S.c1, 'ports'); });
     // who each end meets: a strip meets its own other end (it repeats); a corner or design meets the band's levels
-    keys.forEach((k) => { const S = sides[k]; S.nbr = kind === 'seg' && sides[k === 'a' ? 'b' : 'a'].ends.length ? sides[k === 'a' ? 'b' : 'a'].ends : S.ports; });
+    keys.forEach((k) => { const S = sides[k], N = opt.nbr && opt.nbr[k]; if (N) { S.nbr = N.v.map((v) => S.c0 + v * (S.c1 - S.c0)); S.half = !!N.half; S.given = true; return; } S.nbr = kind === 'seg' && sides[k === 'a' ? 'b' : 'a'].ends.length ? sides[k === 'a' ? 'b' : 'a'].ends : S.ports; });
     let bend = 0, nb = 0;
     P.forEach((p) => p.sub.forEach((sp) => {
       const info = {}; keys.forEach((k) => { const S = sides[k]; let best = null, bd = Infinity; sp.s.forEach((n) => { const d = Math.abs(alongOf(S, n.x, n.y) - S.edge); if (d < bd) { bd = d; best = n; } });
-        const reach = best && bd <= S.tol; if (MZ.edgeOnly && !reach) return; const a = best ? crossOf(S, best.x, best.y) : 0, b = nearestOf(S.nbr, a); info[k] = { shift: b == null ? 0 : (kind === 'seg' ? (a + b) / 2 : b) - a }; });
+        const reach = best && bd <= S.tol; if (MZ.edgeOnly && !reach) return; const a = best ? crossOf(S, best.x, best.y) : 0, b = nearestOf(S.nbr, a); info[k] = { shift: b == null ? 0 : (S.given ? (S.half ? (a + b) / 2 : b) : kind === 'seg' ? (a + b) / 2 : b) - a }; });
       const off = (x, y) => { let dx = 0, dy = 0; keys.forEach((k) => { const S = sides[k], I = info[k]; if (!I) return; const w = weightOf(S, x, y); if (!w) return; const c = crossOf(S, x, y); let d = 0;
         if (fx.pull) d += fx.pull / 100 * (nearestOf(S.lev, c) - c); if (fx.match) d += fx.match / 100 * I.shift; if (fx.pinch) d += fx.pinch / 100 * (c - (S.c0 + S.c1) / 2); if (fx.lift) d -= fx.lift / 100 * (S.c1 - S.c0) * 0.5;
         if (S.axis === 'x') dy += w * d; else dx += w * d; }); return [dx, dy]; };
@@ -223,6 +224,20 @@
     if (kind === 'seg') { const A = ends(sides.a), B = ends(sides.b), g1 = gap(A, B), g2 = gap(B, A); if (g1 != null) seam = (g1 + g2) / 2 / band * 100; }
     else { const g = keys.map((k) => gap(ends(sides[k]), sides[k].ports)).filter((v) => v != null); if (g.length) seam = g.reduce((a, b) => a + b, 0) / g.length / band * 100; }
     return { doc, seam, bend: nb ? bend / nb / band * 100 : 0, kept, sides }; }
+  // ---- live merging in the border: each art's ends (where its lines cross them, 0 = outer edge … 1 = inner edge), and the art merged toward its real neighbours
+  const LIVE = new Map(), VAR = new Map();
+  function liveSrc(def) { const a = def.art, kind = def.kind === 'seg' ? 'seg' : 'corner', R = kind === 'seg' ? a.u : a.box; if (!R || (kind === 'corner' && (a.for || 'tl') !== 'tl')) return null;
+    const key = (a.src || a.body).length + ':' + R.join(','); let c = LIVE.get(def.id); if (c && c.key === key) return c;
+    try { c = { key, doc: readArt(a.src ? { ...a, body: a.src } : a), kind, R }; } catch (e) { return null; } LIVE.set(def.id, c); return c; }
+  function liveEnds(def, band) { const c = liveSrc(def); if (!c) return null; const sides = mzSides(c.kind, c.R, { ...MZ0(), ...(def.art.mz || {}) }), out = {};
+    const nodes = []; const dig = (it) => { if (it.t === 'path') it.sub.forEach((sp) => sp.s.forEach((n) => nodes.push(n))); else if (it.t === 'g') it.kids.forEach(dig); }; c.doc.items.forEach(dig);
+    Object.entries(sides).forEach(([k, S]) => { const [c0, c1] = band && band[k] ? band[k] : [S.c0, S.c1]; if (c0 == null || c1 === c0) return; const tol = S.ref * 0.012;
+      out[k] = [...new Set(nodes.filter((n) => Math.abs(alongOf(S, n.x, n.y) - S.edge) <= tol).map((n) => Math.round((crossOf(S, n.x, n.y) - c0) / (c1 - c0) * 1000) / 1000))].filter((v) => v > -0.2 && v < 1.2); });
+    return out; }
+  // the art's body merged toward the given neighbours: { a: { v: [...], half }, b: … }, cached
+  function liveBody(def, nbr, band) { const c = liveSrc(def), mz = def.art.mz; if (!c || !mz || !mz.on) return null; const key = def.id + JSON.stringify([nbr, band, mz, c.key]); if (VAR.has(key)) return VAR.get(key);
+    let body = null; try { body = docSvg({ defs: c.doc.defs, items: mzWarp(c.doc, { ...MZ0(), ...mz }, c.kind, c.R, { nbr, band }).doc.items }); } catch (e) { console.warn('live merge', e); }
+    if (VAR.size > 400) VAR.clear(); VAR.set(key, body); return body; }
   const MZ_TRY = [
     ['Soft seam', 'smooth', 15, { match: 100 }], ['Long soft seam', 'smoother', 28, { match: 100 }], ['Snap to the ports', 'cosine', 12, { pull: 100 }], ['Ports and seam', 'smooth', 18, { pull: 50, match: 60 }],
     ['Gentle pull', 'out', 22, { pull: 60 }, 2], ['Late, firm seam', 'in', 12, { match: 100 }, 3], ['Pinched join', 'smooth', 16, { pinch: -40, match: 60 }], ['Flared join', 'smooth', 16, { pinch: 30, match: 60 }],
@@ -753,5 +768,5 @@
     draw(); requestAnimationFrame(() => { fitView(); setTool('v'); status.textContent = `${doc.items.length} object${doc.items.length === 1 ? '' : 's'} read from the art. ` + TOOLS[0][3]; });
     return { get doc() { return doc; } };
   }
-  window.ABD_vector = { open, close, readArt, parseD, pathD, docSvg, mzWarp, CURVES, MZ0, get state() { return W; } };
+  window.ABD_vector = { open, close, readArt, parseD, pathD, docSvg, mzWarp, CURVES, MZ0, liveEnds, liveBody, get state() { return W; } };
 })();

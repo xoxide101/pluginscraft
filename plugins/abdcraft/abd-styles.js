@@ -153,7 +153,7 @@
     if (part !== 'segs' && anyStyle()) o += frame(W, H, 'corners');
     return o; }
   function frame(W, H, mode) {
-    const G = ABD_pieces.geo(W, H), J = ABD_pieces.set;
+    const G = ABD_pieces.geo(W, H), J = ABD_pieces.set; JN = liveJoins(G);
     const one = (pc) => { const sty = ST[styleOf(pc)]; if (!sty) return ''; const o = xf(pc, piece(sty, pc)); if (!o) return ''; return `<g data-pc="${lyTag}${pc.id}">${pc.fade && pc.kind === 'corner' ? fadeOver(pc, o) : o}</g>`; };   // tagged: a click on its ink finds it
     // segments first, corners on top (a fading corner lies over the segment it meets)
     // under: each side's segments are cut in a mitre at the page's corners, so the sides make a frame even with no corner design
@@ -251,15 +251,43 @@
   // in one page drawing each art goes in once (every piece then uses it): DONE is the set of arts already in, while svg() runs
   let DONE = null;
   const artDefs = (def) => { const a = def.art, id = 'ab-' + def.id; if (DONE) { if (DONE.has(id)) return ''; DONE.add(id); } return `<defs><style>${a.css || ''}</style><g id="${id}">${a.body}</g>` + (a.u ? `<clipPath id="${id}-u" clipPathUnits="userSpaceOnUse"><rect x="${f2(a.u[0] - a.u[2] * 0.004)}" y="${f2(a.u[1] - a.u[3])}" width="${f2(a.u[2] * 1.008)}" height="${f2(a.u[3] * 3)}"/></clipPath>` : '') + '</defs>'; };
+  // ---- live merging at the joins: art with merge zones on bends its ends toward the lines of the piece it really meets
+  // (a strip's first and last unit, a corner's two leg ends). Both on: they meet half way; only one on: it goes all the way. Off: as drawn.
+  let JN = {};
+  const hashS = (t) => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+  function cornerFit(def, pc) { const b = def.art.box, hb = Math.abs(pc.B.mo[0] - pc.B.mi[0]) / 2, d = (p) => Math.hypot(p[0] - pc.B.mo[0], p[1] - pc.B.mo[1]); return { hb, s: Math.max(d(pc.A.mo), d(pc.C.mo)) * artK() / Math.max(b[2], b[3]) }; }
+  const cornerBand = (def, pc) => { const b = def.art.box, f = cornerFit(def, pc), w = 2 * f.hb / f.s; return { a: [b[1], b[1] + w], b: [b[0], b[0] + w] }; };   // the band across each leg, in the art's units (outer edge first)
+  function liveJoins(G) {
+    const V = window.ABD_vector; if (!V || !V.liveBody) return {};
+    const artOf = (pc) => { const st = ST[styleOf(pc)], d = st && st.def; return d && d.art && (pc.kind === 'corner') === (d.kind !== 'seg') ? d : null; };
+    if (!G.some((pc) => { const d = artOf(pc); return d && d.art.mz && d.art.mz.on; })) return {};
+    const ends = [];
+    G.forEach((pc) => { const d = artOf(pc); if (!d) return; let E, bw;
+      if (pc.kind === 'corner') { const prof = V.liveEnds(d, cornerBand(d, pc)); if (!prof) return; bw = Math.abs(pc.B.mo[0] - pc.B.mi[0]);
+        const hz = (q) => Math.abs(q[1] - pc.B.c[1]) < Math.abs(q[0] - pc.B.c[0]), [Hz, Vt] = hz(pc.A.c) ? [pc.A.c, pc.C.c] : [pc.C.c, pc.A.c]; E = [['a', Hz, prof.a], ['b', Vt, prof.b]]; }
+      else { const L = pc.legs[0], prof = V.liveEnds(d); if (!prof) return; bw = bwOf(L); E = [['a', ABD_pieces.at(L, 'c', 0), prof.a], ['b', ABD_pieces.at(L, 'c', L.L), prof.b]]; }
+      E.forEach(([k, q, v]) => ends.push({ pc, k, q, v, bw, on: !!(d.art.mz && d.art.mz.on) })); });
+    const out = {};
+    ends.forEach((e) => { if (!e.on) return; let best = null, bd = e.bw * 0.6; ends.forEach((f) => { if (f.pc === e.pc || !f.v || !f.v.length) return; const dd = Math.hypot(f.q[0] - e.q[0], f.q[1] - e.q[1]); if (dd < bd) { bd = dd; best = f; } });
+      // a corner's leg end over a strip that runs on under it (the usual mitre): it meets that strip's lines where it ends (the strip stays as drawn under the corner)
+      if (!best && e.pc.kind === 'corner') ends.forEach((f) => { if (best || f.pc.kind === 'corner' || f.k !== 'a' || !f.v || !f.v.length) return; const g = ends.find((x) => x.pc === f.pc && x.k === 'b'); if (!g) return;
+        const dx = g.q[0] - f.q[0], dy = g.q[1] - f.q[1], L2 = dx * dx + dy * dy || 1, t = ((e.q[0] - f.q[0]) * dx + (e.q[1] - f.q[1]) * dy) / L2, px = f.q[0] + t * dx, py = f.q[1] + t * dy;
+        if (t >= 0 && t <= 1 && Math.hypot(px - e.q[0], py - e.q[1]) < e.bw * 0.4) best = { v: f.v, on: false }; });
+      if (best) (out[e.pc.id] = out[e.pc.id] || {})[e.k] = { v: best.v, half: best.on }; });
+    return out; }
+  // the art with its ends merged toward these neighbours (its own id, so each variant goes in the page once)
+  function liveDef(def, nbr, band) { if (!nbr || !window.ABD_vector) return def; const body = ABD_vector.liveBody(def, nbr, band); if (!body) return def;
+    return { ...def, id: def.id + '~' + hashS(JSON.stringify([nbr, band || 0])), art: { ...def.art, body } }; }
   const mtx = (m) => `matrix(${m.map((v) => Math.round(v * 1e5) / 1e5).join(' ')})`;
   const tint = (def) => (S.bw ? '#000' : (def.col || '#1d2330'));
-  function artSeg(def, G, x0, x1) { const a = def.art, u = a.u, id = 'ab-' + def.id, len = x1 - x0; if (!u || len <= 1) return '';
+  function artSeg(def, G, x0, x1, jn) { const a = def.art, u = a.u, len = x1 - x0; if (!u || len <= 1) return '';
     const at = ABD_pieces.at, bw = bwOf(G), n = Math.max(1, Math.round(len / (u[2] * bw / u[3]))), w = len / n; let o = '';
     const ed = (x, side) => { const c = at(G, 'c', x); return [c[0] + G.vx * side * bw / 2, c[1] + G.vy * side * bw / 2]; };   // the band's outer (1) / inner (−1) edge around the centre line
-    for (let k = 0; k < n; k++) { const xa = x0 + k * w, O = ed(xa, 1), X = ed(xa + w, 1), Y = ed(xa, -1), ex = [(X[0] - O[0]) / u[2], (X[1] - O[1]) / u[2]], ey = [(Y[0] - O[0]) / u[3], (Y[1] - O[1]) / u[3]];
+    let defs = ''; const used = {}, unitDef = (k) => { if (!jn) return def; const nb = {}; if (k === 0 && jn.a) nb.a = jn.a; if (k === n - 1 && jn.b) nb.b = jn.b; return Object.keys(nb).length ? liveDef(def, nb) : def; };
+    for (let k = 0; k < n; k++) { const ud = unitDef(k), id = 'ab-' + ud.id; if (!used[id]) { used[id] = 1; defs += artDefs(ud); } const xa = x0 + k * w, O = ed(xa, 1), X = ed(xa + w, 1), Y = ed(xa, -1), ex = [(X[0] - O[0]) / u[2], (X[1] - O[1]) / u[2]], ey = [(Y[0] - O[0]) / u[3], (Y[1] - O[1]) / u[3]];
       o += `<g transform="${mtx([ex[0], ex[1], ey[0], ey[1], O[0] - u[0] * ex[0] - u[1] * ey[0], O[1] - u[0] * ex[1] - u[1] * ey[1]])}"><g clip-path="url(#${id}-u)"><use href="#${id}"/></g></g>`; }
-    return artDefs(def) + `<g fill="${tint(def)}">${o}</g>`; }
-  function artCorner(def, pc) { const a = def.art, b = a.box, id = 'ab-' + def.id, hb = Math.abs(pc.B.mo[0] - pc.B.mi[0]) / 2, ox = pc.id[1] === 'l' ? -1 : 1, oy = pc.id[0] === 't' ? -1 : 1;
+    return defs + `<g fill="${tint(def)}">${o}</g>`; }
+  function artCorner(def0, pc) { const def = JN[pc.id] ? liveDef(def0, JN[pc.id], cornerBand(def0, pc)) : def0, a = def.art, b = a.box, id = 'ab-' + def.id, hb = Math.abs(pc.B.mo[0] - pc.B.mi[0]) / 2, ox = pc.id[1] === 'l' ? -1 : 1, oy = pc.id[0] === 't' ? -1 : 1;
     const M = [pc.B.c[0] + ox * hb, pc.B.c[1] + oy * hb], d = (p) => Math.hypot(p[0] - pc.B.mo[0], p[1] - pc.B.mo[1]);   // its outer corner: half a band out from the bend's centre (so it follows the centre)
     const ext = Math.max(d(pc.A.mo), d(pc.C.mo)) * artK(), s = ext / Math.max(b[2], b[3]), f = a.for || 'tl', t = pc.id;
     // the corner it was drawn for → this corner: flip left/right and top/bottom as needed (by where the page's middle is, so it works for any corner)
@@ -269,7 +297,7 @@
   function register(def) { if (!def || !def.id) return; const k = 'u:' + def.id;
     if (def.art && window.ABD_fit && ABD_fit.fitOf(def.id)) Object.assign(def.art, ABD_fit.fitOf(def.id));
     if (def.art) { ST[k] = { name: def.name, tip: def.tip || 'From the art pack ' + (def.packName || def.pack || ''), kind: def.kind === 'design' ? 'corner' : def.kind, art: def.kind, pack: def.pack || 'art', custom: true, def,
-      draw: (pc) => (def.kind === 'seg' ? (pc.kind === 'corner' ? pc.legs.map((L) => artSeg(def, L, 0, L.L)).join('') : artSeg(def, pc.legs[0], 0, pc.legs[0].L))   /* a strip on a corner: along both its legs */ : (pc.kind === 'corner' ? artCorner(def, pc) : '')) }; return; }
+      draw: (pc) => (def.kind === 'seg' ? (pc.kind === 'corner' ? pc.legs.map((L) => artSeg(def, L, 0, L.L)).join('') : artSeg(def, pc.legs[0], 0, pc.legs[0].L, JN[pc.id]))   /* a strip on a corner: along both its legs */ : (pc.kind === 'corner' ? artCorner(def, pc) : '')) }; return; }
     ST[k] = { name: def.name || (def.kind === 'corner' ? 'My corner' : 'My segment'), tip: (def.kind === 'corner' ? 'Your corner' : 'Your segment') + ', made in the maker', kind: def.kind, custom: true, def,
       draw: (pc) => (def.kind === 'corner' ? (pc.kind === 'corner' ? runCorner(def, pc) : '') : (pc.kind === 'corner' ? '' : runSeg(def, pc.legs[0], 0, pc.legs[0].L))) };
     if (def.id !== '__tmp') relist(); }
@@ -542,7 +570,7 @@
   // built when its tab is shown, and again when anything changes while it shows
   ABD.onUpdate(segHome);
   setTimeout(() => { const h = document.getElementById('p-seg'); if (!h) return; const mo = new MutationObserver(() => segHome()); for (let e = h; e && e !== document.body; e = e.parentElement) mo.observe(e, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] }); segHome(); let was = homeOn(); new MutationObserver(() => { const on = homeOn(); if (on !== was) { was = on; if (selP !== 'all') draw(); } }).observe(h.parentElement, { attributes: true, subtree: true, attributeFilter: ['style', 'class', 'hidden'] }); }, 300);
-  window.ABD_styles = { slots, pickPiece, svg, list: () => LIST.map((x) => x[0]), get style() { return pcs().style; }, replaces: () => anyStyle() && pcs().replace, any: () => anyStyle() || layers().some((l) => !l.hide && l.seg && l.seg !== 'none'),
+  window.ABD_styles = { slots, pickPiece, svg, list: () => LIST.map((x) => x[0]), get style() { return pcs().style; }, replaces: () => { syncDefs(); return anyStyle() && pcs().replace; }, any: () => syncDefs() || anyStyle() || layers().some((l) => !l.hide && l.seg && l.seg !== 'none'),
     // for the maker: the library, a preview of a design on a real piece, and putting it to use
     lib: () => LIB, CAN,
     save: (def) => { LIB[def.id] = def; keepLib(); register(def); if (S.pcd && S.pcd[def.id]) { S.pcd = { ...S.pcd, [def.id]: def }; } libKey = ''; refresh(); },
