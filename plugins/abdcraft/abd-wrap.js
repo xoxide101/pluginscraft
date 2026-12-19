@@ -80,7 +80,7 @@
     .abdwz .who{grid-column:3;grid-row:1/4;align-self:center;font-weight:600;color:#0e7490;max-width:130px;line-height:1.25;padding-left:8px;border-left:1px solid #e3e6ee}
     .abdwz .seg{display:flex}.abdwz .seg button{font:11px system-ui;padding:2px 6px;border:1px solid #c9cedb;background:#fff;cursor:pointer;margin-left:-1px}
     .abdwz .seg button:first-child{border-radius:5px 0 0 5px;margin-left:0}.abdwz .seg button:last-child{border-radius:0 5px 5px 0}.abdwz .seg button.on{background:#0e7490;color:#fff;border-color:#0e7490}
-    .abdwz input{width:52px;font:11.5px system-ui;padding:1px 3px}.abdwz select{font:11.5px system-ui}.abdwz label{color:#5b6478}`));
+    .abdwz .nb{font:11px system-ui;padding:2px 8px;border:1px solid #c9cedb;border-radius:5px;background:#fff;cursor:pointer}.abdwz input{width:52px;font:11.5px system-ui;padding:1px 3px}.abdwz select{font:11.5px system-ui}.abdwz label{color:#5b6478}`));
   let ui = null;
   function control() {
     const who = E('div', { class: 'who' }), shp = E('div', { class: 'seg' }), num = E('input', { type: 'number', min: '0', step: 'any', title: 'How far the zone reaches past the object' }),
@@ -100,7 +100,41 @@
     if (document.activeElement !== ui.num) ui.num.value = z.d; ui.un.value = z.u; if (document.activeElement !== ui.soft) ui.soft.value = z.soft;
   }
   ABD.addCtl('@wrap', control); ABD.onUpdate(sync);
-  ABD.addTab('object', 'Object', [['Clear zone', ['@wrap']]], 'points');
+
+  // ---------------------------------------------------------------- the picked object's size
+  const SU = [['%', '%', 'Per cent of its normal size (a spot picture: the size its kind has; a placed picture: the size it came in at)'], ['px', 'px', 'Pixels at the design’s DPI'], ['in', 'in', 'Inches'], ['mm', 'mm', 'Millimetres']];
+  let sizeUnit = localStorage.getItem('abdcraft-sizeunit') || '%', sui = null;
+  const toU = (d, u) => (u === 'in' ? d / IN : u === 'mm' ? d / IN * 25.4 : d / IN * (window.docDpi ? docDpi() : 96));
+  const fromU = (v, u) => (u === 'in' ? v * IN : u === 'mm' ? v / 25.4 * IN : v / (window.docDpi ? docDpi() : 96) * IN);
+  function sizeNow(t) {   // { sz (design units, as drawn), base (its 100%) }
+    const [W, H] = size();
+    if (t.kind === 'spot') { const q = ptSpot(W, H, t.j); return { sz: q.sz, base: q.sz / ptScale(t.j) }; }
+    if (t.kind === 'stk') return { sz: S.stk[t.i].size, base: STK };
+    return null;
+  }
+  function setSize(t, v) {
+    const n = sizeNow(t); if (!n || !(v > 0)) return; const sz = sizeUnit === '%' ? n.base * v / 100 : fromU(v, sizeUnit);
+    snap(); if (t.kind === 'spot') ABD_points.setScale(t.j, sz / n.base); else S.stk[t.i].size = Math.max(4, sz); refresh();
+  }
+  function sizeCtl() {
+    const num = E('input', { type: 'number', min: '0', step: 'any', title: 'The picked object’s size (width and height together)' }),
+      un = E('select', { title: 'The size’s unit' }, SU.map(([v, l, tp]) => E('option', { value: v, title: tp }, l))),
+      norm = E('button', { type: 'button', class: 'nb', title: 'Back to its normal size (100%)', onclick: () => setSize(target(), sizeUnit === '%' ? 100 : toU(sizeNow(target()).base, sizeUnit)) }, '100%'),
+      lab = E('div', { class: 'who' });
+    num.addEventListener('change', () => setSize(target(), +num.value));
+    un.addEventListener('change', () => { sizeUnit = un.value; localStorage.setItem('abdcraft-sizeunit', sizeUnit); syncSize(); });
+    const box = E('div', { class: 'abdwz', title: 'Size of the picked picture: type a size, or drag its corner handles on the page (snaps to its normal size; + and − keys step it)' },
+      E('label', {}, 'Size'), E('span', {}, num, ' ', un), lab, E('label', {}, ''), E('span', {}, norm));
+    sui = { num, un, norm, lab }; requestAnimationFrame(syncSize); return box;
+  }
+  function syncSize() {
+    if (!sui || !sui.num.isConnected) return; const t = target(), n = sizeNow(t);
+    sui.un.value = sizeUnit; [sui.num, sui.norm].forEach((x) => { x.disabled = !n; });
+    sui.lab.textContent = n ? (sizeUnit === '%' ? `${Math.round(toU(n.sz, 'px')).toLocaleString()} px` : `${Math.round(n.sz / n.base * 100)}%`) : 'Pick a picture';
+    if (document.activeElement !== sui.num) sui.num.value = !n ? '' : sizeUnit === '%' ? +(n.sz / n.base * 100).toFixed(1) : +toU(n.sz, sizeUnit).toFixed(sizeUnit === 'px' ? 0 : 3);
+  }
+  ABD.addCtl('@size', sizeCtl); ABD.onUpdate(syncSize);
+  ABD.addTab('object', 'Object', [['Size', ['@size']], ['Clear zone', ['@wrap']]], 'points');
 
   // right-click menus: a zone for the picture under the pointer
   window.ABD_wrapItems = (t) => {

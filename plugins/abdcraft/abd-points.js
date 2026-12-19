@@ -85,7 +85,22 @@
     return d;
   }
   let drag = null;
+  // the picked spot picture's corner handles: drag to make it bigger or smaller (from its centre; snaps to its home size)
+  function sizeHandleAt(p) {
+    if (pic < 0) return false; const q = ptSpot(p.W, p.H, pic), h = q.sz / 2, r = 7 / p.k;
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].some(([sx, sy]) => Math.abs(p.x - (q.x + sx * h)) < r && Math.abs(p.y - (q.y + sy * h)) < r);
+  }
+  function setScale(j, k) { S.ptScale = S.ptScale || {}; k = Math.max(0.05, Math.min(20, k)); if (Math.abs(k - 1) < 1e-4) delete S.ptScale[j]; else S.ptScale[j] = k; }
+  function sizeDrag(e, p) {
+    e.preventDefault(); const j = pic, q = ptSpot(p.W, p.H, j), base = q.sz / ptScale(j); let moved = false;
+    const mv = (ev) => { const pp = toPage(ev); let k = 2 * Math.max(Math.abs(pp.x - q.x), Math.abs(pp.y - q.y)) / base;
+      snapAt = null; if (O.snap && !ev.ctrlKey && Math.abs(k - 1) < 0.05) { k = 1; snapAt = { x: q.x, y: q.y - base / 2, kind: 'size' }; }
+      if (!moved) { snap(); moved = true; } setScale(j, k); draw(); ABD.update(); };
+    const up = () => { snapAt = null; removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (moved) refresh(); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up);
+  }
   window.ABD_pointsDown = (e) => {
+    { const p0 = toPage(e); if (sizeHandleAt(p0)) { sizeDrag(e, p0); return true; } }
     // a spot picture: a plain drag moves it off its HOME anchor (always); Alt+drag carries it to another spot as before
     if (!O.on) { if (e.altKey || typeof pointPicAt !== 'function') return false; const p0 = toPage(e), j0 = pointPicAt(p0);
       if (j0 >= 0) { picDrag(e, p0, j0); return true; } if (pic >= 0) { pic = -1; draw(); ABD.update(); } return false; }
@@ -162,6 +177,8 @@
   addEventListener('keydown', (e) => {
     if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
     if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggle(); return; }
+    if (pic >= 0 && !picked && (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_') && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault(); e.stopPropagation(); const f = e.shiftKey ? 1.25 : 1.05; snap(); setScale(pic, ptScale(pic) * (e.key === '-' || e.key === '_' ? 1 / f : f)); refresh(); return; }
     if (pic >= 0 && !picked) { const st2 = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       if (st2) { e.preventDefault(); e.stopPropagation(); const n = (e.shiftKey ? 10 : 1) / (($('#paper').getBoundingClientRect().width / size()[0]) || 1); snap(); S.ptOff = S.ptOff || {}; const o = S.ptOff[pic] || [0, 0]; S.ptOff[pic] = [o[0] + st2[0] * n, o[1] + st2[1] * n]; refresh(); return; }
       if (e.key === 'Escape') { pic = -1; draw(); ABD.update(); return; } }
@@ -185,6 +202,10 @@
     }
     if (pic >= 0 && snapAt) { const k1 = $('#paper').getBoundingClientRect().width / W || 1, u1 = 1 / k1, c = '#0e7490';
       o += snapAt.kind === 'pt' ? `<circle cx="${snapAt.x}" cy="${snapAt.y}" r="${9 * u1}" fill="none" stroke="${c}" stroke-width="${1.5 * u1}"/>` : snapAt.kind === 'v' ? `<line x1="${snapAt.x}" y1="0" x2="${snapAt.x}" y2="${H}" stroke="${c}" stroke-width="${u1}" stroke-dasharray="${4 * u1} ${3 * u1}"/>` : `<line x1="0" y1="${snapAt.y}" x2="${W}" y2="${snapAt.y}" stroke="${c}" stroke-width="${u1}" stroke-dasharray="${4 * u1} ${3 * u1}"/>`; }
+    if (pic >= 0) { try { const k2 = $('#paper').getBoundingClientRect().width / W || 1, u2 = 1 / k2, q = ptSpot(W, H, pic), h = q.sz / 2, s2 = 4.5 * u2, c = '#8e4ec6';
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => { o += `<rect x="${q.x + sx * h - s2}" y="${q.y + sy * h - s2}" width="${2 * s2}" height="${2 * s2}" fill="#fff" stroke="${c}" stroke-width="${1.4 * u2}" style="cursor:${sx === sy ? 'nwse' : 'nesw'}-resize"/>`; });
+      const pc = Math.round(ptScale(pic) * 100);
+      o += `<text x="${q.x + h + 8 * u2}" y="${q.y - h - 4 * u2}" font-size="${10.5 * u2}" font-family="system-ui" font-weight="700" fill="${c}" stroke="#fff" stroke-width="${3 * u2}" paint-order="stroke">${pc}%${snapAt && snapAt.kind === 'size' ? ' · home size' : ''}</text>`; } catch (er) { /* busy */ } }
     if (!O.on && !(O.home && changed())) return o;
     const k = $('#paper').getBoundingClientRect().width / W || 1, u = 1 / k, g = geo(W, H);
     if (O.home) {   // HOME positions: hollow dashed ghosts; a thin line to where a moved point is now
@@ -220,5 +241,5 @@
   ABD.addCmd('pt.reset', { l: 'Reset points', i: 'reset', tip: 'Every point back to where the settings put it; added points taken out', run: resetAll, dis: () => !changed() });
   ABD.addTab('points', 'Points', [['Points', ['pt.edit:big', 'pt.sym', 'pt.reset']], ['Home', ['pt.home', 'pt.snap']]], 'border');
   ABD.addMenuItem('Format', 'pt.edit');
-  window.ABD_points = { get pic() { return pic; }, get picked() { return picked; }, pickedPos, get on() { return O.on; }, toggle, addAt };
+  window.ABD_points = { setScale, get pic() { return pic; }, get picked() { return picked; }, pickedPos, get on() { return O.on; }, toggle, addAt };
 })();

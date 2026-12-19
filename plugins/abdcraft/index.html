@@ -377,6 +377,8 @@ const pathOf = (pts) => 'M' + pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1
 // a point's picture: its own (dropped on it) or the one for its kind (corners, centres, off-centres); '' is none
 const ptId = (j, p) => (S.pt[j] != null ? S.pt[j] : p.k === 'c' ? S.icCorner : p.k === 'm' ? S.icCenter : S.icOff);
 const szOf = (p) => (p.k === 'c' ? S.szCorner : p.k === 'm' ? S.szCenter : S.szOff);
+// one spot picture made bigger or smaller by hand (abd-points.js): a scale of its kind's size, so it follows Whole border %
+const ptScale = (j) => (S.ptScale && S.ptScale[j]) || 1;
 function iconAt(id, x, y, size, rot = 0) {
   const ic = ICONS[id]; if (!ic) return '';
   const body = S.bw ? lineArt(ic[1]).replace('<image class="own"', '<image class="own" style="filter:grayscale(1) contrast(1.6)"') : ic[1], k = size / 24;
@@ -438,7 +440,7 @@ function borderBody(W, H) {
   out += '\u0001';
   // icons at the points (on a white disc where the line passes through)
   P.forEach((p, j) => {
-    const id = ptId(j, p), sz = szOf(p);
+    const id = ptId(j, p), sz = szOf(p) * ptScale(j);
     if (!ICONS[id]) return;
     // across the middle of the set of lines (a corner: in along both sides)
     const depth = set.length ? set[set.length - 1][0] / 2 : 0, cx = W / 2, cy = H / 2;
@@ -520,7 +522,7 @@ const curPoints = (W, H) => fitted(() => points(frame(W, H, 0)));
 // where a point's picture sits: across the middle of the set of lines (as drawn in borderBody)
 function ptSpot(W, H, j, home) { const q = ptHome(W, H, j), o = !home && S.ptOff && S.ptOff[j]; if (o) { q.x += o[0]; q.y += o[1]; } return q; }
 function ptHome(W, H, j) { return fitted(() => { const P = points(frame(W, H, 0)), p = P[j], w = S.weight, set = LINESETS[S.lines][1](w, S.gap + w * 2), depth = set.length ? set[set.length - 1][0] / 2 : 0, cx = W / 2, cy = H / 2;
-  return { x: p.x + (p.k === 'c' || Math.abs(p.x - cx) > W / 2 - S.margin * IN - SHIFT - 2 ? Math.sign(cx - p.x) * depth : 0), y: p.y + (p.k === 'c' || Math.abs(p.y - cy) > H / 2 - S.margin * IN - SHIFT - 2 ? Math.sign(cy - p.y) * depth : 0), sz: szOf(p), p }; }); }
+  return { x: p.x + (p.k === 'c' || Math.abs(p.x - cx) > W / 2 - S.margin * IN - SHIFT - 2 ? Math.sign(cx - p.x) * depth : 0), y: p.y + (p.k === 'c' || Math.abs(p.y - cy) > H / 2 - S.margin * IN - SHIFT - 2 ? Math.sign(cy - p.y) * depth : 0), sz: szOf(p) * ptScale(j), p }; }); }
 
 // @engine-end
 // ---------------- the choices ----------------
@@ -661,6 +663,7 @@ function spotItems(j) {
     { label: `Back to default (${ICONS[def] ? ICONS[def][0] : 'nothing'})`, dis: !own, act: () => { snap(); delete S.pt[j]; refresh(); } },
     { label: 'Nothing on this spot', dis: !ICONS[id], act: () => { snap(); S.pt[j] = ''; refresh(); } },
     { sep: 1 },
+    { label: 'Size back to normal (100%)', dis: ptScale(j) === 1, act: () => { snap(); delete S.ptScale[j]; refresh(); } },
     { label: 'Snap back to its home anchor', dis: !(S.ptOff && S.ptOff[j]), act: () => { snap(); delete S.ptOff[j]; refresh(); } },
     { label: 'Move it: drag the picture (Alt+drag: to another spot)', dis: true },
     ...(window.ABD_wrapItems ? ABD_wrapItems({ kind: 'spot', j }) : []),
