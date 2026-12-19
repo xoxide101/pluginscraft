@@ -101,6 +101,8 @@ function build() {
       el('button', { class: 'btn', onclick: () => saveOut('pdf'), title: 'A PDF the paper’s size, at the resolution below' }, 'Save as PDF'),
       el('button', { class: 'btn', onclick: () => saveOut('png'), title: 'A PNG picture at the resolution below (it keeps its DPI, so it prints at the paper’s size)' }, 'Save as image'),
       el('button', { class: 'btn', onclick: () => resetAll(), title: 'Every setting and picture back to the theme’s (placed pictures stay)' }, 'All back to theme'),
+      el('button', { class: 'btn', onclick: saveDesignFile, title: 'The whole design as one file (.abd.json): every setting, piece and art it uses, plus a picture of the page. To keep, share or hand to Claude' }, 'Save design file'),
+      el('button', { class: 'btn', onclick: openDesignFile, title: 'Open a design file (.abd.json) and put that design back exactly (Undo goes back)' }, 'Open design file'),
       HOST ? el('button', { class: 'btn primary', id: 'useCur', onclick: useCurrent, 'aria-pressed': String(HOST.usingOnPrint()), title: 'Print with this border, then go back (to the print window you came from, or the Schedule)' }, HOST.usingOnPrint() ? '✓ Use current' : 'Use current') : null,
       el('div', { class: 'note' }, 'Pictures are saved at the DPI chosen above the page.'),
       el('div', { class: 'note', id: 'saveNote' })));

@@ -254,7 +254,10 @@
   const LIBK = 'abdcraft-segdefs'; let LIB = {}; try { LIB = JSON.parse(localStorage.getItem(LIBK) || '{}'); } catch { /* none */ }
   Object.values(LIB).forEach(register);
   const keepLib = () => { try { localStorage.setItem(LIBK, JSON.stringify(LIB)); } catch { /* full */ } };
-  const syncDefs = () => Object.values(S.pcd || {}).forEach((d) => { if (!ST['u:' + d.id] || ST['u:' + d.id].def !== d) register(d); });
+  // a border's own copy of pack art is brought up to date when the pack was re-sorted (e.g. a strip once filed as a design is a segment now)
+  const freshen = (d) => { const P = d.pack && window.ABD_packs && ABD_packs.get(d.pack), n = P && P.defs.find((x) => x.id === d.id);
+    if (!n || (n.kind === d.kind && (!n.art.u || d.art.u))) return d; S.pcd = { ...S.pcd, [d.id]: n }; return n; };
+  const syncDefs = () => Object.values(S.pcd || {}).forEach((d0) => { const d = freshen(d0); if (!ST['u:' + d.id] || ST['u:' + d.id].def !== d) register(d); });
 
   // the ribbon control (in the Segments tab): the style, and whether it replaces the classic lines
   const E = (t, a = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(a)) { if (v == null || v === false) continue; if (n.startsWith('on')) e[n] = v; else e.setAttribute(n, v === true ? '' : v); } k.flat().forEach((c) => c != null && e.append(c.nodeType ? c : document.createTextNode(c))); return e; };

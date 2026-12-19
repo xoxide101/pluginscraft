@@ -14,6 +14,7 @@
   const P = {
     new: 'M6 3h8l4 4v14H6zM14 3v4h4M12 11v6M9 14h6', copy: 'M8 8h11v13H8zM5 16V3h11', rename: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
     del: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6', undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3', redo: 'M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3',
+    dfile: 'M6 3h8l4 4v14H6zM14 3v4h4M12 10v7M9 14l3 3 3-3', dopen: 'M3 7h6l2 2h10v10H3zM12 17v-6M9 13l3-3 3 3',
     svg: 'M4 4h16v16H4zM8 15l2-6 2 6M15 9h2.5M15 9v6h2.5v-3', pdf: 'M6 3h8l4 4v14H6zM14 3v4h4M9 13h2a1.5 1.5 0 010 3H9v-5M9 18v-2',
     img: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9.5a1 1 0 100-.01', use: 'M6 9V3h12v6M6 17H4v-7h16v7h-2M7 14h10v7H7z', reset: 'M4 12a8 8 0 108-8H8M8 4L5 7l3 3',
     page: 'M6 3h12v18H6zM9 7h6M9 11h6M9 15h4', lines: 'M4 6h16M4 12h16M4 18h16', shape: 'M3 12c3-6 6 6 9 0s6 6 9 0', spots: 'M5 5h4v4H5zM15 5h4v4h-4zM5 15h4v4H5zM15 15h4v4h-4z',
@@ -40,6 +41,8 @@
     'design.copy': { l: 'Copy design', i: 'copy', tip: 'A copy of this design to change', run: () => press('A copy of this design to change') },
     'design.rename': { l: 'Rename…', i: 'rename', tip: 'Give this design a name', run: () => press('Give this design a name') },
     'design.delete': { l: 'Delete design…', i: 'del', tip: 'Delete this design (asks first)', run: () => press('Delete this design') },
+    'file.save': { l: 'Save design file', i: 'dfile', tip: 'The whole design as one file (.abd.json), to keep, share or hand to Claude', run: () => call('saveDesignFile') },
+    'file.open': { l: 'Open design file…', i: 'dopen', tip: 'Open a design file (.abd.json): the design comes back exactly', run: () => call('openDesignFile') },
     'save.svg': { l: 'Save as SVG', i: 'svg', tip: 'Vector: sharp at any size, at the paper’s real size', run: () => call('saveSvg') },
     'save.pdf': { l: 'Save as PDF', i: 'pdf', tip: 'A PDF the paper’s size', run: () => call('saveOut', 'pdf') },
     'save.png': { l: 'Save as image', i: 'img', tip: 'A PNG at the design’s DPI (it keeps its DPI, so it prints at the paper’s size)', run: () => call('saveOut', 'png') },
@@ -88,7 +91,7 @@
 
   // ---- the menus
   const MENUS = [
-    ['File', ['design.new', 'design.copy', 'design.rename', 'design.delete', '-', 'save.svg', 'save.pdf', 'save.png', '-', 'use']],
+    ['File', ['design.new', 'design.copy', 'design.rename', 'design.delete', '-', 'file.open', 'file.save', '-', 'save.svg', 'save.pdf', 'save.png', '-', 'use']],
     ['Edit', ['undo', 'redo', '-', 'reset']],
     ['View', ['z.in', 'z.out', 'z.fit', 'z.one', '-', ['Units', () => Object.keys(CMD).filter((k) => k.startsWith('unit.'))], '-', 'pn.design', 'pn.border', 'pn.save', 'pn.anchors', 'pn.pictures', 'pn.reset', '-', 'ribbon']],
     ['Insert', ['p.file', 'pn.pictures', '-', 'p.spots', 'p.flow', 'p.placed']],

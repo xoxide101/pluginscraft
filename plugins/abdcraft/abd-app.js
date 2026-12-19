@@ -212,6 +212,18 @@ const outDpiF = () => (window.docDpi ? docDpi() : 300);   // the design's DPI (t
 const outName = () => `${HOST && design ? design.name : 'border ' + THEMES[S.theme].name} ${(PAPER_NAMES[S.paper] || S.paper).split(' ')[0]} ${S.orient}`.replace(/[\\/:*?"<>|]+/g, ' ');
 function download(blob, name) { const n = new Date(), q = (x) => String(x).padStart(2, '0'); name = name.replace(/(\.[a-z0-9]{1,5})$/i, (ext) => ` v${n.getFullYear()}.${q(n.getMonth() + 1)}.${q(n.getDate())}.${q(n.getHours())}.${q(n.getMinutes())}.${q(n.getSeconds())}${ext}`); const a = el('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
 const saveNote = (t) => { const n = $('#saveNote'); if (n) n.textContent = t; };
+// the whole design as one file (.abd.json): every setting and piece, the art it uses, your art fits, and a picture of the page.
+// Save it to look at it later, share it, or hand it to Claude; Open puts it back exactly (undo goes back to before)
+function saveDesignFile() { const [W, H] = size(); let fit = {}; try { fit = JSON.parse(localStorage.getItem('abdcraft-artfit') || '{}'); } catch { /* none */ }
+  const f = { app: 'ABDCraft', kind: 'design', saved: new Date().toISOString(), paper: [W, H], state: JSON.parse(JSON.stringify(S)), artFit: fit, svg: drawSvg(W, H, false) };
+  download(new Blob([JSON.stringify(f, null, 1)], { type: 'application/json' }), outName() + '.abd.json'); saveNote('Saved the whole design as a file (.abd.json): Open design file puts it back.'); }
+function openDesignFile() { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json';
+  i.onchange = async () => { const fl = i.files[0]; if (!fl) return; let f; try { f = JSON.parse(await fl.text()); } catch { alert('That file is not a design file.'); return; }
+    if (!f || f.app !== 'ABDCraft' || !f.state) { alert('That file is not an ABDCraft design file.'); return; }
+    snap(); Object.keys(S).forEach((k) => { delete S[k]; }); Object.assign(S, f.state);
+    if (f.artFit && Object.keys(f.artFit).length) { let cur = {}; try { cur = JSON.parse(localStorage.getItem('abdcraft-artfit') || '{}'); } catch { /* none */ } try { localStorage.setItem('abdcraft-artfit', JSON.stringify({ ...cur, ...f.artFit })); } catch { /* full */ } }
+    refresh(); saveNote('Opened the design file ' + fl.name + ' (Undo goes back).'); };
+  i.click(); }
 function saveSvg() { const [W, H] = size(); download(new Blob([drawSvg(W, H, false)], { type: 'image/svg+xml' }), outName() + '.svg'); saveNote('Saved as SVG: sharp at any size.'); }
 // the page as a picture at dpi (smaller if the browser cannot make one that big: the dpi it got is returned)
 async function pagePicture(dpi) {
