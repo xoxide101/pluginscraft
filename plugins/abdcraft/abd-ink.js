@@ -162,11 +162,11 @@
     body.abd-ink-hand .paper, body.abd-ink-hand .paper * { cursor: grab !important; } body.abd-ink-grabbing .paper, body.abd-ink-grabbing .paper * { cursor: grabbing !important; }
     body.abd-ink-type .paper, body.abd-ink-type .paper * { cursor: text !important; } body.abd-ink-lasso .paper, body.abd-ink-lasso .paper * { cursor: crosshair !important; }
     #abd-ink-toast { position: fixed; left: 50%; bottom: 46px; transform: translateX(-50%); background: #2b313b; color: #fff; font: 12px system-ui; padding: 6px 12px; border-radius: 6px; z-index: 90; opacity: 0; transition: opacity .3s; pointer-events: none; }
-    .ink-pens { display: flex; align-items: flex-end; gap: 3px; height: 58px; padding: 0 2px; }
-    .ink-pen { width: 26px; height: 56px; border: 1px solid transparent; border-radius: 5px; background: none; padding: 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
+    .ink-pens { display: flex; align-items: center; gap: 2px; height: 72px; padding: 0 2px; }
+    .ink-pen { width: 32px; height: 70px; border: 1px solid transparent; border-radius: 5px; background: none; padding: 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; }
     .ink-pen:hover { background: #f3eefb; } .ink-pen.on { background: #ede4fb; border-color: #8e4ec6; }
     .ink-pen svg { display: block; }
-    .ink-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 38px; height: 56px; border: 1px solid transparent; border-radius: 5px; background: none; cursor: pointer; color: #6b3fa0; font: 11px system-ui; }
+    .ink-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 38px; height: 70px; border: 1px solid transparent; border-radius: 5px; background: none; cursor: pointer; color: #6b3fa0; font: 11px system-ui; }
     .ink-add:hover { background: #f3eefb; } .ink-add b { font-size: 22px; line-height: 20px; font-weight: 400; }
     .ink-pr { display: flex; flex-direction: column; gap: 4px; width: 120px; font: 11px system-ui; color: #5b6478; padding-top: 4px; }
     .ink-pr button { font: 11px system-ui; border: 0; background: none; color: #6b3fa0; cursor: pointer; padding: 0; text-align: left; } .ink-pr button:hover { text-decoration: underline; }
@@ -183,15 +183,23 @@
   Object.assign(Ic, { select: 'M5 3l14 8-6 2-3 6z', lasso: 'M12 4c5 0 8 2.5 8 5.5S16.5 15 12 15s-8-2.5-8-5.5S7 4 12 4zM6 13c-1 2 0 4 2 5', type: 'M5 6h14M12 6v13M9 19h6M17 13h3M17 16h3M17 10h3',
     hand: 'M8 13V6a1.5 1.5 0 013 0v5M11 11V4.5a1.5 1.5 0 013 0V11M14 11V6a1.5 1.5 0 013 0v7c0 4-2.5 7-6 7-2.5 0-4-1.5-5.5-4L4 13a1.5 1.5 0 012.5-1.5L8 13',
     ruler: 'M3 17l14-14 4 4-14 14zM7 13l2 2M10 10l2 2M13 7l2 2', pic: 'M4 5h16v14H4zM8 10a2 2 0 100-.01M4 17l5-4 4 3 3-2 4 3', pen: 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3', clear: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14' });
-  function penSvg(P, on) {   // the pen as a little picture, its colour and thickness under it
-    const c = P.c || '#f2b8c6', w = Math.max(1.2, Math.min(6, (P.w || 3) / 2.5));
+  function penSvg(P) {   // the pen as a little picture (tall enough to tell them apart), its colour and thickness under it
+    const c = P.c || '#f2b8c6', w = Math.max(1.2, Math.min(6, (P.w || 3) / 2.5)), o = '#5b6170';
     let body;
-    if (P.k === 'eraser') body = `<rect x="7" y="4" width="10" height="20" rx="2" fill="#fff" stroke="#6b7385"/><rect x="7" y="20" width="10" height="6" rx="1.5" fill="#f2b8c6" stroke="#6b7385"/>`;
-    else if (P.k === 'hl') body = `<path d="M7 4h10v14l-2 3v5H9v-5l-2-3z" fill="${c}" stroke="#6b7385"/><rect x="7" y="4" width="10" height="7" fill="#fff" fill-opacity=".35"/>`;
-    else if (P.k === 'pencil') body = `<path d="M8 4h8v16l-4 6-4-6z" fill="#e9c98f" stroke="#6b7385"/><path d="M8 4h8v14H8z" fill="${c}" fill-opacity=".85"/><path d="M11 24l1 2 1-2z" fill="#333"/>`;
-    else body = `<path d="M8 4h8v14l-2 4h-4l-2-4z" fill="#2b2f3a" stroke="#6b7385"/><path d="M8 4h8v5H8z" fill="${c}"/><path d="M10 22h4l-2 4z" fill="${c}"/>`;
-    const line = P.k === 'eraser' ? '' : `<path d="M3 37c3-4 6 4 10 0s6-4 10 0" fill="none" stroke="${c}" stroke-width="${P.k === 'hl' ? 5 : w}" stroke-linecap="round"${P.k === 'hl' ? ' opacity=".6"' : ''}/>`;
-    return `<svg width="26" height="${on ? 44 : 44}" viewBox="0 0 26 42">${body}${line}</svg>`;
+    if (P.k === 'eraser')   // a block eraser: white sleeve, pink rubber end
+      body = `<rect x="7" y="6" width="16" height="30" rx="2.5" fill="#fff" stroke="${o}"/><path d="M7 14h16" stroke="#c8cdd8"/><rect x="7" y="34" width="16" height="13" rx="2.5" fill="#f4a7b9" stroke="${o}"/>`;
+    else if (P.k === 'hl')   // a fat highlighter: coloured body, clear cap band, wide chisel tip
+      body = `<rect x="6" y="4" width="18" height="30" rx="3" fill="${c}" stroke="${o}"/><rect x="6" y="4" width="18" height="9" rx="3" fill="#fff" fill-opacity=".45" stroke="${o}"/>` +
+        `<path d="M8 34h14l-2 5H10z" fill="#e5e7eb" stroke="${o}"/><path d="M10 39h10l-2 8h-8z" fill="${c}" stroke="${o}"/>`;
+    else if (P.k === 'pencil')   // a pencil: coloured painted sides, bare wood cone, graphite point
+      body = `<rect x="10" y="3" width="10" height="5" rx="1" fill="#f2b8c6" stroke="${o}"/><rect x="10" y="8" width="10" height="3" fill="#c0c4cc" stroke="${o}"/>` +
+        `<path d="M10 11h10v24H10z" fill="${c}" stroke="${o}"/><path d="M13.3 11v24M16.7 11v24" stroke="#000" stroke-opacity=".15"/>` +
+        `<path d="M10 35h10l-5 10z" fill="#ecd3a4" stroke="${o}"/><path d="M13.4 41.8h3.2L15 45z" fill="${c}"/>`;
+    else   // a pen: dark barrel, coloured cap band and clip, metal nib with a coloured point
+      body = `<rect x="10" y="3" width="10" height="9" rx="2" fill="${c}" stroke="${o}"/><path d="M19 4v10" stroke="${c}" stroke-width="2" stroke-linecap="round"/>` +
+        `<path d="M10 12h10v22H10z" fill="#2b2f3a" stroke="${o}"/><path d="M10 34h10l-2 5h-6z" fill="#c0c4cc" stroke="${o}"/><path d="M12 39h6l-3 7z" fill="#8a919e" stroke="${o}"/><circle cx="15" cy="45.2" r="1.3" fill="${c}"/>`;
+    const line = P.k === 'eraser' ? '' : `<path d="M4 60c3.5-5 7 5 11 0s7.5-5 11 0" fill="none" stroke="${c}" stroke-width="${P.k === 'hl' ? 6 : w}" stroke-linecap="round"${P.k === 'hl' ? ' opacity=".6"' : ''}/>`;
+    return `<svg width="30" height="68" viewBox="0 0 30 68">${body}${line}</svg>`;
   }
   let pop = null;
   const closePop = () => { if (pop) { pop.remove(); pop = null; } };
@@ -225,8 +233,8 @@
   function paintPens() {
     if (!pensBox) return; pensBox.replaceChildren();
     O.pens.forEach((P, i) => { const on = O.tool === 'pen' && O.pen === i, b = document.createElement('button');
-      b.type = 'button'; b.className = 'ink-pen' + (on ? ' on' : ''); b.innerHTML = penSvg(P, on);
-      b.title = P.k === 'eraser' ? 'Eraser: takes away every stroke it touches' : `${KN[P.k]}${on ? ' · click again: colour and thickness' : ''}`;
+      b.type = 'button'; b.className = 'ink-pen' + (on ? ' on' : ''); b.innerHTML = penSvg(P);
+      b.title = P.k === 'eraser' ? 'Eraser: takes away every stroke it touches' : `${KN[P.k]} · ${P.c} · thickness ${P.w}${on ? ' · click again: colour and thickness' : ''}`;
       b.onclick = () => { if (on) { penPop(i, b); return; } O.pen = i; setTool('pen'); };
       pensBox.append(b); });
   }
