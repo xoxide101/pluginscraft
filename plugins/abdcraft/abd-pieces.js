@@ -15,11 +15,11 @@
 (function () {
   'use strict';
   if (!window.ABD) return;
-  const HOME = { n: 4, fit: 'count', arm: 100, ends: { c: 0, q: 75, cn: 50 }, bend: { c: 0, q: 75, cn: 50 }, seg: { c: 0, q: 75, cn: 50 } };
+  const HOME = { n: 4, fit: 'count', arm: 100, ends: { c: 0, q: 75, cn: 50 }, bend: { c: 0, q: 75, cn: 50 }, seg: { c: 0, q: 75, cn: 50 }, join: 'blend', weld: { id: 'daisy', size: 100 } };
   const VK = 'abdcraft-pieces'; let V = { show: false, all: true, ports: true, part: 'ends' };
   try { Object.assign(V, JSON.parse(localStorage.getItem(VK) || '{}')); } catch { /* defaults */ }
   const keepV = () => { try { localStorage.setItem(VK, JSON.stringify(V)); } catch { /* full */ } };
-  const pc = () => { const p = S.pc || {}; return { ...HOME, ...p, ends: { ...HOME.ends, ...(p.ends || {}) }, bend: { ...HOME.bend, ...(p.bend || {}) }, seg: { ...HOME.seg, ...(p.seg || {}) } }; };
+  const pc = () => { const p = S.pc || {}; return { ...HOME, ...p, ends: { ...HOME.ends, ...(p.ends || {}) }, bend: { ...HOME.bend, ...(p.bend || {}) }, seg: { ...HOME.seg, ...(p.seg || {}) }, weld: { ...HOME.weld, ...(p.weld || {}) } }; };
   const LV = ['mo', 'o', 'oc', 'c', 'ic', 'i', 'mi'];
   const NAMES = { mo: 'Max out', o: 'Outer', oc: 'Outer connector', c: 'Centre', ic: 'Inner connector', i: 'Inner', mi: 'Max in' };
 
@@ -45,10 +45,20 @@
       const n = P.fit === 'size' ? Math.max(1, Math.round(P.n * lens[s] / short)) : P.n;
       for (let k = 0; k < n; k++) {
         const at = (t, d) => [ax + (bx - ax) * t + nx * d, ay + (by - ay) * t + ny * d], t0 = k / n, t1 = (k + 1) / n;
-        const st = (t) => Object.fromEntries(LV.map((nm) => [nm, at(t, G[nm])]));
-        out.push({ kind: 'seg', id: id + (k + 1), side: id, A: st(t0), B: st((t0 + t1) / 2), C: st(t1) });
+        const st = (t, L) => Object.fromEntries(LV.map((nm) => [nm, at(t, L[nm])]));
+        // Blend: where a segment meets a corner it starts at the corner's levels and curves to its own by its middle
+        const bl = P.join === 'blend', a0 = bl && k === 0 ? E : G, c1 = bl && k === n - 1 ? E : G;
+        out.push({ kind: 'seg', id: id + (k + 1), side: id, k, n, blend: bl && (a0 !== G || c1 !== G), A: st(t0, a0), B: st((t0 + t1) / 2, G), C: st(t1, c1) });
       }
     });
+    // the joins: where one piece meets the next (its three connectors, halfway between the two pieces' own)
+    const J = [], segs = out.filter((p) => p.kind === 'seg'), cor = Object.fromEntries(out.filter((p) => p.kind === 'corner').map((p) => [p.id, p]));
+    const mid = (a, b) => Object.fromEntries(['oc', 'c', 'ic'].map((n) => [n, [(a[n][0] + b[n][0]) / 2, (a[n][1] + b[n][1]) / 2]]));
+    const ends = { top: [['tl', 'A'], ['tr', 'A']], right: [['tr', 'C'], ['br', 'C']], bottom: [['br', 'A'], ['bl', 'A']], left: [['bl', 'C'], ['tl', 'C']] };
+    segs.forEach((s) => { const [[c0, e0], [c1, e1]] = ends[s.side];
+      J.push(mid(s.A, s.k === 0 ? cor[c0][e0] : s.A));
+      if (s.k === s.n - 1) J.push(mid(s.C, cor[c1][e1])); });
+    out.joins = J;
     return out;
   }
 
@@ -124,9 +134,27 @@
   C('pc.all', 'All 7 levels', 'layers', 'Show all 7 levels, or only outer, centre and inner', () => { V.all = !V.all; keepV(); draw(); ABD.update(); }, () => V.all);
   C('pc.ports', 'Connectors', 'target', 'Show the connectors: outer connector, centre and inner connector at both ends of every piece (where pieces join)', () => { V.ports = !V.ports; keepV(); draw(); ABD.update(); }, () => V.ports);
   C('pc.home', 'Pieces home', 'reset', 'Every corner and segment back to HOME (the symmetric start)', () => { snap(); delete S.pc; draw(); ABD.update(); }, null, isHome);
+  // the joins: blend (the levels flow into each other), weld (a picture on each join's three connectors) or none
+  let jBox = null;
+  function jCtl() { jBox = E('div', { class: 'abdpcn', style: 'width:150px' }); paintJ(); return jBox; }
+  function paintJ() {
+    if (!jBox || (jBox.contains(document.activeElement) && document.activeElement.type === 'range')) return; const P = pc();
+    const how = E('select', { title: 'How the pieces join at their connectors', onchange: (e) => setPc((p) => { p.join = e.target.value; }, true) },
+      ...[['blend', 'Blend', 'The levels flow into each other: a smooth curve, no seam'], ['weld', 'Weld', 'Each piece keeps its shape; a picture covers every join (its three connectors)'], ['none', 'None', 'Edge to edge']].map(([v, l, t]) => E('option', { value: v, title: t, selected: P.join === v }, l)));
+    const kids = [how];
+    if (P.join === 'weld') {
+      const names = Object.keys(ICONS).sort((a, b) => ICONS[a][0].localeCompare(ICONS[b][0]));
+      kids.push(E('select', { title: 'The weld picture', onchange: (e) => setPc((p) => { p.weld.id = e.target.value; }, true) }, ...names.map((n) => E('option', { value: n, selected: P.weld.id === n }, ICONS[n][0]))));
+      const r = E('input', { type: 'range', min: -80, max: 200, step: 5, value: P.weld.size - 100, title: 'Weld picture size (0 = HOME; double-click for HOME)', style: 'width:110px;accent-color:#6d28d9' });
+      r.oninput = () => setPc((p) => { p.weld.size = +r.value + 100; }, false); r.onchange = () => setPc((p) => { p.weld.size = +r.value + 100; }, true); r.ondblclick = () => { r.value = 0; setPc((p) => { p.weld.size = 100; }, true); };
+      kids.push(E('label', { style: 'display:flex;gap:4px;align-items:center', title: r.title }, 'Size', r));
+    }
+    jBox.replaceChildren(...kids);
+  }
+  ABD.addCtl('@pc.join', jCtl); ABD.onUpdate(paintJ);
   ABD.addCtl('@pc.n', nCtl); ABD.addCtl('@pc.lv', lvCtl);
   ABD.onUpdate(() => { paintLv(); paintN(); });
-  ABD.addTab('pieces', 'Segments', [['Style', ['@pc.style']], ['Show', ['pc.show:big', 'pc.all', 'pc.ports']], ['Segments', ['@pc.n']], ['Levels', ['@pc.lv']], ['Home', ['pc.home:big']]], 'points');
+  ABD.addTab('pieces', 'Segments', [['Style', ['@pc.style']], ['Show', ['pc.show:big', 'pc.all', 'pc.ports']], ['Segments', ['@pc.n']], ['Joins', ['@pc.join']], ['Levels', ['@pc.lv']], ['Home', ['pc.home:big']]], 'points');
   window.ABD_pieces = { geo, levels, room, HOME, get set() { return pc(); }, show: (v) => { V.show = v !== false; keepV(); draw(); ABD.update(); } };
   draw();
 })();
