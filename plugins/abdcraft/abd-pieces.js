@@ -51,12 +51,16 @@
     const sides = [['top', a0, 0, W - a0, 0, 0, 1], ['right', W, a0, W, H - a0, -1, 0], ['bottom', W - a0, H, a0, H, 0, -1], ['left', 0, H - a0, 0, a0, 1, 0]];
     const lens = sides.map(([, ax, ay, bx, by]) => Math.hypot(bx - ax, by - ay)), short = Math.min(...lens);
     sides.forEach(([id, ax, ay, bx, by, nx, ny], s) => {
-      const n = P.fit === 'size' ? Math.max(1, Math.round(P.n * lens[s] / short)) : P.n;
+      // AREAS: each side is two areas, split at its centre spot (M); each area has Large 1, Medium 2, Small 3 or Tiny 4 segments
+      // (or the whole side is one segment, straight across M). So C and M are always joins; O is a join only with Medium.
+      const A1 = areaOf(P, id, 1), A2 = areaOf(P, id, 2), sc = (k) => (P.fit === 'size' ? Math.max(1, Math.round(k * lens[s] / short)) : k);
+      const cuts = A1 === 'whole' || A2 === 'whole' ? [[0, 1, 0, 1]] : [...Array(sc(AK[A1])).keys()].map((i, _, a) => [i / a.length / 2, (i + 1) / a.length / 2, 1, i + 1]).concat([...Array(sc(AK[A2])).keys()].map((i, _, a) => [0.5 + i / a.length / 2, 0.5 + (i + 1) / a.length / 2, 2, i + 1]));
+      const n = cuts.length;
       for (let k = 0; k < n; k++) {
-        const so = off(id), at = (t, d) => [ax + (bx - ax) * t + nx * (d - so), ay + (by - ay) * t + ny * (d - so)], t0 = k / n, t1 = (k + 1) / n;
+        const so = off(id), at = (t, d) => [ax + (bx - ax) * t + nx * (d - so), ay + (by - ay) * t + ny * (d - so)], [t0, t1, area, ai] = cuts[k];
         const st = (t, L) => Object.fromEntries(LV.map((nm) => [nm, at(t, L[nm])]));
         const G = lvOwn(id + (k + 1), P.seg);
-        out.push({ kind: 'seg', id: id + (k + 1), side: id, k, n, lv: G, adj: {}, A: st(t0, G), B: st((t0 + t1) / 2, G), C: st(t1, G) });
+        out.push({ kind: 'seg', id: id + (k + 1), side: id, k, n, area, ai, size: area ? areaOf(P, id, area) : 'whole', lv: G, adj: {}, A: st(t0, G), B: st((t0 + t1) / 2, G), C: st(t1, G) });
       }
     });
     // the JOINS (made for every component the same way): where two pieces meet, each gives part of the difference between
@@ -103,6 +107,11 @@
     let vx = S0.mo[0] - S0.c[0], vy = S0.mo[1] - S0.c[1]; const vl = Math.hypot(vx, vy) || 1;
     return { S0, S1, L, ux: dx / L, uy: dy / L, vx: vx / vl, vy: vy / vl, a0: a0 && a0.len > 0.01 ? { ...a0, len: Math.min(a0.len, L * (a1 ? 0.5 : 0.9)) } : null, a1: a1 && a1.len > 0.01 ? { ...a1, len: Math.min(a1.len, L * 0.5) } : null };
   }
+  // the size of each area: P.area for all (HOME 'm'), P.areas['top.1'] for one; the old "segments per side" (P.n) maps over
+  const AK = { l: 1, m: 2, s: 3, t: 4 }, AN = { whole: 'Whole side', l: 'Large', m: 'Medium', s: 'Small', t: 'Tiny' };
+  const areaAll = (P) => P.area || { 1: 'whole', 2: 'l', 4: 'm', 6: 's', 8: 't' }[P.n] || 'm';
+  const areaOf = (P, side, a) => ((P.areas || {})[side + '.' + a]) || areaAll(P);
+  function setArea(key, v) { setPc((p) => { if (key === 'all') { p.area = v; delete p.areas; delete p.n; } else { const o = { ...(p.areas || {}) }; if (!p.area) p.area = areaAll(p); if (v === p.area) delete o[key]; else o[key] = v; p.areas = o; } }, true); }
   // one piece's own centre (−100…100 added to its part's centre; 0 = none)
   function setOwn(id, c, final) { setPc((p) => { const o = { ...(p.own || {}) }; if (c) o[id] = { ...(o[id] || {}), c }; else delete o[id]; p.own = o; }, final); }
   function at(G, n, x) {
@@ -168,12 +177,13 @@
   function nCtl() { nBox = E('div', { class: 'abdpcn' }); paintN(); return nBox; }
   function paintN() {
     if (!nBox) return; const P = pc();
-    const btn = (v) => E('button', { type: 'button', class: P.n === v ? 'on' : null, title: `${v} segment${v > 1 ? 's' : ''} per side`, onclick: () => setPc((p) => { p.n = v; }, true) }, String(v));
+    const cur = P.areas && Object.keys(P.areas).length ? '' : areaAll(P);
+    const btn = (v) => E('button', { type: 'button', class: cur === v ? 'on' : null, title: AN[v] + (v === 'whole' ? ': one segment per side, straight across the centre spot' : `: ${AK[v]} segment${AK[v] > 1 ? 's' : ''} per area (${AK[v] * 2} per side). Every area; one area only: Anchor points › Segments`), onclick: () => setArea('all', v) }, v === 'whole' ? 'W' : v.toUpperCase());
     const fit = E('select', { title: 'On a page that isn’t square: the same number of segments on every side (the long sides get longer ones), or the same size everywhere (the long sides get more)', onchange: (e) => setPc((p) => { p.fit = e.target.value; }, true) },
       E('option', { value: 'count', selected: P.fit === 'count' }, 'Same count'), E('option', { value: 'size', selected: P.fit === 'size' }, 'Same size'));
     const arm = E('input', { type: 'range', min: -100, max: 200, step: 5, value: P.arm - 100, title: 'How far each corner reaches along the edges (0 = HOME: one band past the room; double-click for HOME)', style: 'width:96px;accent-color:#6d28d9' });
     arm.oninput = () => setPc((p) => { p.arm = +arm.value + 100; }, false); arm.onchange = () => setPc((p) => { p.arm = +arm.value + 100; }, true); arm.ondblclick = () => { arm.value = 0; setPc((p) => { p.arm = 100; }, true); };
-    nBox.replaceChildren(E('div', { title: 'Segments per side: it’s all just scale' }, ...[1, 2, 4, 8].map(btn)), fit, E('label', { style: 'display:flex;gap:4px;align-items:center', title: arm.title }, 'Corner reach', arm));
+    nBox.replaceChildren(E('div', { title: 'Segment size in each area (half a side, corner to centre): W whole side, L large, M medium, S small, T tiny' }, ...['whole', 'l', 'm', 's', 't'].map(btn)), fit, E('label', { style: 'display:flex;gap:4px;align-items:center', title: arm.title }, 'Corner reach', arm));
   }
 
   // ---------------------------------------------------------------- commands and the ribbon tab
@@ -213,6 +223,6 @@
   ABD.addCtl('@pc.n', nCtl); ABD.addCtl('@pc.lv', lvCtl);
   ABD.onUpdate(() => { paintLv(); paintN(); });
   ABD.addTab('pieces', 'Segments', [['Style', ['@pc.style']], ['Show', ['pc.show:big', 'pc.all', 'pc.ports']], ['Segments', ['@pc.n']], ['Joins', ['@pc.join']], ['Levels', ['@pc.lv']], ['Home', ['pc.home:big']]], 'points');
-  window.ABD_pieces = { geo, levels, room, HOME, leg, at, setOwn, change: setPc, get shown() { return V.show; }, own: (id) => ((pc().own || {})[id] || {}).c || 0, methods: () => METHODS.map((m) => m[0]), get set() { return pc(); }, show: (v) => { V.show = v !== false; keepV(); draw(); ABD.update(); } };
+  window.ABD_pieces = { setArea, areaOf: (side, a) => areaOf(pc(), side, a), areaAll: () => areaAll(pc()), AN, AK, geo, levels, room, HOME, leg, at, setOwn, change: setPc, get shown() { return V.show; }, own: (id) => ((pc().own || {})[id] || {}).c || 0, methods: () => METHODS.map((m) => m[0]), get set() { return pc(); }, show: (v) => { V.show = v !== false; keepV(); draw(); ABD.update(); } };
   draw();
 })();

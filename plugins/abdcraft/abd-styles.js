@@ -134,7 +134,7 @@
   function svg(W, H) {
     syncDefs(); if (!window.ABD_pieces || !anyStyle()) return '';
     const G = ABD_pieces.geo(W, H), J = ABD_pieces.set;
-    const one = (pc) => { const sty = ST[styleOf(pc)]; if (!sty) return ''; const o = piece(sty, pc); return pc.fade && pc.kind === 'corner' ? fadeOver(pc, o) : o; };
+    const one = (pc) => { const sty = ST[styleOf(pc)]; if (!sty) return ''; const o = xf(pc, piece(sty, pc)); return pc.fade && pc.kind === 'corner' ? fadeOver(pc, o) : o; };
     // segments first, corners on top (a fading corner lies over the segment it meets)
     // under: each side's segments are cut in a mitre at the page's corners, so the sides make a frame even with no corner design
     let segs = G.filter((p) => p.kind !== 'corner').map(one).join('');
@@ -147,6 +147,12 @@
         return `<defs><clipPath id="${id}" clipPathUnits="userSpaceOnUse"><polygon points="${out(T[sd]).map(xy).join(' ')}"/></clipPath></defs><g clip-path="url(#${id})">${body}</g>`; }).join(''); }
     return segs + G.filter((p) => p.kind === 'corner').map(one).join('') + (J.weld.on ? welds(G, J.weld) : '');
   }
+  // a piece changed by hand (S.pcx[id] = { fx, fy: flipped, rot: turned 90° steps, k: size % −100…100, 0 = HOME }), on top of the
+  // automatic mirroring: for a corner (or a segment) that should differ on purpose. Turned/flipped about the piece's own middle.
+  function xf(pc, o) { const x = (S.pcx || {})[pc.id]; if (!o || !x) return o; const m = boxOf(pc), cx = m[0] + m[2] / 2, cy = m[1] + m[3] / 2, k = Math.pow(2, (x.k || 0) / 100);
+    if (!x.fx && !x.fy && !x.rot && !x.k) return o;
+    return `<g transform="translate(${f2(cx)} ${f2(cy)}) rotate(${(x.rot || 0) * 90}) scale(${f2((x.fx ? -1 : 1) * k * 1000) / 1000} ${f2((x.fy ? -1 : 1) * k * 1000) / 1000}) translate(${f2(-cx)} ${f2(-cy)})">${o}</g>`; }
+  function setX(id, fn, fin) { if (fin !== false) snap(); const all = { ...(S.pcx || {}) }, x = { ...(all[id] || {}) }; fn(x); Object.keys(x).forEach((k) => { if (!x[k]) delete x[k]; }); if (Object.keys(x).length) all[id] = x; else delete all[id]; S.pcx = all; if (!Object.keys(all).length) delete S.pcx; if (fin === false) draw(); else refresh(); }
   // one piece in a design: a segment, or a corner (its ornament plus the design's segment pattern along both legs)
   const sub = (F, a, b) => ({ ...F, P: (x, y) => F.P(a + x, y), L: b - a });
   function piece(sty, pc) { if (sty.custom) return sty.draw(pc); if (pc.kind !== 'corner') return sty.seg(pc);
@@ -324,7 +330,8 @@
       else if (t.dataset.artk) { snap(); S.pc = { ...(S.pc || {}), artK: +t.value }; refresh(); } };
     host.oninput = (e) => { if (e.target.dataset.own) { ABD_pieces.setOwn(e.target.dataset.own, +e.target.value, false); e.target.nextElementSibling.textContent = e.target.value; return; } if (e.target.dataset.artk) { S.pc = { ...(S.pc || {}), artK: +e.target.value }; draw(); } };
     host.ondblclick = (e) => { if (e.target.dataset.own) { ABD_pieces.setOwn(e.target.dataset.own, 0, true); return; } if (e.target.dataset.artk) { snap(); S.pc = { ...(S.pc || {}), artK: 0 }; refresh(); } };
-    host.onclick = (e) => { const pg = e.target.closest('polygon[data-id]'), t = e.target.closest('.sgt'), a = e.target.closest('[data-act]');
+    host.onpointerdown = tileDrag;
+    host.onclick = (e) => { if (dragged) return; const pg = e.target.closest('polygon[data-id]'), t = e.target.closest('.sgt'), a = e.target.closest('[data-act]');
       if (pg) { selP = selP === pg.dataset.id ? 'all' : pg.dataset.id; segHome(); draw(); return; }
       const ed = e.target.closest('[data-edit]'); if (ed) { const d = ST[ed.dataset.edit] && ST[ed.dataset.edit].def; if (d && window.ABD_maker) ABD_maker.open(d.kind, d); return; }
       const pgb = e.target.closest('[data-pg]'); if (pgb) { const [kd, d] = pgb.dataset.pg.split(':'); PK[kd].page = Math.max(0, PK[kd].page + +d); segHome(); return; }
@@ -334,6 +341,77 @@
       if (a) { const A = a.dataset.act; if (A === 'all') { selP = 'all'; segHome(); draw(); } else if (A === 'same') { snap(); const Q = { ...pcs() }, by = { ...(Q.by || {}) }; delete by[selP]; Q.by = by; S.pcs = Q; refresh(); }
         else { snap(); const Q = { ...pcs() }; if (Q.style === 'none') Q.style = Q.corner || Q.seg || 'none'; delete Q.corner; delete Q.seg; delete Q.by; S.pcs = Q; refresh(); } } };
   }
+  // ---------------------------------------------------------------- the anchor points' SEGMENTS and CORNERS tabs: where each piece goes,
+  // how big it is (each side = two areas split at its centre spot: Whole, Large 1, Medium 2, Small 3, Tiny 4) and its design.
+  // A design is dragged from Pictures › Segments onto a slot (or: click a slot, then a design). Every slot reads outer edge up.
+  let slotKey = '', dragged = false;
+  const ROT = { top: 0, right: -90, bottom: 180, left: 90 }, SIDENM = { top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' };
+  function thumb(pc, w, h) { const sty = ST[styleOf(pc)]; if (!sty) return `<i class="slnone" title="No design: the classic lines">—</i>`;
+    const v = boxOf(pc), r = pc.kind === 'corner' ? 0 : ROT[pc.side] || 0, cx = v[0] + v[2] / 2, cy = v[1] + v[3] / 2, vb = r % 180 ? [cx - v[3] / 2, cy - v[2] / 2, v[3], v[2]] : v;
+    return svgOf(vb, `<g transform="rotate(${r} ${f2(cx)} ${f2(cy)})">${xf(pc, piece(sty, pc))}</g>`, w, h).replace('<svg ', '<svg preserveAspectRatio="xMidYMid meet" '); }
+  const pxLen = (pc) => Math.round(Math.hypot(pc.C.c[0] - pc.A.c[0], pc.C.c[1] - pc.A.c[1]) / IN * (typeof window.docDpi === 'function' ? window.docDpi() : S.dpi || 300)).toLocaleString();
+  function placeOn(id, k) { snap(); const P = { ...pcs() }, by = { ...(P.by || {}) }; by[id] = k; P.by = by; S.pcs = P; if (k.startsWith('u:') && ST[k]) S.pcd = { ...(S.pcd || {}), [ST[k].def.id]: ST[k].def }; refresh(); }
+  function slotsCss() { if (document.getElementById('slcss')) return; const c = document.createElement('style'); c.id = 'slcss'; c.textContent = `
+    .slwrap{font:11.5px system-ui;color:#1d2330}.slwrap .slhd{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 6px}.slwrap .slhd button{font:11px system-ui;min-width:24px;border:1px solid #c8cfdc;border-radius:4px;background:#fff;cursor:pointer;padding:1px 4px}.slwrap .slhd button.on{border-color:#6d28d9;background:#ede9fe;color:#5b21b6}
+    .slside{display:grid;grid-template-columns:44px 1fr;gap:4px;align-items:center;margin:3px 0}.slareas{display:flex;align-items:center;gap:3px}.slarea{flex:1;display:flex;flex-direction:column;gap:2px;border:1px dashed #d5d9e2;border-radius:6px;padding:2px}.slarea select{font:10.5px system-ui;width:100%}
+    .slrow{display:flex;gap:2px}.slm{width:7px;height:7px;border-radius:50%;background:#2453c7;flex:none}.slm[title]{cursor:help}
+    .slot{position:relative;flex:1;min-width:0;border:1.5px solid #d5d9e2;border-radius:5px;background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;height:26px;overflow:visible}.slot svg{width:100%;height:100%;display:block}
+    .slot.own{border-color:#a78bfa}.slot.on{border-color:#7c3aed;box-shadow:0 0 0 2px #ddd6fe}.slot.drop{border-color:#16a34a;box-shadow:0 0 0 2px #bbf7d0}.slot .slx{position:absolute;top:-5px;right:-5px;width:13px;height:13px;border-radius:50%;background:#1d2330;color:#fff;font:700 9px/13px system-ui;text-align:center;cursor:pointer;z-index:2}.slot .slx:hover{background:#c92a2a}
+    .slnone{color:#9aa3b5;font-style:normal}.slcor{display:grid;grid-template-columns:1fr 1fr;gap:8px}.slcor .slot{height:74px;flex-direction:column}.slcor .slot svg{height:58px}.slcor .slot b{font:500 10.5px system-ui;color:#4b5366}
+    .sltip{color:#6b7385;font-size:10.5px;margin-top:6px}
+    .slbar{border:1.5px solid #7c3aed;background:#faf5ff;border-radius:7px;padding:4px 6px;margin:0 0 6px;display:flex;flex-direction:column;gap:3px;font:11.5px system-ui}.slbt{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.slbar button{font:11px system-ui;border:1px solid #c8cfdc;border-radius:4px;background:#fff;cursor:pointer;padding:1px 6px}.slbar button.on{border-color:#6d28d9;background:#ede9fe;color:#5b21b6}.slbar button:disabled{opacity:.45;cursor:default}.slbar input[type=range]{width:110px}body.sldrag .slot{outline:1px dashed #16a34a}`; document.head.append(c); }
+  function slots() {
+    const hs = document.getElementById('slotSegs'), hc = document.getElementById('slotCorners'); if (!hs || !hc || !window.ABD_pieces) return;
+    const key = JSON.stringify([S.pc, S.pcs, S.pcx, S.bw, S.margin, S.room, S.dpi, selP]); if (key === slotKey && hs.dataset.built) return; slotKey = key; hs.dataset.built = 1; slotsCss();
+    const G = ABD_pieces.geo(816, 1056), P = pcs(), by = P.by || {}, AN = ABD_pieces.AN, all = ABD_pieces.areaAll(), mixed = !!(S.pc && S.pc.areas && Object.keys(S.pc.areas).length);
+    const slot = (pc, w, h, extra) => `<div class="slot${by[pc.id] ? ' own' : ''}${selP === pc.id ? ' on' : ''}" data-piece="${pc.id}" title="${NM(pc.id)}${pc.kind === 'corner' ? '' : ' · ' + (pc.area ? 'area ' + pc.area + ', ' + AN[pc.size].toLowerCase() : 'whole side') + ' · ' + pxLen(pc) + ' px long'}: ${(LIST.find((x) => x[0] === styleOf(pc)) || [, ST[styleOf(pc)] ? ST[styleOf(pc)].name : 'None'])[1]}${by[pc.id] ? ' (its own; × = same as the others)' : ''}. Click to pick it; drop a design here">${thumb(pc, w, h)}${extra || ''}${by[pc.id] ? '<span class="slx" title="Back to the same design as the others">×</span>' : ''}</div>`;
+    const sizeSel = (side, a) => { const v = ABD_pieces.areaOf(side, a); return `<select data-area="${side}.${a}" title="Size of the segments in this area (${side}, ${a === 1 ? 'first' : 'second'} half)">${Object.entries(AN).map(([k, n]) => `<option value="${k}"${k === v ? ' selected' : ''}>${n}</option>`).join('')}</select>`; };
+    const pick = selP !== 'all' && G.find((p) => p.id === selP), X = (S.pcx || {})[selP] || {};
+    const bar = (kind) => { if (!pick || (kind === 'corner') !== (pick.kind === 'corner')) return '';
+      const sty = ST[styleOf(pick)], canEdit = sty && sty.custom && !sty.art, b = (a, l, t, on) => `<button data-x="${a}" title="${t}"${on ? ' class="on"' : ''}>${l}</button>`;
+      return `<div class="slbar"><div class="slbt"><b>${NM(pick.id)}</b> · ${sty ? sty.name || (LIST.find((x) => x[0] === styleOf(pick)) || [, ''])[1] : 'empty'}${by[pick.id] ? ' (its own)' : ''}<button data-x="close" title="Let go of this piece" style="margin-left:auto">✕</button></div>
+        <div class="slbt">${b('fx', '⇋ Flip', 'Flip left to right (on top of the automatic mirroring)', X.fx)}${b('fy', '⇵ Flip', 'Flip top to bottom', X.fy)}${pick.kind === 'corner' ? b('rot', '↻ 90°', 'Turn a quarter (each click: another quarter)', X.rot) : ''}${b('auto', 'Auto', 'Back to the automatic placing: no flips, no turn, HOME size', 0)}</div>
+        <label class="slbt" title="This piece’s size: 0 = HOME, − smaller, + bigger (double-click: 0)">Size <input type="range" data-xk="1" min="-100" max="100" value="${X.k || 0}"><span>${X.k || 0}</span></label>
+        <label class="slbt" title="This piece’s own centre: 0 = the same as the others, + further out, − further in; it stays joined (double-click: 0)">Centre <input type="range" data-own="${pick.id}" min="-100" max="100" value="${ABD_pieces.own(pick.id)}"><span>${ABD_pieces.own(pick.id)}</span></label>
+        <div class="slbt">${b('change', 'Change…', 'Pick another design for this piece: the Pictures › Segments library opens; click a design there (or drag one here)', 0)}${b('edit', '✎ Edit', canEdit ? 'Change this design in the maker' : 'Only designs made in the maker can be edited there (art from a pack: touch-up comes later)', 0).replace('<button', canEdit ? '<button' : '<button disabled')}${by[pick.id] ? b('same', 'Same as others', 'This piece takes the same design as the others again', 0) : ''}${b('del', '🗑 Delete', 'Nothing on this piece (empty). Undo, or Same as others, brings it back', 0)}</div></div>`; };
+    hs.innerHTML = bar('seg') + `<div class="slwrap"><div class="slhd" title="Size in every area (half a side: corner to centre spot)">Every area: ${Object.keys(AN).map((k) => `<button data-all="${k}" class="${!mixed && all === k ? 'on' : ''}" title="${AN[k]}${k === 'whole' ? ': one segment per side, across the centre spot' : ': ' + ABD_pieces.AK[k] + ' per area, ' + ABD_pieces.AK[k] * 2 + ' per side'}">${k === 'whole' ? 'W' : k.toUpperCase()}</button>`).join('')}${mixed ? '<span title="Some areas have their own size">· mixed</span>' : ''}</div>` +
+      ['top', 'right', 'bottom', 'left'].map((sd) => { const ps = G.filter((p) => p.kind === 'seg' && p.side === sd);
+        const whole = ps.length === 1 && !ps[0].area, row = (a) => `<div class="slarea">${sizeSel(sd, a)}<div class="slrow">${ps.filter((p) => p.area === a).map((p) => slot(p, 60, 22)).join('')}</div></div>`;
+        return `<div class="slside"><b>${SIDENM[sd]}</b><div class="slareas">${whole ? `<div class="slarea">${sizeSel(sd, 1)}<div class="slrow">${slot(ps[0], 120, 22)}</div></div>` : row(1) + `<i class="slm" title="The centre spot (M): always a join between the two areas"></i>` + row(2)}</div></div>`; }).join('') +
+      `<div class="sltip">Each side is two areas, split at its centre spot. Drag a design from Pictures › Segments onto a slot, or click a slot and then a design. Every slot shows its outer edge on top.</div></div>`;
+    hc.innerHTML = bar('corner') + `<div class="slwrap"><div class="slcor">${['tl', 'tr', 'bl', 'br'].map((id) => { const pc = G.find((p) => p.id === id); return slot(pc, 90, 58, `<b>${NM(id)}</b>`); }).join('')}</div>
+      <div class="sltip">Drag a corner or a design from Pictures › Segments onto a corner, or click a corner and then a design. Designs can go on corners; corners are never designs.</div></div>`;
+    const act = (e) => { if (dragged) return; const xb = e.target.closest('[data-x]');
+      if (xb && pick) { const a = xb.dataset.x, id = pick.id;
+        if (a === 'close') { selP = 'all'; libKey = ''; segHome(); slots(); draw(); }
+        else if (a === 'fx' || a === 'fy') setX(id, (x) => { x[a] = !x[a]; });
+        else if (a === 'rot') setX(id, (x) => { x.rot = ((x.rot || 0) + 1) % 4; });
+        else if (a === 'auto') setX(id, (x) => { delete x.fx; delete x.fy; delete x.rot; delete x.k; });
+        else if (a === 'del') placeOn(id, 'none');
+        else if (a === 'same') { snap(); const Q = { ...pcs() }, bb = { ...(Q.by || {}) }; delete bb[id]; Q.by = bb; S.pcs = Q; refresh(); }
+        else if (a === 'edit') { const d = ST[styleOf(pick)] && ST[styleOf(pick)].def; if (d && window.ABD_maker) ABD_maker.open(d.kind, d); }
+        else if (a === 'change') { const t = [...document.querySelectorAll('button,[role=tab]')].find((q) => q.textContent.trim() === 'Segments' && q.closest('#pick, .pickpanel, [id*=pic]')); if (t) t.click(); const h = document.getElementById('p-seg'); if (h) h.scrollIntoView({ block: 'nearest' }); }
+        return; }
+      const x = e.target.closest('.slx'), sl = e.target.closest('.slot'), b = e.target.closest('[data-all]');
+      if (b) { ABD_pieces.setArea('all', b.dataset.all); return; }
+      if (x && sl) { snap(); const Q = { ...pcs() }, bb = { ...(Q.by || {}) }; delete bb[sl.dataset.piece]; Q.by = bb; S.pcs = Q; refresh(); return; }
+      if (sl) { selP = selP === sl.dataset.piece ? 'all' : sl.dataset.piece; libKey = ''; segHome(); slots(); draw(); } };
+    hs.onclick = act; hc.onclick = act;
+    const inp = (e) => { const t = e.target; if (t.dataset.xk) { setX(selP, (x) => { x.k = +t.value; }, false); t.nextElementSibling.textContent = t.value; } else if (t.dataset.own) { ABD_pieces.setOwn(t.dataset.own, +t.value, false); t.nextElementSibling.textContent = t.value; } };
+    const chg = (e) => { const t = e.target; if (t.dataset.xk) ABD.update(); else if (t.dataset.own) ABD_pieces.setOwn(t.dataset.own, +t.value, true); };
+    const dbl = (e) => { const t = e.target; if (t.dataset.xk) setX(selP, (x) => { delete x.k; }); else if (t.dataset.own) ABD_pieces.setOwn(t.dataset.own, 0, true); };
+    [hs, hc].forEach((h) => { h.onpointerdown = (e) => { if (e.target.dataset.xk) snap(); }; h.oninput = inp; h.ondblclick = dbl; h.addEventListener('change', chg); }); hs.onchange = (e) => { const a = e.target.dataset.area; if (!a) return; const v = e.target.value; if (v === 'whole') { ABD_pieces.setArea(a.split('.')[0] + '.1', 'whole'); } else ABD_pieces.setArea(a, v); };
+  }
+  ABD.onUpdate(slots);
+  // drag a design tile (Pictures › Segments) onto a slot in the anchor points' Segments or Corners tab
+  function tileKey(t) { if (t.dataset.art) { const P = window.ABD_packs && ABD_packs.get(PK[t.dataset.kind].pack), d = P && P.defs.find((x) => x.id === t.dataset.art); if (!d) return ''; register(d); return 'u:' + d.id; } return t.dataset.v || ''; }
+  function tileDrag(e) { const t = e.target.closest('.sgt'); if (!t || t.dataset.new || e.target.closest('[data-edit]') || e.button) return; const sx = e.clientX, sy = e.clientY; let gh = null;
+    const over = (ev) => { const o = document.elementFromPoint(ev.clientX, ev.clientY), sl = o && o.closest('[data-piece]'); if (!sl) return null; const pk = sl.dataset.piece.length === 2 ? 'corner' : 'seg'; return pk === t.dataset.kind ? sl : null; };
+    const mv = (ev) => { if (!gh && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return; if (!gh) { gh = t.cloneNode(true); gh.style.cssText = `position:fixed;pointer-events:none;z-index:99999;opacity:.85;width:${t.offsetWidth}px;background:#fff`; document.body.append(gh); document.body.classList.add('sldrag'); }
+      gh.style.left = ev.clientX + 10 + 'px'; gh.style.top = ev.clientY + 10 + 'px'; document.querySelectorAll('.slot.drop').forEach((x) => x.classList.remove('drop')); const sl = over(ev); if (sl) sl.classList.add('drop'); };
+    const up = (ev) => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (!gh) return; gh.remove(); document.body.classList.remove('sldrag'); dragged = true; setTimeout(() => { dragged = false; }, 0);
+      const sl = over(ev); if (!sl) return; const k = tileKey(t); if (k) placeOn(sl.dataset.piece, k); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up); }
   // on the page too, while the Segments home shows: the picked piece is outlined, and a click on a piece's band picks it
   const homeOn = () => { const h = document.getElementById('p-seg'); return !!(h && h.offsetParent); };
   const band4 = (pc) => { const s = pc.kind === 'corner' ? ['A', 'B', 'C'] : ['A', 'C']; return [...s.map((q) => pc[q].mo), ...s.slice().reverse().map((q) => pc[q].mi)]; };
@@ -348,7 +426,7 @@
   // built when its tab is shown, and again when anything changes while it shows
   ABD.onUpdate(segHome);
   setTimeout(() => { const h = document.getElementById('p-seg'); if (!h) return; const mo = new MutationObserver(() => segHome()); for (let e = h; e && e !== document.body; e = e.parentElement) mo.observe(e, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] }); segHome(); let was = homeOn(); new MutationObserver(() => { const on = homeOn(); if (on !== was) { was = on; if (selP !== 'all') draw(); } }).observe(h.parentElement, { attributes: true, subtree: true, attributeFilter: ['style', 'class', 'hidden'] }); }, 300);
-  window.ABD_styles = { svg, list: () => LIST.map((x) => x[0]), get style() { return pcs().style; }, replaces: () => anyStyle() && pcs().replace, any: () => anyStyle(),
+  window.ABD_styles = { slots, svg, list: () => LIST.map((x) => x[0]), get style() { return pcs().style; }, replaces: () => anyStyle() && pcs().replace, any: () => anyStyle(),
     // for the maker: the library, a preview of a design on a real piece, and putting it to use
     lib: () => LIB, CAN,
     save: (def) => { LIB[def.id] = def; keepLib(); register(def); if (S.pcd && S.pcd[def.id]) { S.pcd = { ...S.pcd, [def.id]: def }; } libKey = ''; refresh(); },

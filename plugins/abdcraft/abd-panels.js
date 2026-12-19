@@ -245,9 +245,10 @@ function buildPicker() {
   const c = el('select', { 'aria-label': 'Group', onchange: () => { pickCat = c.value; fillGrid(); } }, el('option', { value: '*all' }, `All groups (${Object.keys(ICONS).length})`),
     CATS.map((g) => el('option', { value: g, ...(pickCat === g ? { selected: '' } : {}) }, `${g} (${Object.keys(ICONS).filter((x) => CAT[x] === g).length})`)));
   k.append(el('div', { class: 'hd' }, el('h2', {}, 'Pictures'),
-    el('div', { class: 'tabs', role: 'tablist' }, tab('spots', 'Spots'), tab('flow', 'Flowing along'), tab('placed', 'Placed')),
+    el('div', { class: 'tabs', role: 'tablist' }, tab('spots', 'Spots'), tab('segs', 'Segments'), tab('corners', 'Corners'), tab('flow', 'Flowing along'), tab('placed', 'Placed')),
     el('div', { class: 'tabbox' },
       el('div', { class: 'pane', 'data-pane': 'spots' }, el('div', { class: 'tiny', style: 'cursor:help;font-size:9.5px', title: 'As on the page: C corners, M centres, O off-centres (faded = the same picture as its kind).\nDrop a picture on a spot to replace just that one, or click a spot, then a picture.\nOuter row: the flowing pictures in page order ; hover one to see if it is inside the line or outside, click one to pick it.' }, 'C corner · M centre · O off-centre · outer row: flowing ⓘ'), el('div', { class: 'map', id: 'map' })),
+      el('div', { class: 'pane', 'data-pane': 'segs', id: 'slotSegs' }), el('div', { class: 'pane', 'data-pane': 'corners', id: 'slotCorners' }),
       el('div', { class: 'pane', 'data-pane': 'flow' }, el('div', { class: 'tiny' }, 'These take turns along the border. Click a picture below to add it; drag to reorder; drag one off to take it out.'), el('div', { class: 'strip', id: 'strip' })),
       el('div', { class: 'pane', 'data-pane': 'placed', id: 'foot' })),
     el('div', { class: 'find' }, lens, q), el('div', { class: 'found', id: 'found' }), el('label', {}, c),
@@ -270,7 +271,7 @@ const CELL = [[1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [2, 5], [3, 5], [4, 5], [5
 let pickSpot = -1; // a spot clicked: the next picture clicked goes there
 let pickTab = 'spots';
 // the tab box: while a picture is dragged over a tab, that tab opens (so the strip can be reached from the spots)
-function setTab(key) { pickTab = key; document.querySelectorAll('#anchors .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === key))); document.querySelectorAll('#anchors .pane').forEach((p) => p.classList.toggle('on', p.dataset.pane === key)); }
+function setTab(key) { pickTab = key; if (window.ABD_styles && ABD_styles.slots) setTimeout(() => ABD_styles.slots(), 0); document.querySelectorAll('#anchors .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === key))); document.querySelectorAll('#anchors .pane').forEach((p) => p.classList.toggle('on', p.dataset.pane === key)); }
 function fillMap() {
   const m = $('#map'); if (!m) return; m.innerHTML = '';
   const P = points(frame(1000, 1300, 0));
