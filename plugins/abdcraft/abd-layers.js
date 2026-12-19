@@ -16,7 +16,7 @@
   function ids() { const seen = new Set(); [S.stk, S.txt || []].forEach((l) => l.forEach((t) => { if (!t.lid || seen.has(t.lid)) t.lid = uid(); seen.add(t.lid); })); }
   // the layers now, top first: known ones keep their place, new ones go on top (as in Photoshop)
   function order() {
-    ids(); const L = lay(), have = [...(S.txt || []).map((t) => 'txt:' + t.lid), ...S.stk.map((t) => 'stk:' + t.lid), ...(S.ink && S.ink.length ? ['ink'] : []), 'spots', 'flow', 'lines', 'paper'];
+    ids(); const L = lay(), have = [...(S.txt || []).map((t) => 'txt:' + t.lid), ...S.stk.map((t) => 'stk:' + t.lid), ...(S.pl || []).map((l) => 'pnt:' + l.lid), ...(S.ink && S.ink.some((s) => !s.L) ? ['ink'] : []), 'spots', 'flow', 'lines', 'paper'];
     const set = new Set(have), kept = L.order.filter((k) => set.has(k)), fresh = have.filter((k) => !kept.includes(k));
     const items = fresh.filter((k) => k.includes(':')), fixed = fresh.filter((k) => !k.includes(':'));
     let o = [...items, ...kept];
@@ -24,8 +24,8 @@
     L.order = o; return o;
   }
   const P = (k) => lay().p[k] || {};
-  const find = (k) => { const [kind, id] = k.split(':'); if (kind === 'txt') { const i = (S.txt || []).findIndex((t) => t.lid === id); return i < 0 ? null : { kind, i, t: S.txt[i] }; } if (kind === 'stk') { const i = S.stk.findIndex((t) => t.lid === id); return i < 0 ? null : { kind, i, t: S.stk[i] }; } return { kind: k }; };
-  const nameOf = (k) => { const p = P(k); if (p.name) return p.name; const f = find(k); if (!f) return k; if (f.kind === 'txt') return String(f.t.text || 'Text').split('\n')[0].slice(0, 32) || 'Text'; if (f.kind === 'stk') return (ICONS[f.t.id] || ['Picture'])[0]; return BORDER[k][0]; };
+  const find = (k) => { const [kind, id] = k.split(':'); if (kind === 'txt') { const i = (S.txt || []).findIndex((t) => t.lid === id); return i < 0 ? null : { kind, i, t: S.txt[i] }; } if (kind === 'stk') { const i = S.stk.findIndex((t) => t.lid === id); return i < 0 ? null : { kind, i, t: S.stk[i] }; } if (kind === 'pnt') { const i = (S.pl || []).findIndex((t) => t.lid === id); return i < 0 ? null : { kind, i, t: S.pl[i] }; } return { kind: k }; };
+  const nameOf = (k) => { const p = P(k); if (p.name) return p.name; const f = find(k); if (!f) return k; if (f.kind === 'txt') return String(f.t.text || 'Text').split('\n')[0].slice(0, 32) || 'Text'; if (f.kind === 'stk') return (ICONS[f.t.id] || ['Picture'])[0]; if (f.kind === 'pnt') return f.t.name || 'Paint layer'; return BORDER[k][0]; };
   let picked = null;   // the chosen layer (key)
 
   // ---------------------------------------------------------------- drawing, in layer order (bottom first)
@@ -38,8 +38,9 @@
       if (k === 'paper') s = `<rect width="${W}" height="${H}" fill="#fff"/>`;
       else if (k === 'lines' || k === 'flow' || k === 'spots') s = parts[k] || '';
       else if (k === 'ink') s = window.ABD_ink ? ABD_ink.svg(screen) : '';
-      else { const f = find(k); if (!f) continue; s = f.kind === 'stk' ? parts.stk(f.i) : (window.ABD_text ? ABD_text.one(f.i, W, H) : ''); }
+      else { const f = find(k); if (!f) continue; s = f.kind === 'pnt' ? (window.ABD_ink ? ABD_ink.svg(screen, f.t.lid) : '') : f.kind === 'stk' ? parts.stk(f.i) : (window.ABD_text ? ABD_text.one(f.i, W, H) : ''); }
       if (!s) continue;
+      if (p.aa === false) s = `<g shape-rendering="crispEdges" style="image-rendering:pixelated">${s}</g>`;   // anti-alias off: hard pixel edges
       const op = p.op == null ? 100 : p.op, bl = p.blend && p.blend !== 'normal' ? p.blend : '';
       out += op < 100 || bl ? `<g${op < 100 ? ` opacity="${(op / 100).toFixed(2)}"` : ''}${bl ? ` style="mix-blend-mode:${bl}"` : ''}>${s}</g>` : s;
     }
@@ -62,13 +63,14 @@
   }
   function dup(k) {
     const f = find(k); if (!f || !f.t) return; snap(); const c = JSON.parse(JSON.stringify(f.t)); c.lid = uid(); c.fx = Math.min(0.97, c.fx + 0.02); c.fy = Math.min(0.97, c.fy + 0.02);
-    (f.kind === 'stk' ? S.stk : S.txt).push(c); const o = order(), nk = f.kind + ':' + c.lid; o.splice(o.indexOf(nk), 1); o.splice(o.indexOf(k), 0, nk); lay().p[nk] = { ...P(k), name: P(k).name ? P(k).name + ' copy' : undefined }; picked = nk; refresh();
+    if (f.kind === 'pnt') { c.name = (f.t.name || 'Layer') + ' copy'; S.ink.filter((x) => x.L === f.t.lid).forEach((x) => S.ink.push({ ...JSON.parse(JSON.stringify(x)), id: uid(), L: c.lid })); S.pl.push(c); }
+    else (f.kind === 'stk' ? S.stk : S.txt).push(c); const o = order(), nk = f.kind + ':' + c.lid; o.splice(o.indexOf(nk), 1); o.splice(o.indexOf(k), 0, nk); lay().p[nk] = { ...P(k), name: P(k).name ? P(k).name + ' copy' : undefined }; picked = nk; refresh();
   }
   function del(k) {
     const f = find(k); if (!f || !f.t) return; if (window.ABD_ask) return ABD_ask('the layer “' + nameOf(k) + '”', () => delNow(k)); delNow(k);
   }
   function delNow(k) {
-    const f = find(k); if (!f || !f.t) return; snap(); (f.kind === 'stk' ? S.stk : S.txt).splice(f.i, 1); delete lay().p[k];
+    const f = find(k); if (!f || !f.t) return; snap(); if (f.kind === 'pnt') { S.pl.splice(f.i, 1); S.ink = (S.ink || []).filter((x) => x.L !== f.t.lid); } else (f.kind === 'stk' ? S.stk : S.txt).splice(f.i, 1); delete lay().p[k];
     if (f.kind === 'stk') cur = -1; else if (window.ABD_text) ABD_text.pick(-1); picked = null; refresh();
   }
   function solo(k) {   // Alt+click the eye: only this one (again: all back)
@@ -79,6 +81,7 @@
   // ---------------------------------------------------------------- the panel (compact, like PressCraft's and Photoshop's)
   const SV = (d, sz = 14, extra = '') => `<svg viewBox="0 0 16 16" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"${extra}>${d}</svg>`;
   const IC = {
+    paint: SV('<path d="M10.5 2.5l3 3-5.5 5.5-3-3z"/><path d="M5 8.5L3.6 9.9c-1.2 1.2-1 3.3-.6 3.8.5.4 2.6.6 3.8-.6L8 11.5"/>', 14),
     eye: SV('<path d="M1.5 8s2.6-4.5 6.5-4.5S14.5 8 14.5 8s-2.6 4.5-6.5 4.5S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>'),
     eyeOff: SV('<path d="M1.5 8s2.6-4.5 6.5-4.5S14.5 8 14.5 8s-2.6 4.5-6.5 4.5S1.5 8 1.5 8z"/><path d="M2.5 13.5l11-11"/>', 14, ' opacity=".5"'),
     lock: SV('<rect x="3.5" y="7" width="9" height="6.5" rx="1.3" fill="currentColor" fill-opacity=".22"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>', 12),
@@ -91,6 +94,8 @@
     const f = find(k), s = 'width:20px;height:20px;flex:none;border:1px solid #d3d7e2;border-radius:3px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;font:700 12px system-ui;color:#4b5366';
     if (f && f.kind === 'stk' && ICONS[f.t.id]) { const d = E('div', { style: s }); d.innerHTML = svgOf(f.t.id).replace('<svg ', '<svg width="16" height="16" '); return d; }
     if (f && f.kind === 'txt') return E('div', { style: s + `;font-family:'${f.t.font}',serif;color:${f.t.color || '#1d2330'}` }, 'T');
+    if ((f && f.kind === 'pnt') || k === 'ink') { const lid = f && f.t ? f.t.lid : null, L = (S.ink || []).filter((x) => (lid ? x.L === lid : !x.L)), b = window.ABD_ink && L.length ? ABD_ink.bbox(L) : null, d = E('div', { style: s + ';background-image:linear-gradient(45deg,#eef0f4 25%,transparent 25%,transparent 75%,#eef0f4 75%),linear-gradient(45deg,#eef0f4 25%,transparent 25%,transparent 75%,#eef0f4 75%);background-size:6px 6px;background-position:0 0,3px 3px' });
+      if (b) { const m = Math.max(b.w, b.h) * 0.08 + 2; d.innerHTML = `<svg viewBox="${b.x - m} ${b.y - m} ${b.w + 2 * m} ${b.h + 2 * m}" width="18" height="18" preserveAspectRatio="xMidYMid meet">${ABD_ink.svg(false, lid)}</svg>`; } return d; }
     const d = E('div', { style: s }); d.innerHTML = ABD.ico ? ABD.ico(BORDER[k][2], 14) : ''; return d;
   };
   const ib = (html, tip, act, st = '') => { const b = E('button', { type: 'button', title: tip, 'aria-label': tip, style: `display:inline-flex;align-items:center;justify-content:center;width:22px;height:20px;flex:none;border:0;border-radius:4px;background:transparent;cursor:pointer;padding:0;color:#4b5366;${st}`, onclick: (e) => { e.stopPropagation(); act(e); } }); b.innerHTML = html; b.onmouseenter = () => { if (!b.disabled) b.style.background = '#e8ecf6'; }; b.onmouseleave = () => { b.style.background = 'transparent'; }; return b; };
@@ -124,7 +129,7 @@
     list.scrollTop = sc;
     const k = picked, p = k ? P(k) : {};
     box.querySelectorAll('[data-need]').forEach((x) => { x.disabled = !k || (x.dataset.need === 'item' && !(k && k.includes(':'))); x.style.opacity = x.disabled ? '.35' : ''; x.style.cursor = x.disabled ? 'default' : 'pointer'; });
-    const op = ctl.querySelector('[data-op]'), bl = ctl.querySelector('[data-bl]');
+    const op = ctl.querySelector('[data-op]'), bl = ctl.querySelector('[data-bl]'), aa = ctl.querySelector('[data-aa]'); if (aa) aa.checked = p.aa !== false;
     if (document.activeElement !== op) op.value = p.op == null ? 100 : p.op; bl.value = p.blend || 'normal';
   }
   function build() {
@@ -132,7 +137,8 @@
     const op = E('input', { type: 'number', min: 0, max: 100, step: 5, 'data-op': '', 'data-need': 'any', title: 'Opacity of the chosen layer (0–100 %; the mouse wheel changes it)', style: 'width:52px;font:12px system-ui;padding:1px 3px;border:1px solid #c9cedb;border-radius:4px',
       onfocus: () => snap(), oninput: (e) => { if (!picked) return; const v = Math.max(0, Math.min(100, +e.target.value || 0)); const L = lay(); L.p = { ...L.p, [picked]: { ...P(picked), op: v } }; draw(); }, onchange: () => refresh() });
     const bl = E('select', { 'data-bl': '', 'data-need': 'any', title: 'Blend mode: how the chosen layer mixes with what is under it', style: 'flex:1;min-width:0;font:12px system-ui', onchange: (e) => picked && setP(picked, { blend: e.target.value }) }, BLENDS.map(([v, l]) => E('option', { value: v }, l)));
-    ctl = E('div', { style: 'display:flex;align-items:center;gap:5px;padding:3px 0 4px' }, bl, E('span', { style: 'color:#4b5366', title: 'Opacity' }, 'Opacity'), op, E('span', { style: 'color:#8a93a5' }, '%'));
+    ctl = E('div', { style: 'display:flex;align-items:center;gap:5px;padding:3px 0 4px' }, bl, E('span', { style: 'color:#4b5366', title: 'Opacity' }, 'Opacity'), op, E('span', { style: 'color:#8a93a5' }, '%'),
+      E('label', { title: 'Anti-alias: smooth, soft edges on the chosen layer (off: hard pixel edges)', style: 'display:flex;align-items:center;gap:2px;color:#4b5366;cursor:pointer' }, E('input', { type: 'checkbox', 'data-aa': '', 'data-need': 'any', style: 'margin:0', onchange: (e) => picked && setP(picked, { aa: e.target.checked ? undefined : false }) }), 'AA'));
     list = E('div', { style: 'flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;border-top:1px solid #e3e6ee;border-bottom:1px solid #e3e6ee;padding:2px 0' });
     const foot2 = E('div', { style: 'display:flex;align-items:center;gap:1px;padding:3px 0 1px' },
       need(ib(IC.up, 'Move the chosen layer up', () => { picked && move(picked, order().indexOf(picked) - 1); }), 'any'),
@@ -140,6 +146,7 @@
       E('span', { style: 'width:1px;height:14px;background:#d3d7e2;margin:0 4px' }),
       ib(IC.text, 'New text layer', () => ABD.run('t.add')),
       ib(IC.pic, 'New picture layer (import clip art)', () => ABD.run('c.import')),
+      ib(IC.paint, 'New paint layer (for pens and brushes: what you draw goes on the chosen paint layer)', () => { snap(); newPaint(); refresh(); }),
       need(ib(IC.dup, 'Duplicate the chosen text or picture layer', () => picked && dup(picked)), 'item'),
       E('span', { style: 'flex:1' }),
       ib(IC.all, 'Show and unlock every layer', () => { snap(); const L = lay(); L.p = Object.fromEntries(Object.entries(L.p).map(([kk, v]) => [kk, { ...v, hide: false, lock: false }])); refresh(); }),
@@ -152,10 +159,14 @@
   build();
   // the page's own choice wins: a picked text or picture becomes the chosen layer
   const onPage = () => { if (window.ABD_text && ABD_text.picked >= 0 && S.txt[ABD_text.picked]) { ids(); return 'txt:' + S.txt[ABD_text.picked].lid; } if (cur >= 0 && S.stk[cur]) { ids(); return 'stk:' + S.stk[cur].lid; } return null; };
-  let raf = 0; ABD.onUpdate(() => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; const k = onPage(); if (k) picked = k; else if (picked && picked.includes(':')) picked = null; paint(); }); });
+  let raf = 0; ABD.onUpdate(() => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; const k = onPage(); if (k) picked = k; else if (picked && /^(stk|txt):/.test(picked)) picked = null; paint(); }); });
   ABD.addCmd('pn.layers', { l: 'Layers panel', i: 'layers', tip: 'Show or shrink the Layers panel (F7)', key: 'F7', run: () => window.ABD_panels && ABD_panels.open('layers') });
   ABD.addMenuItem('View', 'pn.layers', 0);
   addEventListener('keydown', (e) => { if (e.key === 'F7' && !e.ctrlKey && !e.altKey) { e.preventDefault(); if (window.ABD_panels) ABD_panels.open('layers'); } });
-  window.ABD_layers = { compose, can, stkTopDown, order, choose, get picked() { return picked; } };
+  function newPaint(name) {   // a new, empty paint layer on top, chosen (the caller keeps the undo step)
+    if (!Array.isArray(S.pl)) S.pl = []; const n = S.pl.reduce((m, l) => Math.max(m, +((l.name || '').match(/^Layer (\d+)$/) || [0, 0])[1]), 0) + 1;
+    const l = { lid: uid(), name: name || 'Layer ' + n }; S.pl.push(l); picked = 'pnt:' + l.lid; order(); return l.lid;
+  }
+  window.ABD_layers = { compose, can, stkTopDown, order, choose, newPaint, get picked() { return picked; } };
   if (typeof draw === 'function') draw();
 })();

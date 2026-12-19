@@ -117,7 +117,7 @@ const USES = [['free', 'Any page (no limit)', 0], ['calendar', 'ShiftCraft month
 
 // ---------------- settings ----------------
 const S = { paper: 'letter', orient: 'portrait', theme: 'halloween', margin: 0.42, weight: 1.6, gap: 5, dash: 'solid', amp: 7, waves: 2, offPos: 25, bw: false, showPts: false,
-  rCorner: 22, rCenter: 18, rOff: 12, szCorner: 44, szCenter: 34, szOff: 24, szFlow: 24, flowNear: 100, flowEach: {}, use: 'free', room: 0.5, size: 100, slim: 100, pt: {}, stk: [], ink: [], txt: [], own: {}, dpi: 300 };
+  rCorner: 22, rCenter: 18, rOff: 12, szCorner: 44, szCenter: 34, szOff: 24, szFlow: 24, flowNear: 100, flowEach: {}, use: 'free', room: 0.5, size: 100, slim: 100, pt: {}, stk: [], ink: [], pl: [], txt: [], own: {}, dpi: 300 };
 const BASE = JSON.parse(JSON.stringify(S)); // every setting's own default (a theme's values come first)
 const STK = 40; // a placed picture's starting size
 const themeVals = (k) => { const t = THEMES[k]; return { lines: t.lines, color: t.color, accent: t.accent, shape: t.shape, waves: t.waves || 2, corner: t.corner, center: t.center, off: t.off, icCorner: t.ic.corner, icCenter: t.ic.center, icOff: t.ic.off, flow: t.flow, list: t.list.join(',') }; };

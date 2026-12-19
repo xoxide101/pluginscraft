@@ -14,6 +14,8 @@
     { id: 'info', el: '#p-info', title: 'Info', tab: 'Info', side: 'right', accent: '#0891b2', grow: 0, fit: true, w: 292, h: 380, tip: 'Pointer, anchor points and gaps of the picked object, margins and the border band (like Photoshop’s Info)' },
     { id: 'pictures', el: '#p-pics', title: 'Pictures', tab: 'Pictures', side: 'right', accent: '#8e4ec6', grow: 1, w: 292, h: 0, tip: 'Pictures, clip art and border segments to put on the anchor points',
       tabs: [['pics', '#pick', 'Pictures', 'The pictures to put on the anchor points'], ['clip', '#p-clip', 'Clip art', 'Clip art from the ClipArtCraft library'], ['seg', '#p-seg', 'Segments', 'Border segments (coming)']] },
+    { id: 'brush', el: '#p-brush', title: 'Brushes', tab: 'Brushes', side: 'right', accent: '#c026d3', grow: 1, open: false, w: 340, h: 470, tip: 'Brushes and Brush Settings, like Photoshop’s: greyscale tips, dynamics, scattering, texture, transfer (B: the brush)',
+      tabs: [['presets', '#p-brushes', 'Brushes', 'The brush presets: tips and sizes, or brush strokes'], ['settings', '#p-bset', 'Brush Settings', 'Tip shape, shape dynamics, scattering, texture, colour dynamics, transfer…']] },
   ];
   let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { saved = {}; }
 
@@ -186,7 +188,7 @@
     const s = saved[c.id] || {};
     if (!saved._v7) delete s.pref;   // half the height it had, from 2026-12-18
     if (c.id === 'layers' && !saved._v8) { delete s.pref; delete s.dh; delete s.h; }   // compact layers, from 2026-12-18
-    const p = { ...c, side: s.side || c.side, float: s.float !== false, open: s.open !== false, snapped: s.snapped !== false, x: s.x ?? 160, y: s.y ?? PANELS.indexOf(c) * 1000, w: s.w || c.w, h: s.h || c.h || 400, pref: s.pref || c.h || 360, dh: s.dh || 0 };
+    const p = { ...c, side: s.side || c.side, float: s.float !== false, open: s.open == null ? c.open !== false : s.open !== false, snapped: s.snapped !== false, x: s.x ?? 160, y: s.y ?? PANELS.indexOf(c) * 1000, w: s.w || c.w, h: s.h || c.h || 400, pref: s.pref || c.h || 360, dh: s.dh || 0 };
     const f = mk('section', 'fp'); f.dataset.id = c.id; f.style.setProperty('--acc', c.accent);
     const hd = mk('div', 'fp-hd'); hd.title = `${c.title}: ${c.tip}. Drag here to move it; let go at the left or right edge to snap it there`;
     const bt = (t, tip, fn) => { const b = mk('button', '', t); b.type = 'button'; b.title = tip; b.onclick = (e) => { e.stopPropagation(); fn(); }; b.onpointerdown = (e) => e.stopPropagation(); return b; };

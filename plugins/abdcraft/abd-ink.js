@@ -22,6 +22,18 @@
   const COLS = ['#111111', '#4b5060', '#9ca3af', '#ffffff', '#d92d20', '#f97316', '#facc15', '#a3e635', '#15803d', '#14b8a6', '#0ea5e9', '#2453c7', '#7c3aed', '#c026d3', '#ec4899', '#92400e',
     '#fde047', '#4ade80', '#67e8f9', '#f9a8d4'];
   const canInk = () => !window.ABD_layers || ABD_layers.can('ink');
+  // layers, as in Photoshop: a stroke is on the Drawing layer ('ink') or on a paint layer of its own (s.L = that layer's id, S.pl)
+  const keyOf = (s) => (s.L ? 'pnt:' + s.L : 'ink'), canS = (s) => !window.ABD_layers || ABD_layers.can(keyOf(s));
+  function target() {   // where a new stroke goes: the chosen Drawing or paint layer; anything else chosen → a new paint layer ('NEW'); false = hidden/locked
+    const k = window.ABD_layers ? ABD_layers.picked : null; if (!window.ABD_layers) return '';
+    if (k === 'ink' || (k && k.startsWith('pnt:'))) return ABD_layers.can(k) ? (k === 'ink' ? '' : k.slice(4)) : false;
+    return 'NEW';
+  }
+  function commit(s) {   // the stroke kept, on its layer (one undo step, the new layer with it)
+    snap(); if (s.L === 'NEW') s.L = ABD_layers.newPaint(); if (!s.L) delete s.L;
+    ink().push(s); selIds = new Set(); refresh();
+  }
+  const onlyHere = () => { const k = window.ABD_layers && ABD_layers.picked; return k === 'ink' || (k && k.startsWith('pnt:')) ? k : null; };
   let selIds = new Set(), live = null;
 
   // ---------------------------------------------------------------- drawing the strokes
@@ -44,6 +56,7 @@
       `M${f1(e[0] - he)} ${f1(e[1])}a${f1(he)} ${f1(he)} 0 1 0 ${f1(2 * he)} 0a${f1(he)} ${f1(he)} 0 1 0 ${f1(-2 * he)} 0`;
   }
   function one(s) {
+    if (s.k === 'brush') return window.ABD_brush ? ABD_brush.render(s) : '';   // brush strokes: abd-brush.js
     const P = pts(s); if (!P.length) return '';
     const look = s.k === 'hl' ? ' opacity=".5" style="mix-blend-mode:multiply"' : s.k === 'pencil' ? ' opacity=".82"' : '';
     if (s.k !== 'hl' && varied(P)) return `<path d="${outline(P, s.w)}" fill="${s.c}" fill-rule="nonzero"${look}/>`;
@@ -54,9 +67,10 @@
     return isFinite(a) ? { x: a, y: b, w: c - a, h: d - b } : null; }
   const picked = () => ink().filter((s) => selIds.has(s.id));
   // the Drawing layer (abd-layers.js asks for it); on screen the picked strokes get a dashed box
-  function svg(screen) {
-    let o = ink().map(one).join('');
-    if (screen && selIds.size) { const b = bbox(picked()); if (b) { const u = 1 / ((paper.getBoundingClientRect().width / size()[0]) || 1), m = 4 * u;
+  function svg(screen, lid) {   // lid: a paint layer's strokes; none = the Drawing layer's
+    const L = ink().filter((s) => (lid ? s.L === lid : !s.L)), mine = picked().filter((s) => L.includes(s));
+    let o = (window.ABD_brush ? ABD_brush.defs(L) : '') + L.map(one).join('');
+    if (screen && mine.length) { const b = bbox(mine); if (b) { const u = 1 / ((paper.getBoundingClientRect().width / size()[0]) || 1), m = 4 * u;
       o += `<rect x="${b.x - m}" y="${b.y - m}" width="${b.w + 2 * m}" height="${b.h + 2 * m}" fill="none" stroke="#7c3aed" stroke-width="${1.2 * u}" stroke-dasharray="${4 * u} ${3 * u}"/>`; } }
     return o;
   }
@@ -64,20 +78,20 @@
   // ---------------------------------------------------------------- on the page
   function distSeg(px, py, ax, ay, bx, by) { const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy; let t = l ? ((px - ax) * dx + (py - ay) * dy) / l : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(px - ax - t * dx, py - ay - t * dy); }
   function hitStroke(p, r) {   // the top stroke under the pointer
-    const L = ink(); for (let n = L.length - 1; n >= 0; n--) { const s = L[n], q = s.p, tol = s.w / 2 + r;
+    const L = ink(); for (let n = L.length - 1; n >= 0; n--) { const s = L[n], q = s.p, tol = s.w / 2 + r; if (!canS(s)) continue;
       if (q.length === 3 && Math.hypot(p.x - q[0], p.y - q[1]) <= tol) return s;
       for (let i = 3; i < q.length; i += 3) if (distSeg(p.x, p.y, q[i - 3], q[i - 2], q[i], q[i + 1]) <= tol) return s; }
     return null;
   }
   function inSel(p) { if (!selIds.size) return false; const b = bbox(picked()); const m = 6 / p.k; return b && p.x >= b.x - m && p.x <= b.x + b.w + m && p.y >= b.y - m && p.y <= b.y + b.h + m; }
-  function liveEl() { const sv = paper.querySelector('svg'); if (!sv) return null; const e = document.createElementNS('http://www.w3.org/2000/svg', 'path'); sv.appendChild(e); return e; }
+  function liveEl(tag) { const sv = paper.querySelector('svg'); if (!sv) return null; const e = document.createElementNS('http://www.w3.org/2000/svg', tag || 'path'); sv.appendChild(e); return e; }
   let toastT = 0;
   function toast(t) { let d = $('#abd-ink-toast'); if (!d) { d = document.createElement('div'); d.id = 'abd-ink-toast'; document.body.append(d); }
     d.textContent = t; d.style.opacity = '1'; clearTimeout(toastT); toastT = setTimeout(() => { d.style.opacity = '0'; }, 2600); }
   const pen = () => O.pens[O.pen] || O.pens[0];
 
   function draw1(e, p) {   // a stroke with the chosen pen
-    const P0 = pen(), s = { id: uid(), k: P0.k, c: P0.c, w: P0.w, p: [] }, path = liveEl(); if (!path) return;
+    const P0 = pen(), s = { id: uid(), k: P0.k, c: P0.c, w: P0.w, L: target(), p: [] }, path = liveEl(); if (!path) return;
     const add = (q, ev) => { const pr = O.press && ev.pointerType === 'pen' ? +ev.pressure.toFixed(2) : null; s.p.push(f1(q.x), f1(q.y), pr); };
     add(p, e); const x0 = p.x, y0 = p.y;
     let lbl = null; if (O.ruler) { lbl = document.createElementNS('http://www.w3.org/2000/svg', 'text'); path.parentNode.appendChild(lbl); }
@@ -93,12 +107,12 @@
       paint(); };
     const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
       if (!s.p.some((v, i) => i % 3 === 2 && v != null)) s.p = s.p.map((v, i) => (i % 3 === 2 ? null : v));
-      snap(); ink().push(s); selIds = new Set(); refresh(); };
+      commit(s); };
     addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   }
   function erase(e, p) {   // the eraser takes away every stroke it touches
     let did = false; const r = 5 / p.k;
-    const go = (q) => { const s = hitStroke(q, r); if (!s) return; if (!did) { snap(); did = true; } S.ink = ink().filter((x) => x !== s); selIds.delete(s.id); draw(); };
+    const only = onlyHere(), go = (q) => { const s = hitStroke(q, r); if (!s || (only && keyOf(s) !== only)) return; if (!did) { snap(); did = true; } S.ink = ink().filter((x) => x !== s); selIds.delete(s.id); draw(); };
     go(p); const mv = (ev) => go(toPage(ev));
     const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (did) refresh(); };
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
@@ -118,7 +132,7 @@
     const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up);
       const add = e.shiftKey || e.ctrlKey; if (!add) selIds = new Set();
       if (poly.length > 2) {
-        if (canInk()) ink().forEach((s) => { const P = pts(s), n = P.filter((q) => inside(q[0], q[1])).length; if (n && n >= P.length * 0.6) selIds.add(s.id); });
+        ink().forEach((s) => { if (!canS(s)) return; const P = pts(s), n = P.filter((q) => inside(q[0], q[1])).length; if (n && n >= P.length * 0.6) selIds.add(s.id); });
         if (window.ABD_points) { const [W, H] = size(), got = []; for (let j = 0; j < 16; j++) { const q = ptSpot(W, H, j); if (ICONS[ptId(j, q.p)] && inside(q.x, q.y)) got.push(j); }
           FLOWPOS.forEach((f, i) => { const q = ABD_points.objPos(W, H, ABD_points.FL + i); if (q && !q.hide && inside(q.x, q.y)) got.push(ABD_points.FL + i); });
           if (got.length || !add) ABD_points.select(add ? [...new Set([...ABD_points.sel, ...got])] : got); }
@@ -137,12 +151,13 @@
     if (t === 'hand') { stop(); hand(e); return; }
     if (t === 'type') { stop(); ABD.run('t.add'); const T = S.txt || [], n = T[T.length - 1]; if (n) { n.fx = p.x / p.W; n.fy = p.y / p.H; draw(); } setTool('select'); return; }
     if (t === 'pen') {
-      if (!canInk()) { stop(); toast('The Drawing layer is hidden or locked (Layers panel)'); return; }
+      if (pen().k !== 'eraser' && target() === false) { stop(); toast('The chosen layer is hidden or locked (Layers panel)'); return; }
       stop(); if (pen().k === 'eraser') erase(e, p); else draw1(e, p); return; }
+    if (t === 'brush') { stop(); const tg = target(); if (tg === false) { toast('The chosen layer is hidden or locked (Layers panel)'); return; } if (window.ABD_brush) ABD_brush.down(e, p, tg); return; }
     if (t === 'lasso') { stop(); if (inSel(p)) { moveSel(e, p); return; } lasso(e, p); return; }
     // Select: a stroke under the pointer is picked (Ctrl/Shift+click: add or take out) and can be dragged; elsewhere as always
-    if (canInk() && inSel(p) && !e.ctrlKey && !e.shiftKey) { stop(); moveSel(e, p); return; }
-    const s = canInk() ? hitStroke(p, 4 / p.k) : null;
+    if (inSel(p) && !e.ctrlKey && !e.shiftKey) { stop(); moveSel(e, p); return; }
+    const s = hitStroke(p, 4 / p.k);
     if (s) { stop(); if (e.ctrlKey || e.shiftKey) { if (selIds.has(s.id)) selIds.delete(s.id); else selIds.add(s.id); } else selIds = new Set([s.id]);
       if (window.ABD_points && ABD_points.sel.length && !(e.ctrlKey || e.shiftKey)) ABD_points.select([]); draw(); ABD.update(); if (selIds.has(s.id)) moveSel(e, p); return; }
     if (selIds.size && !(e.ctrlKey || e.shiftKey)) { selIds = new Set(); draw(); }
@@ -250,12 +265,12 @@
     sync(); return prBox; });
   function setTool(t) { O.tool = t; keep(); closePop();
     ['pen', 'eraser', 'hand', 'type', 'lasso'].forEach((k) => document.body.classList.remove('abd-ink-' + k));
-    if (t === 'pen') document.body.classList.add(pen().k === 'eraser' ? 'abd-ink-eraser' : 'abd-ink-pen'); else if (t !== 'select') document.body.classList.add('abd-ink-' + t);
+    if (t === 'pen' || t === 'brush') document.body.classList.add(t === 'pen' && pen().k === 'eraser' ? 'abd-ink-eraser' : 'abd-ink-pen'); else if (t !== 'select') document.body.classList.add('abd-ink-' + t);
     paintPens(); sync(); ABD.update(); }
   function savePic() {
     const L = ink(); if (!L.length) { toast('Nothing drawn yet'); return; }
     const b = bbox(L), m = 4, vb = `${f1(b.x - m)} ${f1(b.y - m)} ${f1(b.w + 2 * m)} ${f1(b.h + 2 * m)}`;
-    const s = `<svg xmlns="http://www.w3.org/2000/svg" width="${((b.w + 2 * m) / IN).toFixed(3)}in" height="${((b.h + 2 * m) / IN).toFixed(3)}in" viewBox="${vb}">${L.map(one).join('')}</svg>`;
+    const s = `<svg xmlns="http://www.w3.org/2000/svg" width="${((b.w + 2 * m) / IN).toFixed(3)}in" height="${((b.h + 2 * m) / IN).toFixed(3)}in" viewBox="${vb}">${window.ABD_brush ? ABD_brush.defs(L) : ''}${L.map(one).join('')}</svg>`;
     download(new Blob([s], { type: 'image/svg+xml' }), ((typeof design !== 'undefined' && design && design.name) || 'drawing') + ' drawing.svg');
   }
   const C = (id, l, i, tip, run, on) => ABD.addCmd(id, { l, i, tip, run, on });
@@ -270,9 +285,9 @@
   C('ink.undo', 'Undo stroke', 'undo', 'Undo the last change (Ctrl+Z)', () => ABD.run('undo'));
   C('ink.redo', 'Redo stroke', 'redo', 'Redo what was undone (Ctrl+Y)', () => ABD.run('redo'));
   ABD.addTab('draw', 'Draw', [['Undo', ['ink.undo:big', 'ink.redo:big']], ['Selection', ['ink.select:big', 'ink.lasso:big', 'ink.type:big']],
-    ['Drawing Tools', ['@ink.pens', '@ink.add', '@ink.press']], ['Input Mode', ['ink.hand:big']], ['Stencils', ['ink.ruler:big']], ['Drawing', ['ink.save:big', 'ink.clear']]], 'home');
+    ['Drawing Tools', ['@ink.pens', '@ink.add', 'ink.brush:big', '@ink.press']], ['Brushes', ['pn.brush:big']], ['Input Mode', ['ink.hand:big']], ['Stencils', ['ink.ruler:big']], ['Drawing', ['ink.save:big', 'ink.clear']]], 'home');
   ABD.onUpdate(() => { if (pensBox && pensBox.isConnected) { pensBox.querySelectorAll('.ink-pen').forEach((b, i) => b.classList.toggle('on', O.tool === 'pen' && O.pen === i)); } });
-  window.ABD_ink = { svg, get tool() { return O.tool; }, setTool, get sel() { return [...selIds]; } };
+  window.ABD_ink = { svg, get tool() { return O.tool; }, setTool, get sel() { return [...selIds]; }, liveEl, toast, add: commit, bbox };
   setTool(O.tool);
   draw();
 })();
