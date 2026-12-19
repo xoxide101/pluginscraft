@@ -46,7 +46,7 @@
   function focusObj(W, H, list) {
     const pp = window.ABD_points && ABD_points.picked && ABD_points.pickedPos(W, H);   // a point of the outline (abd-points.js)
     if (pp) return { kind: 'pt', name: pp.name, x: pp.x, y: pp.y, w: 0, h: 0 };
-    if (window.ABD_points && ABD_points.pic >= 0) { const sp = list.find((o) => o.kind === 'spot' && o.j === ABD_points.pic); if (sp) return sp; }
+    if (window.ABD_points && ABD_points.picBox) { const pb = ABD_points.picBox(W, H); if (pb) return pb; }
     if (window.ABD_text && ABD_text.picked >= 0) return list.find((o) => o.kind === 'txt' && o.i === ABD_text.picked);
     if (typeof cur === 'number' && cur >= 0) return list.find((o) => o.kind === 'stk' && o.i === cur);
     return hover ? list.find((o) => o.kind === hover.kind && (o.i === hover.i && o.j === hover.j)) : null;

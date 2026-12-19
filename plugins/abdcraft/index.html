@@ -379,12 +379,22 @@ const ptId = (j, p) => (S.pt[j] != null ? S.pt[j] : p.k === 'c' ? S.icCorner : p
 const szOf = (p) => (p.k === 'c' ? S.szCorner : p.k === 'm' ? S.szCenter : S.szOff);
 // one spot picture made bigger or smaller by hand (abd-points.js): a scale of its kind's size, so it follows Whole border %
 const ptScale = (j) => (S.ptScale && S.ptScale[j]) || 1;
+const ptRot = (j) => (S.ptRot && S.ptRot[j]) || 0;   // and turned by hand (degrees)
 function iconAt(id, x, y, size, rot = 0) {
   const ic = ICONS[id]; if (!ic) return '';
   const body = S.bw ? lineArt(ic[1]).replace('<image class="own"', '<image class="own" style="filter:grayscale(1) contrast(1.6)"') : ic[1], k = size / 24;
   return `<g transform="translate(${(x).toFixed(1)} ${(y).toFixed(1)}) rotate(${rot}) scale(${k.toFixed(3)}) translate(-12 -12)">${body}</g>`;
 }
+// one flowing picture: the pattern gives its HOME; S.flo[i] = { o: [dx, dy], s, r, hide } is what was changed by hand (abd-points.js)
+let FLOWPOS = [];
+function flowPic(id, x, y, sz, disc) {
+  const i = FLOWPOS.length, f = (S.flo && S.flo[i]) || {}; FLOWPOS.push({ i, id, hx: x, hy: y, hsz: sz, disc });
+  if (f.hide) return '';
+  const o = f.o || [0, 0], k = f.s || 1, X = x + o[0], Y = y + o[1];
+  return (disc ? `<circle cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${(disc * k).toFixed(1)}" fill="#fff"/>` : '') + iconAt(id, X, Y, sz * k, f.r || 0);
+}
 function borderBody(W, H) {
+  FLOWPOS = [];
   const ink = S.bw ? '#000' : S.color, accent = S.bw ? '#000' : S.accent, w = S.weight, set = LINESETS[S.lines][1](w, S.gap + w * 2);
   const dash = S.dash === 'dashed' ? ` stroke-dasharray="${w * 5} ${w * 3}"` : S.dash === 'dotted' ? ` stroke-dasharray="0.1 ${w * 3}" stroke-linecap="round"` : '';
   let out = '';
@@ -408,7 +418,7 @@ function borderBody(W, H) {
         const dx = pb.x - pa.x, dy = pb.y - pa.y, len = Math.hypot(dx, dy), nx = -dy / len, ny = dx / len, off = bend(t, len) + depth / 2;
         const x = pa.x + dx * t + nx * off, y = pa.y + dy * t + ny * off;
         if (P.some((p, j) => zones[j] && Math.hypot(p.x - x, p.y - y) < zones[j])) continue;
-        out += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${disc.toFixed(1)}" fill="#fff"/>` + iconAt(list[n++ % list.length], x, y, sz);
+        out += flowPic(list[n++ % list.length], x, y, sz, disc);
       }
     }
   }
@@ -432,8 +442,7 @@ function borderBody(W, H) {
         let off = o; if (sp.side !== 0) off = o + (roomIn ? sz * 0.62 + S.weight * 2 + inDepth : -(sz * 0.62 + S.weight * 2));
         if (S.flow === 'line') off = 0;
         const x = x0 + nx * off, y = y0 + ny * off, id = list[n++ % list.length];
-        if (S.flow === 'line') out += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(sz * 0.62).toFixed(1)}" fill="#fff"/>`;
-        out += iconAt(id, x, y, sz);
+        out += flowPic(id, x, y, sz, S.flow === 'line' ? sz * 0.62 : 0);
       });
     }
   }
@@ -447,7 +456,7 @@ function borderBody(W, H) {
     const off = (S.ptOff && S.ptOff[j]) || [0, 0];   // moved off its home anchor by hand (abd-points.js)
     const x = off[0] + p.x + (p.k === 'c' || Math.abs(p.x - cx) > W / 2 - S.margin * IN - SHIFT - 2 ? Math.sign(cx - p.x) * depth : 0), y = off[1] + p.y + (p.k === 'c' || Math.abs(p.y - cy) > H / 2 - S.margin * IN - SHIFT - 2 ? Math.sign(cy - p.y) * depth : 0);
     if (treatOf(p) === 'through' && !(S.ptOff && S.ptOff[j])) out += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${Math.max(sz * 0.55, depth + w * 2 + 2).toFixed(1)}" fill="#fff"/>`;
-    out += iconAt(id, x, y, sz);
+    out += iconAt(id, x, y, sz, ptRot(j));
   });
   out += '\u0001';
   // the 16 points themselves, to see where they are
@@ -493,7 +502,8 @@ function drawSvg(W, H, screen) {
   let out;
   // clear zones (abd-wrap.js): the art behind stays whole; a mask fades it out round the objects on top
   const wz = window.ABD_wrap ? ABD_wrap.mask(W, H) : null, mk = (s) => (wz && s ? `<g mask="url(#abdWrap)">${s}</g>` : s);
-  if (window.ABD_layers) out = (wz ? wz.defs : '') + ABD_layers.compose(W, H, screen, { lines: mk(bLines), flow: mk(bFlow), spots: bSpots, stk: stkSvg });   // in layer order (abd-layers.js)
+  const mkF = (s) => (wz && s && S.wrapFlow ? `<g mask="url(#abdWrapF)">${s}</g>` : s);   // flowing pictures: only faded when asked (S.wrapFlow), never by their own zones
+  if (window.ABD_layers) out = (wz ? wz.defs : '') + ABD_layers.compose(W, H, screen, { lines: mk(bLines), flow: mkF(bFlow), spots: bSpots, stk: stkSvg });   // in layer order (abd-layers.js)
   else { out = `<rect width="${W}" height="${H}" fill="#fff"/>` + bLines + bFlow + bSpots; S.stk.forEach((t, i) => { out += stkSvg(i); }); if (window.ABD_textSvg) out += ABD_textSvg(W, H, screen); }
   out += bPts;
   if (screen && window.ABD_text && ABD_text.marks) out += ABD_text.marks(W, H);   // the picked text's box
@@ -522,7 +532,7 @@ const curPoints = (W, H) => fitted(() => points(frame(W, H, 0)));
 // where a point's picture sits: across the middle of the set of lines (as drawn in borderBody)
 function ptSpot(W, H, j, home) { const q = ptHome(W, H, j), o = !home && S.ptOff && S.ptOff[j]; if (o) { q.x += o[0]; q.y += o[1]; } return q; }
 function ptHome(W, H, j) { return fitted(() => { const P = points(frame(W, H, 0)), p = P[j], w = S.weight, set = LINESETS[S.lines][1](w, S.gap + w * 2), depth = set.length ? set[set.length - 1][0] / 2 : 0, cx = W / 2, cy = H / 2;
-  return { x: p.x + (p.k === 'c' || Math.abs(p.x - cx) > W / 2 - S.margin * IN - SHIFT - 2 ? Math.sign(cx - p.x) * depth : 0), y: p.y + (p.k === 'c' || Math.abs(p.y - cy) > H / 2 - S.margin * IN - SHIFT - 2 ? Math.sign(cy - p.y) * depth : 0), sz: szOf(p) * ptScale(j), p }; }); }
+  return { x: p.x + (p.k === 'c' || Math.abs(p.x - cx) > W / 2 - S.margin * IN - SHIFT - 2 ? Math.sign(cx - p.x) * depth : 0), y: p.y + (p.k === 'c' || Math.abs(p.y - cy) > H / 2 - S.margin * IN - SHIFT - 2 ? Math.sign(cy - p.y) * depth : 0), sz: szOf(p) * ptScale(j), rot: ptRot(j), p }; }); }
 
 // @engine-end
 // ---------------- the choices ----------------
@@ -663,6 +673,7 @@ function spotItems(j) {
     { label: `Back to default (${ICONS[def] ? ICONS[def][0] : 'nothing'})`, dis: !own, act: () => { snap(); delete S.pt[j]; refresh(); } },
     { label: 'Nothing on this spot', dis: !ICONS[id], act: () => { snap(); S.pt[j] = ''; refresh(); } },
     { sep: 1 },
+    { label: 'Turn back to straight (0°)', dis: !ptRot(j), act: () => { snap(); delete S.ptRot[j]; refresh(); } },
     { label: 'Size back to normal (100%)', dis: ptScale(j) === 1, act: () => { snap(); delete S.ptScale[j]; refresh(); } },
     { label: 'Snap back to its home anchor', dis: !(S.ptOff && S.ptOff[j]), act: () => { snap(); delete S.ptOff[j]; refresh(); } },
     { label: 'Move it: drag the picture (Alt+drag: to another spot)', dis: true },
@@ -965,6 +976,7 @@ function moveSticker(e) {
   const p = toPage(e), t = S.stk[drag.i]; if (!t) return;
   if (drag.kind === 'size') { t.size = Math.round(Math.max(8, Math.min(400, 2 * Math.max(Math.abs(p.x - t.fx * p.W), Math.abs(p.y - t.fy * p.H)) - 6 / p.k))); }
   else { if (!drag.moved) snap(); drag.moved = true; t.fx = (p.x - drag.dx) / p.W; t.fy = (p.y - drag.dy) / p.H; drag.out = !p.inside;
+    if (window.ABD_snapPt && p.inside) { const s = ABD_snapPt(t.fx * p.W, t.fy * p.H, p, e); t.fx = s.x / p.W; t.fy = s.y / p.H; }   // onto anchor points (abd-points.js)
     const over = hoverTabs(e); $('#strip').classList.toggle('hot', !!(over && over.closest('#strip'))); }
   draw();
 }

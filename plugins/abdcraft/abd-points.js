@@ -9,7 +9,7 @@
   'use strict';
   if (!window.ABD || typeof path !== 'function') return;
   const KEY = 'abdcraft-points';
-  const O = Object.assign({ on: false, sym: true, home: true, snap: true }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })());
+  const O = Object.assign({ on: false, sym: true, home: true, snap: true, mir: false }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })());
   const keepO = () => localStorage.setItem(KEY, JSON.stringify(O));
   const nodes = () => { if (!S.nodes || typeof S.nodes !== 'object') S.nodes = {}; S.nodes.mv = S.nodes.mv || {}; S.nodes.add = S.nodes.add || []; return S.nodes; };
   const uid = () => Math.random().toString(36).slice(2, 9);
@@ -85,14 +85,64 @@
     return d;
   }
   let drag = null;
+  // ---- any object dragged onto anchor points: HOME points, the points as they are now, spot picture centres (Ctrl: free)
+  window.ABD_snapPt = (x, y, p, ev) => {
+    snapAt = null; if (!O.snap || (ev && ev.ctrlKey)) return { x, y };
+    const r = 9 / p.k, cand = [...homeQ(p.W, p.H), ...geo(p.W, p.H).Q];
+    try { for (let j = 0; j < 16; j++) { const q = ptSpot(p.W, p.H, j); if (ICONS[ptId(j, q.p)]) cand.push(q); } } catch (er) { /* busy */ }
+    let best = null; cand.forEach((c) => { const d = Math.hypot(c.x - x, c.y - y); if (d < r && (!best || d < best.d)) best = { d, c }; });
+    if (best) { snapAt = { x: best.c.x, y: best.c.y, kind: 'pt', ext: 1 }; return { x: best.c.x, y: best.c.y }; }
+    let ax = null, ay = null; cand.forEach((c) => { if (Math.abs(c.x - x) < r && (ax == null || Math.abs(c.x - x) < Math.abs(ax - x))) ax = c.x; if (Math.abs(c.y - y) < r && (ay == null || Math.abs(c.y - y) < Math.abs(ay - y))) ay = c.y; });
+    if (ax != null) x = ax; if (ay != null) y = ay; if (ax != null || ay != null) snapAt = { x, y, kind: ax != null && ay != null ? 'pt' : ax != null ? 'v' : 'h', ext: 1 };
+    return { x, y };
+  };
+  addEventListener('pointerup', () => { if (snapAt && snapAt.ext) { snapAt = null; setTimeout(draw); } });
+  // ---- Mirror changes (Object ribbon): a spot picture's move, size and turn go to its mirror pictures too
+  const mirrors = (j) => [[mV(j), -1, 1], [mH(j), 1, -1], [mV(mH(j)), -1, -1]].filter(([m], n, a) => m !== j && a.findIndex((x) => x[0] === m) === n);
+  // ---- one picked picture, either kind: code 0–15 a spot picture, 1000+i the i-th flowing picture (S.flo[i])
+  const FL = 1000, isF = (c) => c >= FL;
+  const flo = (c) => (S.flo && S.flo[c - FL]) || {};
+  function floSet(c, patch) { S.flo = S.flo || {}; const f = { ...flo(c), ...patch }; for (const k in f) if (f[k] == null) delete f[k]; if (Object.keys(f).length) S.flo[c - FL] = f; else delete S.flo[c - FL]; }
+  function objPos(W, H, c, home) {
+    if (!isF(c)) return ptSpot(W, H, c, home);
+    drawSvgOnce(W, H); const f = FLOWPOS[c - FL]; if (!f) return null; const g = flo(c);
+    if (home) return { x: f.hx, y: f.hy, sz: f.hsz, rot: 0 };
+    const o = g.o || [0, 0]; return { x: f.hx + o[0], y: f.hy + o[1], sz: f.hsz * (g.s || 1), rot: g.r || 0, hide: !!g.hide };
+  }
+  let busyF = false;   // working out where the flowing pictures are draws the border once; never inside itself
+  function drawSvgOnce(W, H) { if (busyF || (FLOWPOS.length && FLOWPOS.__w === W)) return; busyF = true; try { drawSvg(W, H, false); } catch (er) { /* busy */ } finally { busyF = false; } FLOWPOS.__w = W; }
+  const getOff = (c) => (isF(c) ? (flo(c).o || [0, 0]).slice() : ((S.ptOff && S.ptOff[c]) || [0, 0]).slice());
+  const scaleOf = (c) => (isF(c) ? flo(c).s || 1 : ptScale(c));
+  const nameOfObj = (c) => (isF(c) ? 'Flowing picture ' + (c - FL + 1) : 'Spot picture ' + (typeof LBL !== 'undefined' ? LBL[c] : c));
+  function objAt(p) {
+    const j = typeof pointPicAt === 'function' ? pointPicAt(p) : -1; if (j >= 0) return j;
+    if (window.ABD_layers && !ABD_layers.can('flow')) return -1;
+    drawSvgOnce(p.W, p.H); let best = -1, bd = Infinity;
+    FLOWPOS.forEach((f, i) => { const q = objPos(p.W, p.H, FL + i); if (!q || (q.hide && !O.home)) return; const d = Math.hypot(p.x - q.x, p.y - q.y); if (d <= Math.max(q.sz / 2, 10 / p.k) && d < bd) { bd = d; best = FL + i; } });
+    return best;
+  }
+  function putOff(j, dx, dy) { if (isF(j)) { floSet(j, { o: Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01 ? null : [dx, dy] }); return; } S.ptOff = S.ptOff || {}; const w = (k, x, y) => { if (Math.abs(x) < 0.01 && Math.abs(y) < 0.01) delete S.ptOff[k]; else S.ptOff[k] = [x, y]; };
+    if (O.mir) mirrors(j).forEach(([m, sx, sy]) => w(m, dx * sx, dy * sy)); w(j, dx, dy); }
+  function setRot(j, a) { if (isF(j)) { a = ((a % 360) + 540) % 360 - 180; floSet(j, { r: Math.abs(a) < 0.01 ? null : +a.toFixed(2) }); return; } S.ptRot = S.ptRot || {}; const w = (k, v) => { v = ((v % 360) + 540) % 360 - 180; if (Math.abs(v) < 0.01) delete S.ptRot[k]; else S.ptRot[k] = +v.toFixed(2); };
+    if (O.mir) mirrors(j).forEach(([m, sx, sy]) => w(m, sx * sy < 0 ? -a : a)); w(j, a); }
+  // the turn handle: above the picked spot picture; snaps to 0° (home) and every 15°
+  function rotHandle(W, H, k) { const q = objPos(W, H, pic), a = (q.rot || 0) * Math.PI / 180, L = q.sz / 2 + 22 / k; return { q, x: q.x + Math.sin(a) * L, y: q.y - Math.cos(a) * L }; }
+  function rotDrag(e, p) {
+    e.preventDefault(); const j = pic, q = objPos(p.W, p.H, j); let moved = false;
+    const mv = (ev) => { const pp = toPage(ev); let a = Math.atan2(pp.x - q.x, -(pp.y - q.y)) * 180 / Math.PI;
+      snapAt = null; if (!ev.ctrlKey) { const st = Math.round(a / 15) * 15; if (Math.abs(a - st) < 4) { a = st; if (st % 360 === 0) snapAt = { x: q.x, y: q.y - q.sz / 2, kind: 'rot' }; } }
+      if (!moved) { snap(); moved = true; } setRot(j, a); draw(); ABD.update(); };
+    const up = () => { snapAt = null; removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (moved) refresh(); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up);
+  }
   // the picked spot picture's corner handles: drag to make it bigger or smaller (from its centre; snaps to its home size)
   function sizeHandleAt(p) {
-    if (pic < 0) return false; const q = ptSpot(p.W, p.H, pic), h = q.sz / 2, r = 7 / p.k;
+    if (pic < 0) return false; const q = objPos(p.W, p.H, pic); if (!q) return false; const h = q.sz / 2, r = 7 / p.k;
     return [[-1, -1], [1, -1], [1, 1], [-1, 1]].some(([sx, sy]) => Math.abs(p.x - (q.x + sx * h)) < r && Math.abs(p.y - (q.y + sy * h)) < r);
   }
-  function setScale(j, k) { S.ptScale = S.ptScale || {}; k = Math.max(0.05, Math.min(20, k)); if (Math.abs(k - 1) < 1e-4) delete S.ptScale[j]; else S.ptScale[j] = k; }
+  function setScale(j, k) { k = Math.max(0.05, Math.min(20, k)); if (isF(j)) { floSet(j, { s: Math.abs(k - 1) < 1e-4 ? null : k }); return; } S.ptScale = S.ptScale || {}; const w = (m) => { if (Math.abs(k - 1) < 1e-4) delete S.ptScale[m]; else S.ptScale[m] = k; }; if (O.mir) mirrors(j).forEach(([m]) => w(m)); w(j); }
   function sizeDrag(e, p) {
-    e.preventDefault(); const j = pic, q = ptSpot(p.W, p.H, j), base = q.sz / ptScale(j); let moved = false;
+    e.preventDefault(); const j = pic, q = objPos(p.W, p.H, j), base = q.sz / scaleOf(j); let moved = false;
     const mv = (ev) => { const pp = toPage(ev); let k = 2 * Math.max(Math.abs(pp.x - q.x), Math.abs(pp.y - q.y)) / base;
       snapAt = null; if (O.snap && !ev.ctrlKey && Math.abs(k - 1) < 0.05) { k = 1; snapAt = { x: q.x, y: q.y - base / 2, kind: 'size' }; }
       if (!moved) { snap(); moved = true; } setScale(j, k); draw(); ABD.update(); };
@@ -100,13 +150,13 @@
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
   }
   window.ABD_pointsDown = (e) => {
-    { const p0 = toPage(e); if (sizeHandleAt(p0)) { sizeDrag(e, p0); return true; } }
+    { const p0 = toPage(e); if (pic >= 0 && objPos(p0.W, p0.H, pic)) { const h = rotHandle(p0.W, p0.H, p0.k); if (Math.hypot(p0.x - h.x, p0.y - h.y) < 8 / p0.k) { rotDrag(e, p0); return true; } } if (sizeHandleAt(p0)) { sizeDrag(e, p0); return true; } }
     // a spot picture: a plain drag moves it off its HOME anchor (always); Alt+drag carries it to another spot as before
-    if (!O.on) { if (e.altKey || typeof pointPicAt !== 'function') return false; const p0 = toPage(e), j0 = pointPicAt(p0);
+    if (!O.on) { if (e.altKey) return false; const p0 = toPage(e), j0 = objAt(p0);
       if (j0 >= 0) { picDrag(e, p0, j0); return true; } if (pic >= 0) { pic = -1; draw(); ABD.update(); } return false; }
     const p = toPage(e); let q = hitPoint(p);
-    { const j = typeof pointPicAt === 'function' && !e.altKey ? pointPicAt(p) : -1;   // a spot picture and a point both under the pointer: the nearer centre wins
-      if (j >= 0) { const c = ptSpot(p.W, p.H, j); if (!q || Math.hypot(p.x - c.x, p.y - c.y) < Math.hypot(p.x - q.x, p.y - q.y)) { picDrag(e, p, j); return true; } } }
+    { const j = !e.altKey ? objAt(p) : -1;   // a picture and a point both under the pointer: the nearer centre wins
+      if (j >= 0) { const c = objPos(p.W, p.H, j); if (!q || Math.hypot(p.x - c.x, p.y - c.y) < Math.hypot(p.x - q.x, p.y - q.y)) { picDrag(e, p, j); return true; } } }
     if (!q) { if (picked || pic >= 0) { picked = null; pic = -1; draw(); ABD.update(); } return false; }
     pic = -1;
     e.preventDefault(); picked = q.k === 'p' ? { id: q.id } : { j: q.j };
@@ -137,22 +187,33 @@
   let pic = -1;
   function picDrag(e, p, j) {
     e.preventDefault(); pic = j; picked = null; if (typeof cur === 'number') cur = -1; if (window.ABD_text && ABD_text.picked >= 0) ABD_text.pick(-1);
-    const hm = ptSpot(p.W, p.H, j, true), o0 = ((S.ptOff && S.ptOff[j]) || [0, 0]).slice(), r = 9 / p.k; let moved = false;
+    const hm = objPos(p.W, p.H, j, true), o0 = getOff(j), r = 9 / p.k; let moved = false;
     const mv = (ev) => { const pp = toPage(ev); let x = hm.x + o0[0] + pp.x - p.x, y = hm.y + o0[1] + pp.y - p.y;
       if (ev.shiftKey) { if (Math.abs(pp.x - p.x) > Math.abs(pp.y - p.y)) y = hm.y + o0[1]; else x = hm.x + o0[0]; }
       snapAt = null;
       if (O.snap && !ev.ctrlKey) { if (Math.hypot(x - hm.x, y - hm.y) < r) { x = hm.x; y = hm.y; snapAt = { x, y, kind: 'pt' }; }
         else { if (Math.abs(x - hm.x) < r) { x = hm.x; snapAt = { x, y, kind: 'v' }; } if (Math.abs(y - hm.y) < r) { y = hm.y; snapAt = { x, y, kind: snapAt ? 'pt' : 'h' }; } } }
       if (!moved) { snap(); moved = true; }
-      S.ptOff = S.ptOff || {}; const dx = x - hm.x, dy = y - hm.y; if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) delete S.ptOff[j]; else S.ptOff[j] = [dx, dy];
+      putOff(j, x - hm.x, y - hm.y);
       draw(); };
     const up = () => { snapAt = null; removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (moved) refresh(); else { draw(); ABD.update(); } };
     addEventListener('pointermove', mv); addEventListener('pointerup', up); draw(); ABD.update();
   }
+  // a flowing picture's own menu
+  function flowItems(c) {
+    const g = flo(c), any = !!(S.flo && Object.keys(S.flo).length), ch = (f) => () => { snap(); f(); refresh(); };
+    return [{ head: nameOfObj(c) + ' · its home is where the pattern puts it' },
+      { label: 'Snap back to its home', dis: !g.o, act: ch(() => floSet(c, { o: null })) },
+      { label: 'Size back to normal (100%)', dis: !g.s, act: ch(() => floSet(c, { s: null })) },
+      { label: 'Turn back to straight (0°)', dis: !g.r, act: ch(() => floSet(c, { r: null })) },
+      { label: g.hide ? 'Show it again' : 'Hide this one', act: ch(() => floSet(c, { hide: g.hide ? null : true })) },
+      ...(window.ABD_wrapItems ? ABD_wrapItems({ kind: 'flow', c }) : []),
+      { sep: 1 }, { label: 'All flowing pictures back to the pattern', dis: !any, act: ch(() => { delete S.flo; }) }];
+  }
   window.ABD_pointsMenu = (e) => {
     const p = toPage(e); let q = hitPoint(p);
-    { const j = typeof pointPicAt === 'function' ? pointPicAt(p) : -1;
-      if (j >= 0) { const c = ptSpot(p.W, p.H, j); if (!q || Math.hypot(p.x - c.x, p.y - c.y) < Math.hypot(p.x - q.x, p.y - q.y)) { pic = j; setTimeout(draw); return null; } } }   // a spot picture (redraw later: the clicked element must stay for the page menu): its own menu (with Snap back)   // a spot picture: its own menu (with Snap back)
+    { const j = objAt(p);
+      if (j >= 0) { const c = objPos(p.W, p.H, j); if (!q || Math.hypot(p.x - c.x, p.y - c.y) < Math.hypot(p.x - q.x, p.y - q.y)) { pic = j; setTimeout(draw); return isF(j) ? flowItems(j) : null; } } }   // a spot picture (redraw later: the clicked element must stay for the page menu): its own menu (with Snap back)   // a spot picture: its own menu (with Snap back)
     const near = nearOutline(p) < 14 / p.k;
     if (q) {
       const sel = q.k === 'p' ? { id: q.id } : { j: q.j }; picked = sel; setTimeout(draw);
@@ -178,9 +239,9 @@
     if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
     if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggle(); return; }
     if (pic >= 0 && !picked && (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_') && !e.ctrlKey && !e.metaKey) {
-      e.preventDefault(); e.stopPropagation(); const f = e.shiftKey ? 1.25 : 1.05; snap(); setScale(pic, ptScale(pic) * (e.key === '-' || e.key === '_' ? 1 / f : f)); refresh(); return; }
+      e.preventDefault(); e.stopPropagation(); const f = e.shiftKey ? 1.25 : 1.05; snap(); setScale(pic, scaleOf(pic) * (e.key === '-' || e.key === '_' ? 1 / f : f)); refresh(); return; }
     if (pic >= 0 && !picked) { const st2 = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-      if (st2) { e.preventDefault(); e.stopPropagation(); const n = (e.shiftKey ? 10 : 1) / (($('#paper').getBoundingClientRect().width / size()[0]) || 1); snap(); S.ptOff = S.ptOff || {}; const o = S.ptOff[pic] || [0, 0]; S.ptOff[pic] = [o[0] + st2[0] * n, o[1] + st2[1] * n]; refresh(); return; }
+      if (st2) { e.preventDefault(); e.stopPropagation(); const n = (e.shiftKey ? 10 : 1) / (($('#paper').getBoundingClientRect().width / size()[0]) || 1); snap(); const o = getOff(pic); putOff(pic, o[0] + st2[0] * n, o[1] + st2[1] * n); refresh(); return; }
       if (e.key === 'Escape') { pic = -1; draw(); ABD.update(); return; } }
     if (!O.on || !picked) return;
     const st = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
@@ -200,11 +261,24 @@
       offs.forEach((j) => { try { const h = ptSpot(W, H, +j, true), q = ptSpot(W, H, +j), s = h.sz / 2, c = '#8e4ec6';
         o += `<rect x="${h.x - s}" y="${h.y - s}" width="${2 * s}" height="${2 * s}" fill="none" stroke="${c}" stroke-opacity=".6" stroke-width="${u0}" stroke-dasharray="${3 * u0} ${2 * u0}"/><path d="M${h.x - 5 * u0} ${h.y}H${h.x + 5 * u0}M${h.x} ${h.y - 5 * u0}V${h.y + 5 * u0}" stroke="${c}" stroke-width="${u0}"/><line x1="${h.x}" y1="${h.y}" x2="${q.x}" y2="${q.y}" stroke="${c}" stroke-opacity=".6" stroke-width="${u0}" stroke-dasharray="${2 * u0} ${2 * u0}"/>`; } catch (er) { /* busy */ } });
     }
-    if (pic >= 0 && snapAt) { const k1 = $('#paper').getBoundingClientRect().width / W || 1, u1 = 1 / k1, c = '#0e7490';
+    if (snapAt && snapAt.ext) { const k3 = $('#paper').getBoundingClientRect().width / W || 1, u3 = 1 / k3, c = '#0e7490';
+      o += snapAt.kind === 'pt' ? `<circle cx="${snapAt.x}" cy="${snapAt.y}" r="${9 * u3}" fill="none" stroke="${c}" stroke-width="${1.5 * u3}"/>` : snapAt.kind === 'v' ? `<line x1="${snapAt.x}" y1="0" x2="${snapAt.x}" y2="${H}" stroke="${c}" stroke-width="${u3}" stroke-dasharray="${4 * u3} ${3 * u3}"/>` : `<line x1="0" y1="${snapAt.y}" x2="${W}" y2="${snapAt.y}" stroke="${c}" stroke-width="${u3}" stroke-dasharray="${4 * u3} ${3 * u3}"/>`; }
+    if (O.home && S.flo) {   // flowing pictures changed by hand: their home (where the pattern puts them) as a dashed box
+      const k4 = $('#paper').getBoundingClientRect().width / W || 1, u4 = 1 / k4; drawSvgOnce(W, H);
+      Object.keys(S.flo).forEach((i) => { const f = FLOWPOS[+i]; if (!f) return; const g = S.flo[i], q = objPos(W, H, FL + +i), s4 = f.hsz / 2, c = '#d9480f';
+        o += `<rect x="${f.hx - s4}" y="${f.hy - s4}" width="${2 * s4}" height="${2 * s4}" fill="none" stroke="${c}" stroke-opacity="${g.hide ? 0.9 : 0.6}" stroke-width="${u4}" stroke-dasharray="${3 * u4} ${2 * u4}"/>`;
+        if (g.hide) o += `<path d="M${f.hx - s4 * 0.5} ${f.hy - s4 * 0.5}L${f.hx + s4 * 0.5} ${f.hy + s4 * 0.5}M${f.hx + s4 * 0.5} ${f.hy - s4 * 0.5}L${f.hx - s4 * 0.5} ${f.hy + s4 * 0.5}" stroke="${c}" stroke-opacity=".6" stroke-width="${u4}"/>`;
+        else if (g.o) o += `<line x1="${f.hx}" y1="${f.hy}" x2="${q.x}" y2="${q.y}" stroke="${c}" stroke-opacity=".6" stroke-width="${u4}" stroke-dasharray="${2 * u4} ${2 * u4}"/>`; });
+    }
+    if (pic >= 0 && snapAt && !snapAt.ext && snapAt.kind !== 'rot' && snapAt.kind !== 'size') { const k1 = $('#paper').getBoundingClientRect().width / W || 1, u1 = 1 / k1, c = '#0e7490';
       o += snapAt.kind === 'pt' ? `<circle cx="${snapAt.x}" cy="${snapAt.y}" r="${9 * u1}" fill="none" stroke="${c}" stroke-width="${1.5 * u1}"/>` : snapAt.kind === 'v' ? `<line x1="${snapAt.x}" y1="0" x2="${snapAt.x}" y2="${H}" stroke="${c}" stroke-width="${u1}" stroke-dasharray="${4 * u1} ${3 * u1}"/>` : `<line x1="0" y1="${snapAt.y}" x2="${W}" y2="${snapAt.y}" stroke="${c}" stroke-width="${u1}" stroke-dasharray="${4 * u1} ${3 * u1}"/>`; }
-    if (pic >= 0) { try { const k2 = $('#paper').getBoundingClientRect().width / W || 1, u2 = 1 / k2, q = ptSpot(W, H, pic), h = q.sz / 2, s2 = 4.5 * u2, c = '#8e4ec6';
+    if (pic >= 0) { try { const k2 = $('#paper').getBoundingClientRect().width / W || 1, u2 = 1 / k2, q = objPos(W, H, pic), h = q.sz / 2, s2 = 4.5 * u2, c = '#8e4ec6';
       [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => { o += `<rect x="${q.x + sx * h - s2}" y="${q.y + sy * h - s2}" width="${2 * s2}" height="${2 * s2}" fill="#fff" stroke="${c}" stroke-width="${1.4 * u2}" style="cursor:${sx === sy ? 'nwse' : 'nesw'}-resize"/>`; });
-      const pc = Math.round(ptScale(pic) * 100);
+      const rh = rotHandle(W, H, k2), a0 = (q.rot || 0) * Math.PI / 180, tx = q.x + Math.sin(a0) * h, ty = q.y - Math.cos(a0) * h;
+      o += `<line x1="${tx}" y1="${ty}" x2="${rh.x}" y2="${rh.y}" stroke="${c}" stroke-width="${u2}"/><circle cx="${rh.x}" cy="${rh.y}" r="${5 * u2}" fill="#fff" stroke="${c}" stroke-width="${1.4 * u2}" style="cursor:grab"><title>Drag to turn (snaps to 0° and every 15°; Ctrl: free)</title></circle>`;
+      if (q.rot) o += `<text x="${rh.x + 8 * u2}" y="${rh.y + 4 * u2}" font-size="${10.5 * u2}" font-family="system-ui" font-weight="700" fill="${c}" stroke="#fff" stroke-width="${3 * u2}" paint-order="stroke">${Math.round(q.rot)}°</text>`;
+      if (snapAt && snapAt.kind === 'rot') o += `<text x="${rh.x + 8 * u2}" y="${rh.y + 4 * u2}" font-size="${10.5 * u2}" font-family="system-ui" font-weight="700" fill="#0e7490" stroke="#fff" stroke-width="${3 * u2}" paint-order="stroke">0° · home</text>`;
+      const pc = Math.round(scaleOf(pic) * 100);
       o += `<text x="${q.x + h + 8 * u2}" y="${q.y - h - 4 * u2}" font-size="${10.5 * u2}" font-family="system-ui" font-weight="700" fill="${c}" stroke="#fff" stroke-width="${3 * u2}" paint-order="stroke">${pc}%${snapAt && snapAt.kind === 'size' ? ' · home size' : ''}</text>`; } catch (er) { /* busy */ } }
     if (!O.on && !(O.home && changed())) return o;
     const k = $('#paper').getBoundingClientRect().width / W || 1, u = 1 / k, g = geo(W, H);
@@ -241,5 +315,7 @@
   ABD.addCmd('pt.reset', { l: 'Reset points', i: 'reset', tip: 'Every point back to where the settings put it; added points taken out', run: resetAll, dis: () => !changed() });
   ABD.addTab('points', 'Points', [['Points', ['pt.edit:big', 'pt.sym', 'pt.reset']], ['Home', ['pt.home', 'pt.snap']]], 'border');
   ABD.addMenuItem('Format', 'pt.edit');
-  window.ABD_points = { setScale, get pic() { return pic; }, get picked() { return picked; }, pickedPos, get on() { return O.on; }, toggle, addAt };
+  window.ABD_points = { FL, objPos, scaleOf, nameOfObj,
+    picBox: (W, H) => { if (pic < 0) return null; const q = objPos(W, H, pic); return q ? { kind: isF(pic) ? 'flow' : 'spot', j: pic, name: nameOfObj(pic), x: q.x - q.sz / 2, y: q.y - q.sz / 2, w: q.sz, h: q.sz } : null; },
+    setScale, setRot, get mir() { return O.mir; }, setMir: (v) => { O.mir = !!v; keepO(); ABD.update(); }, get pic() { return pic; }, get picked() { return picked; }, pickedPos, get on() { return O.on; }, toggle, addAt };
 })();

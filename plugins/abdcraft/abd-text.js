@@ -87,7 +87,7 @@
     const t = sel(), b0 = box(t, p.W, p.H), s0 = t.size, ox = p.x - t.fx * p.W, oy = p.y - t.fy * p.H; let moved = false;
     const mv = (ev) => { const q = toPage(ev); if (!moved) { snap(); moved = true; }
       if (corner) { const f = Math.max((q.x - b0.x) / Math.max(1, b0.w), (q.y - b0.y) / Math.max(1, b0.h)); t.size = Math.max(4, Math.min(1000, Math.round(s0 * f * 2) / 2)); }
-      else { t.fx = (q.x - ox) / q.W; t.fy = (q.y - oy) / q.H; }
+      else { t.fx = (q.x - ox) / q.W; t.fy = (q.y - oy) / q.H; if (window.ABD_snapPt) { const s = ABD_snapPt(t.fx * q.W, t.fy * q.H, q, ev); t.fx = s.x / q.W; t.fy = s.y / q.H; } }
       draw(); };
     const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (moved) ABD.update(); };
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
