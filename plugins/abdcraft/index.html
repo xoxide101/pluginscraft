@@ -74,8 +74,8 @@
   /* the flowing pictures as they sit: outside row around the spots (over the line), inside row within them (under) */
   .band { contain: size; display: flex; flex-wrap: nowrap; overflow: hidden; align-content: center; align-items: center; justify-content: space-around; gap: 1px; min-width: 0; min-height: 0; border-radius: 4px; overflow: hidden; }
   .band.v { flex-direction: column; } .mapmid .band.v { flex-direction: row; } .band.out { background: #f4f5f8; } .band.in { background: #eef6ff; }
-  .band .fp { flex: 0 1 17px; max-width: 17px; max-height: 17px; aspect-ratio: 1; min-width: 0; min-height: 0; cursor: pointer; border-radius: 3px; background: #fff; display: flex; align-items: center; justify-content: center; } .band:not(.v) .fp { width: 17px; height: auto; } .band.v .fp { height: 17px; width: auto; } .mapmid .band .fp { width: 17px; height: auto; flex: 0 1 17px; } #map .band .fp svg { width: 100%; height: 100%; max-width: 17px; max-height: 17px; display: block; }
-  .band .fp.hid { opacity: .25; } .band .fp.sel { outline: 1.5px solid #8e4ec6; } .band .fp:hover { outline: 1.5px solid #d9480f; }
+  .band .mpic { flex: 0 1 17px; max-width: 17px; max-height: 17px; aspect-ratio: 1; min-width: 0; min-height: 0; cursor: pointer; border-radius: 3px; background: #fff; display: flex; align-items: center; justify-content: center; } .band:not(.v) .mpic { width: 17px; height: auto; } .band.v .mpic { height: 17px; width: auto; } .mapmid .band .mpic { width: 17px; height: auto; flex: 0 1 17px; } #map .band .mpic svg { width: 100%; height: 100%; max-width: 17px; max-height: 17px; display: block; }
+  .band .mpic.hid { opacity: .25; } .band .mpic.sel { outline: 1.5px solid #8e4ec6; } .band .mpic:hover { outline: 1.5px solid #d9480f; }
   .mapmid .mtxt { grid-area: 2 / 2 / 3 / 3; display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; overflow: hidden; }
   .spot { position: relative; aspect-ratio: 1; border: 1.5px dashed #c3cbdb; border-radius: 7px; background: #fbfcfe; cursor: pointer; touch-action: none; user-select: none; padding: 3px; }
   .spot svg { width: 100%; height: 100%; display: block; pointer-events: none; }
@@ -826,7 +826,7 @@ function fillMap() {
       title: 'Flowing pictures on this side, in page order. Hover one to see if it is inside the line (under), outside (over) or on it. Click one to pick it.' });
     FLOWPOS.filter((f) => sideOf(f) === side).sort((a, c) => (v ? a.hy - c.hy : a.hx - c.hx)).forEach((f) => {
       const g = (S.flo && S.flo[f.key]) || {}, c = 1000 + f.i, sel = window.ABD_points && ABD_points.pic === c;
-      const x = el('span', { class: 'fp ' + (f.io === 'in' ? 'fin' : f.io === 'out' ? 'fout' : 'fon') + (g.hide ? ' hid' : '') + (sel ? ' sel' : ''), title: `Flowing picture ${f.i + 1}: ${ICONS[f.id] ? ICONS[f.id][0] : f.id} · ${f.io === 'in' ? 'inside the line (under)' : f.io === 'out' ? 'outside the line (over)' : 'on the line'}${g.hide ? ' · deleted (right-click it on the page › Bring it back)' : ''}${g.o || g.s || g.r ? ' · changed by hand' : ''}`,
+      const x = el('span', { class: 'mpic ' + (f.io === 'in' ? 'fin' : f.io === 'out' ? 'fout' : 'fon') + (g.hide ? ' hid' : '') + (sel ? ' sel' : ''), title: `Flowing picture ${f.i + 1}: ${ICONS[f.id] ? ICONS[f.id][0] : f.id} · ${f.io === 'in' ? 'inside the line (under)' : f.io === 'out' ? 'outside the line (over)' : 'on the line'}${g.hide ? ' · deleted (right-click it on the page › Bring it back)' : ''}${g.o || g.s || g.r ? ' · changed by hand' : ''}`,
         onclick: () => { if (window.ABD_points && ABD_points.pick) ABD_points.pick(c); } });
       x.innerHTML = ICONS[f.id] ? svgOf(f.id) : ''; b.append(x); });
     return b; };
