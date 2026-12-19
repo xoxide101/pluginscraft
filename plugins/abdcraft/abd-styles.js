@@ -308,14 +308,17 @@
       const copies = () => { const all = [d, ST['u:' + d.id] && ST['u:' + d.id].def, S.pcd && S.pcd[d.id]]; const P = window.ABD_packs && d.pack && ABD_packs.get(d.pack); if (P) all.push(P.defs.find((x) => x.id === d.id)); return new Set(all.filter(Boolean)); };
       const fitter = () => { if (window.ABD_fit) ABD_fit.open(d, (fit) => { snap(); copies().forEach((x) => Object.assign(x.art, fit)); libKey = ''; slotKey = ''; refresh(); }); };
       // the mini vector editor first (abd-vector.js); Save + margins goes on to the fitter. An edited pack art is kept in the design as its own copy
-      if (window.ABD_vector) ABD_vector.open(d, (art, margins) => { snap(); copies().forEach((x) => { x.art = { ...x.art, ...art }; }); S.pcd = { ...(S.pcd || {}), [d.id]: { ...(S.pcd && S.pcd[d.id] || d), art: { ...d.art } } }; register(S.pcd[d.id]); libKey = ''; slotKey = ''; refresh(); if (margins) fitter(); });
+      const onPart = (art, name) => { const nd = { id: 'imp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), kind: d.kind, name: String(name).slice(0, 40), imported: true, pack: '', art: { ...art, ...(d.kind === 'corner' ? { for: d.art.for || 'tl' } : {}) } };
+        register(nd); S.pcd = { ...(S.pcd || {}), [nd.id]: nd }; libKey = ''; slotKey = ''; refresh(); };
+      if (window.ABD_vector) ABD_vector.open(d, (art, margins) => { snap(); copies().forEach((x) => { x.art = { ...x.art, ...art }; }); S.pcd = { ...(S.pcd || {}), [d.id]: { ...(S.pcd && S.pcd[d.id] || d), art: { ...d.art } } }; register(S.pcd[d.id]); libKey = ''; slotKey = ''; refresh(); if (margins) fitter(); }, { onPart });
       else fitter(); return; }
     if (window.ABD_maker) ABD_maker.open(d.kind, d); }
   function packRow(kind, cur) {
     const AP = window.ABD_packs; if (!AP) return ''; const L = AP.list().filter((p) => (kind === 'seg' ? p.count.seg : (p.count.corner || p.count.design)));
     if (!L.length) return ''; const st = PK[kind]; if (!st.pack || !L.find((p) => p.id === st.pack)) st.pack = L[0].id;
     const cnt = (p) => (kind === 'seg' ? p.count.seg + ' strips' : [p.count.corner ? p.count.corner + ' corners' : '', p.count.design ? p.count.design + ' designs' : ''].filter(Boolean).join(', '));
-    let h = `<div class="pkbar"><select data-pk="${kind}" title="An art pack on this server (sorted on its own: segments, corners, designs)">${L.map((p) => `<option value="${p.id}"${p.id === st.pack ? ' selected' : ''}>${p.name} (${cnt(p)})</option>`).join('')}</select>`;
+    let h = `<div class="pkbar"><select data-pk="${kind}" title="An art pack on this server, or an import set of your own (in this browser)">${L.map((p) => `<option value="${p.id}"${p.id === st.pack ? ' selected' : ''}>${p.local ? '★ ' : ''}${p.name} (${p.local ? 'your set, ' : ''}${cnt(p)})</option>`).join('')}</select>`;
+    h += (AP.isLocal && AP.isLocal(st.pack) ? `<button class="pkx" data-setx="${st.pack}" title="Save this set as a file (.abdset.json) to keep or open on another computer">⤓</button><button class="pkx" data-setdel="${st.pack}" title="Delete this set from this browser (borders that use its art keep their copy)">✕</button>` : '') + `<button class="pkx" data-setopen="1" title="Open a set file (.abdset.json)">⤒</button>`;
     if (kind === 'corner') h += `<select data-pkc="1" title="Corners, designs or both: designs may go on corners, corners are never designs"><option value="all"${st.cat === 'all' ? ' selected' : ''}>Corners and designs</option><option value="corner"${st.cat === 'corner' ? ' selected' : ''}>Corners</option><option value="design"${st.cat === 'design' ? ' selected' : ''}>Designs</option></select>
       <label title="Art corner size: 0 = HOME (fills the corner piece), − smaller, + bigger. Double-click: back to 0">Size <input type="range" data-artk="1" min="-100" max="100" value="${(S.pc && S.pc.artK) || 0}"></label>`;
     const P = AP.get(st.pack); if (!P) { AP.load(st.pack).catch((e) => console.warn(e.message)); return h + '</div><div class="pkwait">Loading the pack…</div>'; }
@@ -357,7 +360,7 @@
       #p-seg h4{margin:8px 0 3px;font-size:11.5px;color:#4b5366;text-transform:uppercase;letter-spacing:.04em}#p-seg .sgrow{display:flex;flex-wrap:wrap;gap:4px}
       #p-seg .sgt{display:flex;flex-direction:column;align-items:center;gap:1px;border:1px solid #d5d9e2;background:#fff;border-radius:6px;padding:3px;cursor:pointer;font:10.5px system-ui;color:#3b4150}
       #p-seg .sgt.on{border-color:#7c3aed;box-shadow:0 0 0 2px #ddd6fe}#p-seg .sgt b{font-weight:500}#p-seg .sgt{position:relative}#p-seg .sged{position:absolute;top:1px;right:3px;font-style:normal;color:#7c3aed;cursor:pointer;font-size:12px}#p-seg .sgnew{min-width:70px;justify-content:center;border-style:dashed}
-      #p-seg .pkbar{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0 3px}#p-seg .pkbar select{font:11.5px system-ui;max-width:190px}#p-seg .pkbar input[type=range]{width:80px;vertical-align:middle}
+      #p-seg .pkbar{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0 3px}#p-seg .pkx{font:12px system-ui;padding:1px 6px;border:1px solid #d5dae4;border-radius:5px;background:#fff;cursor:pointer}#p-seg .pkx:hover{background:#f3efff}#p-seg .pkbar select{font:11.5px system-ui;max-width:190px}#p-seg .pkbar input[type=range]{width:80px;vertical-align:middle}
       #p-seg .pkpg button{border:1px solid #c9cfdb;background:#fff;border-radius:4px;margin:0 3px;cursor:pointer}#p-seg .pkt b{max-width:116px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#p-seg .pkwait{color:#6b7385;padding:4px}</style>
       <div class="sghd">${map}<div class="sgsel"><b>${pick ? NM(pick.id) : 'Everything'}</b><span style="color:#6b7385">${pick ? 'Pick a design for this piece only' : 'Click a piece on the map to give it its own design'}</span>
       <button class="sgall${selP === 'all' ? ' on' : ''}" data-act="all" title="Corner tiles go to every corner, segment tiles to every segment">Everything</button>
@@ -378,6 +381,11 @@
       const ed = e.target.closest('[data-edit]'); if (ed) { openDesign(ST[ed.dataset.edit] && ST[ed.dataset.edit].def); return; }
       const im = e.target.closest('[data-imp]'); if (im) { if (!window.ABD_fit) return; let first = true;
         ABD_fit.importFile(im.dataset.imp, (def) => { def.pack = ''; register(def); S.pcd = { ...(S.pcd || {}), [def.id]: def }; if (first) { first = false; assign(im.dataset.imp, 'u:' + def.id); } else refresh(); }); return; }
+      const sx = e.target.closest('[data-setx],[data-setdel],[data-setopen]');
+      if (sx) { const AP = window.ABD_packs; if (sx.dataset.setx) AP.exportSet(sx.dataset.setx);
+        else if (sx.dataset.setdel) { const p = AP.list().find((x) => x.id === sx.dataset.setdel); if (p && confirm(`Delete the set “${p.name}” from this browser? Borders that use its art keep their own copy.`)) AP.deleteSet(p.id); }
+        else { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = () => i.files[0] && AP.openSetFile(i.files[0]).catch((er) => alert('That set file could not be opened: ' + er.message)); i.click(); }
+        return; }
       const fi = e.target.closest('[data-fit]'); if (fi) { const [pk, id] = fi.dataset.fit.split(':'), P = window.ABD_packs && ABD_packs.get(pk); openDesign(P && P.defs.find((x) => x.id === id)); return; }
       const pgb = e.target.closest('[data-pg]'); if (pgb) { const [kd, d] = pgb.dataset.pg.split(':'); PK[kd].page = Math.max(0, PK[kd].page + +d); segHome(); return; }
       if (t && t.dataset.art) { const P = window.ABD_packs && ABD_packs.get(PK[t.dataset.kind].pack), d = P && P.defs.find((x) => x.id === t.dataset.art); if (d) { register(d); assign(t.dataset.kind, 'u:' + d.id); } return; }

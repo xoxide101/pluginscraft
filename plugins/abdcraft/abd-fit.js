@@ -110,21 +110,45 @@
     ids.forEach((i) => { const e = i.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); body = body.replace(new RegExp('url\\(#' + e + '\\)', 'g'), `url(#${ns}-${i})`).replace(new RegExp('href="#' + e + '"', 'g'), `href="#${ns}-${i}"`); css = css.replace(new RegExp('url\\(#' + e + '\\)', 'g'), `url(#${ns}-${i})`); });
     return { vb, css: css.replace(/\s+/g, ' ').trim(), body };
   }
+  // PDF and PDF-compatible Illustrator (.ai) files: pdf.js (lib/, from DocuCraft) draws the page as SVG, so the art stays vector
+  async function pdfLib() {
+    if (!window.pdfjsLib) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'lib/pdf.min.js'; s.onload = ok; s.onerror = () => no(new Error('pdf.js is missing (lib/pdf.min.js)')); document.head.append(s); });
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js'; return pdfjsLib; }
+  async function pdfToSvg(f) {
+    const L = await pdfLib(), pdf = await L.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; let n = 1;
+    if (pdf.numPages > 1) { const a = prompt(`“${f.name}” has ${pdf.numPages} pages. Which page?`, '1'); if (a == null) throw new Error('cancelled'); n = Math.max(1, Math.min(pdf.numPages, parseInt(a, 10) || 1)); }
+    const page = await pdf.getPage(n), vp = page.getViewport({ scale: 1 }), ops = await page.getOperatorList(), g = new L.SVGGraphics(page.commonObjs, page.objs); g.embedFonts = true;
+    const el = await g.getSVG(ops, vp);
+    el.querySelectorAll('[clip-path]').forEach((e) => e.removeAttribute('clip-path'));   // PDF art is clipped to its page almost everywhere: drop it so every shape can be edited
+    if (!el.getAttribute('viewBox')) el.setAttribute('viewBox', `0 0 ${vp.width} ${vp.height}`);
+    return new XMLSerializer().serializeToString(el).replace(/<(\/?)svg:/g, '<$1').replace(/ xmlns:svg="[^"]*"/g, '');
+  }
+  const forget = (id) => { if (FIT[id]) { delete FIT[id]; keep(); } };
   function importFile(kind, done) {
-    const i = document.createElement('input'); i.type = 'file'; i.accept = '.svg,image/svg+xml,image/png,image/jpeg,image/webp,image/gif';
-    i.onchange = async () => { const f = i.files[0]; if (!f) return; const id = uid(); let art;
+    const i = document.createElement('input'); i.type = 'file'; i.accept = '.svg,image/svg+xml,image/png,image/jpeg,image/webp,image/gif,.pdf,application/pdf,.ai,.eps,.ps';
+    i.id = 'abdImportFile'; i.style.display = 'none'; document.getElementById('abdImportFile')?.remove(); document.body.append(i);   // on the page (hidden), so scripts and agents can hand it a file too
+    i.onchange = async () => { const f = i.files[0]; i.remove(); if (!f) return; const id = uid(); let art;
       try {
         if (/svg/i.test(f.type) || /\.svg$/i.test(f.name)) art = svgToArt(await f.text(), id);
+        else if (/pdf|illustrator|postscript/i.test(f.type) || /\.(pdf|ai|eps|ps)$/i.test(f.name)) {
+          // PDF (and PDF-compatible .ai) → pdf.js; PostScript Illustrator files and EPS (Illustrator 3–8, Corel’s AI export) → abd-ai.js
+          const buf = await f.arrayBuffer(), head = new TextDecoder('latin1').decode(new Uint8Array(buf, 0, 5));
+          if (head === '%PDF-') art = svgToArt(await pdfToSvg(new File([buf], f.name)), id);
+          else { const ps = window.ABD_ai && ABD_ai.psText(buf); if (!ps) throw new Error('not a PDF or PostScript file');
+            if (!ABD_ai.isAI(ps)) throw new Error('this EPS isn’t in Illustrator’s format, so it needs a PostScript converter (not installed). Save it as PDF or SVG and import that');
+            const r = ABD_ai.toSvg(ps); if (!r.paths) throw new Error('no shapes found in it'); art = svgToArt(r.svg, id); } }
         else { const url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
           const im = new Image(); im.src = url; await im.decode(); art = { vb: [0, 0, im.naturalWidth, im.naturalHeight], css: '', body: `<image x="0" y="0" width="${im.naturalWidth}" height="${im.naturalHeight}" href="${url}"/>` }; }
-      } catch (e) { alert('That file could not be read as art: ' + e.message); return; }
+      } catch (e) { if (e.message !== 'cancelled') alert('That file could not be read as art: ' + e.message); return; }
       const def = { id, kind, name: f.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'My art', imported: true, art };
       Object.assign(def.art, await defaults(def));   // anchors and margins, always (even if wrong: the fitter is next)
       if (done) done(def);
       const fitter = () => open(def, (fit) => { Object.assign(def.art, fit); if (done) done(def); });
       // into the mini vector editor first (abd-vector.js), then always the margins (the fitter): every import gets its anchors and margins
-      if (window.ABD_vector) ABD_vector.open(def, (art) => { Object.assign(def.art, art); if (done) done(def); fitter(); }); else fitter(); };
+      // a sheet of many pieces: Save picked as new art makes each piece its own art (then set its margins in the fitter from its tile ✎)
+      const onPart = (art, name) => { const nd = { id: uid(), kind, name: String(name).slice(0, 40), imported: true, art: { ...art, ...(kind === 'corner' ? { for: 'tl' } : {}) } }; if (done) done(nd); };
+      if (window.ABD_vector) ABD_vector.open(def, (art) => { Object.assign(def.art, art); if (done) done(def); fitter(); }, { onPart }); else fitter(); };
     i.click();
   }
-  window.ABD_fit = { open, close, importFile, fitOf: (id) => FIT[id], defaults };
+  window.ABD_fit = { open, close, importFile, fitOf: (id) => FIT[id], defaults, forget, pdfToSvg, svgToArt };
 })();
