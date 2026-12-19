@@ -782,7 +782,7 @@ function buildPicker() {
   k.append(el('div', { class: 'hd' }, el('h2', {}, 'Pictures'),
     el('div', { class: 'tabs', role: 'tablist' }, tab('spots', 'Spots'), tab('flow', 'Flowing along'), tab('placed', 'Placed')),
     el('div', { class: 'tabbox' },
-      el('div', { class: 'pane', 'data-pane': 'spots' }, el('div', { class: 'tiny' }, 'As on the page: C corners, M centres, O off-centres (faded = same picture as its kind). Drop a picture on a spot to replace just that one, or click a spot, then a picture. Outer row: the flowing pictures in page order (blue tile inside the line, orange outside) — click one to pick it.'), el('div', { class: 'map', id: 'map' })),
+      el('div', { class: 'pane', 'data-pane': 'spots' }, el('div', { class: 'tiny', style: 'cursor:help;font-size:9.5px', title: 'As on the page: C corners, M centres, O off-centres (faded = the same picture as its kind).\nDrop a picture on a spot to replace just that one, or click a spot, then a picture.\nOuter row: the flowing pictures in page order (blue tile inside the line, orange outside, grey on it); click one to pick it.' }, 'C corner · M centre · O off-centre · outer row: flowing ⓘ'), el('div', { class: 'map', id: 'map' })),
       el('div', { class: 'pane', 'data-pane': 'flow' }, el('div', { class: 'tiny' }, 'These take turns along the border. Click a picture below to add it; drag to reorder; drag one off to take it out.'), el('div', { class: 'strip', id: 'strip' })),
       el('div', { class: 'pane', 'data-pane': 'placed', id: 'foot' })),
     el('div', { class: 'find' }, lens, q), el('div', { class: 'found', id: 'found' }), el('label', {}, c),
@@ -832,9 +832,9 @@ function fillMap() {
     return b; };
   [[0, 'grid-row:1;grid-column:2/7'], [1, 'grid-row:2/7;grid-column:7'], [2, 'grid-row:7;grid-column:2/7'], [3, 'grid-row:2/7;grid-column:1']].forEach(([sd, st]) => m.append(band('out', sd, st)));
   m.append(el('div', { class: 'mapmid', style: 'display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:4px' },
-    pickSpot >= 0 ? `Now click a picture for ${LBL[pickSpot]}` : el('span', { title: 'Faded spot: the same picture as all of its kind. Solid: its own picture.' }, 'Faded = same as its kind'),
-    el('span', { title: 'The outer row shows the flowing pictures in page order. Blue tile: inside the line (under). Orange: outside (over).' }, el('b', { style: 'color:#2563eb' }, '■'), ' in  ', el('b', { style: 'color:#ea8c00' }, '■'), ' out'),
-    flowList().length ? el('a', { href: '#', style: 'color:#2453c7', title: 'The flowing pictures repeat from the Flowing along strip, once per segment (between two spots). Click to open it.', onclick: (e) => { e.preventDefault(); setTab('flow'); } }, 'Strip: ' + [...new Set(flowList())].map((x) => (ICONS[x] ? ICONS[x][0] : x)).join(', ') + ' ›') : null));
+    pickSpot >= 0 ? `Now click a picture for ${LBL[pickSpot]}` : null,
+    el('span', { style: 'cursor:help', title: 'Spots: faded = the same picture as all of its kind; solid = its own picture.\nOuter row: the flowing pictures in page order, one strip per segment. Blue tile: inside the line (under). Orange: outside (over). Grey: on the line. Click one to pick it.' }, el('b', { style: 'color:#2563eb' }, '■'), ' in ', el('b', { style: 'color:#ea8c00' }, '■'), ' out ⓘ'),
+    flowList().length ? el('a', { href: '#', style: 'color:#2453c7', title: 'The flowing pictures repeat from the Flowing along strip, once per segment (between two spots). Click to open it.', onclick: (e) => { e.preventDefault(); setTab('flow'); } }, 'Strip ›') : null));
 }
 function fillGrid() {
   const g = $('#grid'); g.innerHTML = ''; tilesBw = S.bw;
