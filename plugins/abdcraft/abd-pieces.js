@@ -15,7 +15,7 @@
 (function () {
   'use strict';
   if (!window.ABD) return;
-  const HOME = { n: 4, fit: 'count', arm: 100, ends: { c: 0, q: 75, cn: 50 }, bend: { c: 0, q: 75, cn: 50 }, seg: { c: 0, q: 75, cn: 50 }, join: 'smooth', jd: 0, js: 0, weld: { on: false, id: 'daisy', size: 100 } };
+  const HOME = { n: 4, fit: 'count', arm: 100, ends: { c: 0, q: 75, cn: 50 }, bend: { c: 0, q: 75, cn: 50 }, seg: { c: 0, q: 75, cn: 50 }, join: 'smooth', jd: 0, js: 0, under: true, weld: { on: false, id: 'daisy', size: 100 } };
   const VK = 'abdcraft-pieces'; let V = { show: false, all: true, ports: true, part: 'ends' };
   try { Object.assign(V, JSON.parse(localStorage.getItem(VK) || '{}')); } catch { /* defaults */ }
   const keepV = () => { try { localStorage.setItem(VK, JSON.stringify(V)); } catch { /* full */ } };
@@ -32,20 +32,27 @@
   }
   function geo(W, H) {
     const P = pc(), R = room(), band = R.mi - R.mo, arm = Math.min(Math.min(W, H) / 2 - 1, R.mi + band * P.arm / 100);
-    const E = levels(P.ends, R), B = levels(P.bend, R), G = levels(P.seg, R), out = [], FO = P.join === 'fade' ? Math.min(jdist(P, R), Math.min(W, H) / 2 - 1 - arm) : 0, armC = arm + Math.max(0, FO);
+    // each piece may have its own centre (S.pc.own[id].c, added to its part's centre: 0 = the same as the others)
+    const lvOwn = (id, L) => { const o = (P.own || {})[id]; return levels(o && o.c ? { ...L, c: Math.max(-100, Math.min(100, L.c + o.c)) } : L, R); };
+    const E = levels(P.ends, R), out = [], FO = P.join === 'fade' ? Math.min(jdist(P, R), Math.min(W, H) / 2 - 1 - arm) : 0, armC = arm + Math.max(0, FO);
     // the 4 corners, clockwise from the top left; sx, sy: which way is "into the page" from that corner
     [['tl', 0, 0, 1, 1], ['tr', W, 0, -1, 1], ['br', W, H, -1, -1], ['bl', 0, H, 1, -1]].forEach(([id, X, Y, sx, sy]) => {
       const st = (lv, k) => Object.fromEntries(LV.map((n) => [n, k === 'A' ? [X + sx * armC, Y + sy * lv[n]] : k === 'C' ? [X + sx * lv[n], Y + sy * armC] : [X + sx * lv[n], Y + sy * lv[n]]]));
+      const E = lvOwn(id, P.ends), B = lvOwn(id, P.bend);
       out.push({ kind: 'corner', id, lv: E, adj: {}, fade: FO > 0 ? { len: FO, A: [X + sx * arm, Y + sy * E.c], C: [X + sx * E.c, Y + sy * arm] } : null, A: st(E, 'A'), B: st(B, 'B'), C: st(E, 'C') });
     });
     // the sides between the corners: N segments each (or the same size everywhere: the count follows the length)
-    const sides = [['top', arm, 0, W - arm, 0, 0, 1], ['right', W, arm, W, H - arm, -1, 0], ['bottom', W - arm, H, arm, H, 0, -1], ['left', 0, H - arm, 0, arm, 1, 0]];
+    // Under (HOME): the segments make the frame on their own: each side runs from corner to corner (meeting its neighbours in a mitre,
+    // see abd-styles.js) and the corners lie on top of them, blending over. Off: the segments run between the corners' ends.
+    const a0 = P.under ? R.mo : arm;
+    const sides = [['top', a0, 0, W - a0, 0, 0, 1], ['right', W, a0, W, H - a0, -1, 0], ['bottom', W - a0, H, a0, H, 0, -1], ['left', 0, H - a0, 0, a0, 1, 0]];
     const lens = sides.map(([, ax, ay, bx, by]) => Math.hypot(bx - ax, by - ay)), short = Math.min(...lens);
     sides.forEach(([id, ax, ay, bx, by, nx, ny], s) => {
       const n = P.fit === 'size' ? Math.max(1, Math.round(P.n * lens[s] / short)) : P.n;
       for (let k = 0; k < n; k++) {
         const at = (t, d) => [ax + (bx - ax) * t + nx * d, ay + (by - ay) * t + ny * d], t0 = k / n, t1 = (k + 1) / n;
         const st = (t, L) => Object.fromEntries(LV.map((nm) => [nm, at(t, L[nm])]));
+        const G = lvOwn(id + (k + 1), P.seg);
         out.push({ kind: 'seg', id: id + (k + 1), side: id, k, n, lv: G, adj: {}, A: st(t0, G), B: st((t0 + t1) / 2, G), C: st(t1, G) });
       }
     });
@@ -55,15 +62,20 @@
     const segs = out.filter((p) => p.kind === 'seg'), cor = Object.fromEntries(out.filter((p) => p.kind === 'corner').map((p) => [p.id, p]));
     const ends = { top: [['tl', 'A'], ['tr', 'A']], right: [['tr', 'C'], ['br', 'C']], bottom: [['br', 'A'], ['bl', 'A']], left: [['bl', 'C'], ['tl', 'C']] };
     const D = jdist(P, R), g = Math.max(0, Math.min(1, 0.5 + P.js / 100));   // g: the segment's share (0.5 = half each)
-    const pair = (sg, se, co, ce) => { if (P.join === 'none' || P.join === 'fade') return;
+    const pair = (sg, se, co, ce) => { if (P.join === 'none' || P.join === 'fade' || P.under) return;
       const ds = Object.fromEntries(LV.map((n) => [n, (co.lv[n] - sg.lv[n]) * g])), dc = Object.fromEntries(LV.map((n) => [n, (sg.lv[n] - co.lv[n]) * (1 - g)]));
       sg.adj[se] = { len: D * g, d: ds }; co.adj[ce] = { len: D * (1 - g), d: dc }; };
+    // segment to segment (one side, next to each other): half each, so a segment with its own centre still meets its neighbours
+    const pss = (a, b) => { if (P.join === 'none' || P.join === 'fade') return; const da = Object.fromEntries(LV.map((n) => [n, (b.lv[n] - a.lv[n]) / 2])), db = Object.fromEntries(LV.map((n) => [n, (a.lv[n] - b.lv[n]) / 2]));
+      if (LV.some((n) => Math.abs(da[n]) > 0.01)) { a.adj.C = { len: D / 2, d: da }; b.adj.A = { len: D / 2, d: db }; } };
+    segs.forEach((sg, i) => { if (sg.k > 0) pss(segs[i - 1], sg); });
     segs.forEach((sg) => { const [[c0, e0], [c1, e1]] = ends[sg.side]; if (sg.k === 0) pair(sg, 'A', cor[c0], e0); if (sg.k === sg.n - 1) pair(sg, 'C', cor[c1], e1); });
     out.forEach((p) => { p.legs = (p.kind === 'seg' ? [0] : [0, 1]).map((k) => leg(p, k)); });
     // where the weld pictures go: each join's three connectors (with no join method: halfway between the two pieces)
     const J = [], mid = (a, b) => Object.fromEntries(['oc', 'c', 'ic'].map((n) => [n, [(a[n][0] + b[n][0]) / 2, (a[n][1] + b[n][1]) / 2]]));
     const atEnd = (p, e) => { const L = p.legs[p.kind === 'seg' ? 0 : e === 'C' ? 1 : 0], x = p.kind === 'seg' && e === 'C' ? L.L : 0; return Object.fromEntries(['oc', 'c', 'ic'].map((n) => [n, at(L, n, x)])); };
     segs.forEach((sg) => { const [[c0, e0], [c1, e1]] = ends[sg.side];
+      if (P.under) { if (sg.k > 0) J.push(atEnd(sg, 'A')); return; }   // under: the joins are between the segments (the corners lie on top)
       J.push(sg.k === 0 ? (P.join === 'none' || P.join === 'fade' ? mid(sg.A, cor[c0][e0]) : atEnd(sg, 'A')) : atEnd(sg, 'A'));
       if (sg.k === sg.n - 1) J.push(P.join === 'none' || P.join === 'fade' ? mid(sg.C, cor[c1][e1]) : atEnd(sg, 'C')); });
     out.joins = J;
@@ -88,6 +100,8 @@
     let vx = S0.mo[0] - S0.c[0], vy = S0.mo[1] - S0.c[1]; const vl = Math.hypot(vx, vy) || 1;
     return { S0, S1, L, ux: dx / L, uy: dy / L, vx: vx / vl, vy: vy / vl, a0: a0 && a0.len > 0.01 ? { ...a0, len: Math.min(a0.len, L * (a1 ? 0.5 : 0.9)) } : null, a1: a1 && a1.len > 0.01 ? { ...a1, len: Math.min(a1.len, L * 0.5) } : null };
   }
+  // one piece's own centre (−100…100 added to its part's centre; 0 = none)
+  function setOwn(id, c, final) { setPc((p) => { const o = { ...(p.own || {}) }; if (c) o[id] = { ...(o[id] || {}), c }; else delete o[id]; p.own = o; }, final); }
   function at(G, n, x) {
     const t = Math.max(0, Math.min(1, x / G.L)); let dd = 0;
     if (G.a0 && x < G.a0.len) dd += G.a0.d[n] * ease(1 - x / G.a0.len);
@@ -181,7 +195,9 @@
     const kids = [how, E('label', { style: 'display:flex;gap:4px;align-items:center', title: 'Join distance: the length of the join zone, both pieces together' }, 'Distance', sl('jd', -100, 400, 'Join distance', () => { lab.textContent = px() + ' px'; }), lab),
       E('label', { style: 'display:flex;gap:4px;align-items:center', title: 'Who gives way: − the corner changes more, + the segment changes more, 0 half each' }, 'Corner', sl('js', -50, 50, 'Share between both pieces'), 'Seg.'),
       E('label', { style: 'display:flex;gap:4px;align-items:center', title: 'Weld: small decoration pictures on every join’s three connectors (on top of any method)' },
-        E('input', { type: 'checkbox', checked: P.weld.on, style: 'margin:0', onchange: (e) => setPc((p) => { p.weld.on = e.target.checked; }, true) }), 'Weld')];
+        E('input', { type: 'checkbox', checked: P.weld.on, style: 'margin:0', onchange: (e) => setPc((p) => { p.weld.on = e.target.checked; }, true) }), 'Weld'),
+      E('label', { style: 'display:flex;gap:4px;align-items:center', title: 'Segments under corners (HOME): the segments run corner to corner and make the whole frame; the corners lie on top and blend over them. Off: segments stop at the corners’ ends and join them' },
+        E('input', { type: 'checkbox', checked: P.under, style: 'margin:0', onchange: (e) => setPc((p) => { p.under = e.target.checked; }, true) }), 'Under corners')];
     if (P.weld.on) {
       const names = Object.keys(ICONS).sort((a, b) => ICONS[a][0].localeCompare(ICONS[b][0]));
       const r = E('input', { type: 'range', min: -80, max: 200, step: 5, value: P.weld.size - 100, title: 'Weld picture size (0 = HOME; double-click for HOME)', style: 'width:56px;accent-color:#6d28d9' });
@@ -194,6 +210,6 @@
   ABD.addCtl('@pc.n', nCtl); ABD.addCtl('@pc.lv', lvCtl);
   ABD.onUpdate(() => { paintLv(); paintN(); });
   ABD.addTab('pieces', 'Segments', [['Style', ['@pc.style']], ['Show', ['pc.show:big', 'pc.all', 'pc.ports']], ['Segments', ['@pc.n']], ['Joins', ['@pc.join']], ['Levels', ['@pc.lv']], ['Home', ['pc.home:big']]], 'points');
-  window.ABD_pieces = { geo, levels, room, HOME, leg, at, methods: () => METHODS.map((m) => m[0]), get set() { return pc(); }, show: (v) => { V.show = v !== false; keepV(); draw(); ABD.update(); } };
+  window.ABD_pieces = { geo, levels, room, HOME, leg, at, setOwn, own: (id) => ((pc().own || {})[id] || {}).c || 0, methods: () => METHODS.map((m) => m[0]), get set() { return pc(); }, show: (v) => { V.show = v !== false; keepV(); draw(); ABD.update(); } };
   draw();
 })();

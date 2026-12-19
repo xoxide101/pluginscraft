@@ -1,2 +1,4 @@
 # the user's own test pictures: server only
 abd-testpics.js
+# art packs (purchased/stock art): server only
+packs/

@@ -136,7 +136,15 @@
     const G = ABD_pieces.geo(W, H), J = ABD_pieces.set;
     const one = (pc) => { const sty = ST[styleOf(pc)]; if (!sty) return ''; const o = piece(sty, pc); return pc.fade && pc.kind === 'corner' ? fadeOver(pc, o) : o; };
     // segments first, corners on top (a fading corner lies over the segment it meets)
-    return G.filter((p) => p.kind !== 'corner').map(one).join('') + G.filter((p) => p.kind === 'corner').map(one).join('') + (J.weld.on ? welds(G, J.weld) : '');
+    // under: each side's segments are cut in a mitre at the page's corners, so the sides make a frame even with no corner design
+    let segs = G.filter((p) => p.kind !== 'corner').map(one).join('');
+    if (S.pc && S.pc.under === false) { /* segments stop at the corners */ } else {
+      const h = Math.min(W, H) / 2, T = { top: [[0, 0], [W, 0], [W - h, h], [h, h]], right: [[W, 0], [W, H], [W - h, H - h], [W - h, h]], bottom: [[W, H], [0, H], [h, H - h], [W - h, H - h]], left: [[0, H], [0, 0], [h, h], [h, H - h]] };
+      // pushed out a little past the page so nothing is cut at the outer edge
+      const out = (P) => { const cx = W / 2, cy = H / 2; return P.map(([x, y]) => (x === 0 || x === W || y === 0 || y === H) ? [x + Math.sign(x - cx) * 50, y + Math.sign(y - cy) * 50] : [x, y]); };
+      segs = Object.keys(T).map((sd) => { const id = 'abm-' + sd + (++fadeN % 1e6); const body = G.filter((p) => p.kind !== 'corner' && p.side === sd).map(one).join(''); if (!body) return '';
+        return `<defs><clipPath id="${id}" clipPathUnits="userSpaceOnUse"><polygon points="${out(T[sd]).map(xy).join(' ')}"/></clipPath></defs><g clip-path="url(#${id})">${body}</g>`; }).join(''); }
+    return segs + G.filter((p) => p.kind === 'corner').map(one).join('') + (J.weld.on ? welds(G, J.weld) : '');
   }
   // one piece in a design: a segment, or a corner (its ornament plus the design's segment pattern along both legs)
   const sub = (F, a, b) => ({ ...F, P: (x, y) => F.P(a + x, y), L: b - a });
@@ -165,7 +173,7 @@
     return o;
   }
   let LIST = [];
-  const relist = () => { LIST = [['none', 'None (classic lines)', 'The border’s own lines, as before'], ...Object.entries(ST).filter(([k]) => k !== 'u:__tmp').map(([k, s]) => [k, s.name, s.tip])]; };
+  const relist = () => { LIST = [['none', 'None (classic lines)', 'The border’s own lines, as before'], ...Object.entries(ST).filter(([k, v]) => k !== 'u:__tmp' && !v.pack).map(([k, s]) => [k, s.name, s.tip])]; };
   relist();
 
   // ---------------------------------------------------------------- YOUR designs (made in the maker, abd-maker.js)
@@ -205,7 +213,30 @@
     if (def.leg && ST[def.leg]) pc.legs.forEach((G, n) => { const far = n ? Y(-reach) : X(-reach), near = n ? pc.C.c[1] : pc.A.c[0], end = Math.max(0, Math.abs(near - far));
       const L = ST[def.leg]; if (L.custom) o += L.def.kind === 'seg' ? runSeg(L.def, G, 0, end) : ''; else o += L.seg({ ...pc, side: n ? 'left' : 'top' }, sub(pframe(G), 0, end), true); });
     return o + drawEls(allEls(def), (a, b) => [X(a), Y(b)], bw); }
+  // ---------------------------------------------------------------- ART from the packs (abd-packs.js): ready-made SVG, sorted on its own
+  // seg: one repeat unit (u = x, y, w, h in the art's units) laid along the band, outside edge to inside edge, as many whole units as fit
+  // corner: drawn for one corner (for), mirrored to each corner, its outer edges on the band's outer edges, filling the corner piece
+  // design: any corner (drawn as a top-left one); designs are also pictures for spots and anchors (corners are not)
+  const artK = () => Math.pow(2, ((S.pc && S.pc.artK) || 0) / 100);   // Art size: 0 = HOME (fills the corner piece), −100 = ½, +100 = ×2
+  const artDefs = (def) => { const a = def.art, id = 'ab-' + def.id; return `<defs><style>${a.css || ''}</style><g id="${id}">${a.body}</g>` + (a.u ? `<clipPath id="${id}-u" clipPathUnits="userSpaceOnUse"><rect x="${f2(a.u[0] - a.u[2] * 0.004)}" y="${f2(a.u[1] - a.u[3])}" width="${f2(a.u[2] * 1.008)}" height="${f2(a.u[3] * 3)}"/></clipPath>` : '') + '</defs>'; };
+  const mtx = (m) => `matrix(${m.map((v) => Math.round(v * 1e5) / 1e5).join(' ')})`;
+  const tint = (def) => (S.bw ? '#000' : (def.col || '#1d2330'));
+  function artSeg(def, G, x0, x1) { const a = def.art, u = a.u, id = 'ab-' + def.id, len = x1 - x0; if (!u || len <= 1) return '';
+    const at = ABD_pieces.at, bw = bwOf(G), n = Math.max(1, Math.round(len / (u[2] * bw / u[3]))), w = len / n; let o = '';
+    const ed = (x, side) => { const c = at(G, 'c', x); return [c[0] + G.vx * side * bw / 2, c[1] + G.vy * side * bw / 2]; };   // the band's outer (1) / inner (−1) edge around the centre line
+    for (let k = 0; k < n; k++) { const xa = x0 + k * w, O = ed(xa, 1), X = ed(xa + w, 1), Y = ed(xa, -1), ex = [(X[0] - O[0]) / u[2], (X[1] - O[1]) / u[2]], ey = [(Y[0] - O[0]) / u[3], (Y[1] - O[1]) / u[3]];
+      o += `<g transform="${mtx([ex[0], ex[1], ey[0], ey[1], O[0] - u[0] * ex[0] - u[1] * ey[0], O[1] - u[0] * ex[1] - u[1] * ey[1]])}"><g clip-path="url(#${id}-u)"><use href="#${id}"/></g></g>`; }
+    return artDefs(def) + `<g fill="${tint(def)}">${o}</g>`; }
+  function artCorner(def, pc) { const a = def.art, b = a.box, id = 'ab-' + def.id, hb = Math.abs(pc.B.mo[0] - pc.B.mi[0]) / 2, ox = pc.id[1] === 'l' ? -1 : 1, oy = pc.id[0] === 't' ? -1 : 1;
+    const M = [pc.B.c[0] + ox * hb, pc.B.c[1] + oy * hb], d = (p) => Math.hypot(p[0] - pc.B.mo[0], p[1] - pc.B.mo[1]);   // its outer corner: half a band out from the bend's centre (so it follows the centre)
+    const ext = Math.max(d(pc.A.mo), d(pc.C.mo)) * artK(), s = ext / Math.max(b[2], b[3]), f = a.for || 'tl', t = pc.id;
+    // the corner it was drawn for → this corner: flip left/right and top/bottom as needed (by where the page's middle is, so it works for any corner)
+    const fx = f[1] === 'l' ? 1 : -1, fy = f[0] === 't' ? 1 : -1, tx = t[1] === 'l' ? 1 : -1, ty = t[0] === 't' ? 1 : -1;
+    const ax = fx > 0 ? b[0] : b[0] + b[2], ay = fy > 0 ? b[1] : b[1] + b[3], kx = s * fx * tx, ky = s * fy * ty;
+    return artDefs(def) + `<g fill="${tint(def)}" transform="${mtx([kx, 0, 0, ky, M[0] - kx * ax, M[1] - ky * ay])}"><use href="#${id}"/></g>`; }
   function register(def) { if (!def || !def.id) return; const k = 'u:' + def.id;
+    if (def.art) { ST[k] = { name: def.name, tip: def.tip || 'From the art pack ' + (def.packName || def.pack || ''), kind: def.kind === 'design' ? 'corner' : def.kind, art: def.kind, pack: def.pack || 'art', custom: true, def,
+      draw: (pc) => (def.kind === 'seg' ? (pc.kind === 'corner' ? '' : artSeg(def, pc.legs[0], 0, pc.legs[0].L)) : (pc.kind === 'corner' ? artCorner(def, pc) : '')) }; return; }
     ST[k] = { name: def.name || (def.kind === 'corner' ? 'My corner' : 'My segment'), tip: (def.kind === 'corner' ? 'Your corner' : 'Your segment') + ', made in the maker', kind: def.kind, custom: true, def,
       draw: (pc) => (def.kind === 'corner' ? (pc.kind === 'corner' ? runCorner(def, pc) : '') : (pc.kind === 'corner' ? '' : runSeg(def, pc.legs[0], 0, pc.legs[0].L))) };
     if (def.id !== '__tmp') relist(); }
@@ -229,7 +260,23 @@
   }
   ABD.addCtl('@pc.style', ctl); ABD.onUpdate(paint);
   // ---------------------------------------------------------------- the Segments home (Pictures panel › Segments): a selector + the library
-  let selP = 'all', libKey = '';
+  let selP = 'all', libKey = '', hooked = false;
+  // the art packs browser (one per kind): which pack, which sort (corner row: corners, designs or both), which page
+  const PK = { corner: { pack: '', cat: 'all', page: 0 }, seg: { pack: '', cat: 'seg', page: 0 } }, PER = 24;
+  function packRow(kind, cur) {
+    const AP = window.ABD_packs; if (!AP) return ''; const L = AP.list().filter((p) => (kind === 'seg' ? p.count.seg : (p.count.corner || p.count.design)));
+    if (!L.length) return ''; const st = PK[kind]; if (!st.pack || !L.find((p) => p.id === st.pack)) st.pack = L[0].id;
+    const cnt = (p) => (kind === 'seg' ? p.count.seg + ' strips' : [p.count.corner ? p.count.corner + ' corners' : '', p.count.design ? p.count.design + ' designs' : ''].filter(Boolean).join(', '));
+    let h = `<div class="pkbar"><select data-pk="${kind}" title="An art pack on this server (sorted on its own: segments, corners, designs)">${L.map((p) => `<option value="${p.id}"${p.id === st.pack ? ' selected' : ''}>${p.name} (${cnt(p)})</option>`).join('')}</select>`;
+    if (kind === 'corner') h += `<select data-pkc="1" title="Corners, designs or both: designs may go on corners, corners are never designs"><option value="all"${st.cat === 'all' ? ' selected' : ''}>Corners and designs</option><option value="corner"${st.cat === 'corner' ? ' selected' : ''}>Corners</option><option value="design"${st.cat === 'design' ? ' selected' : ''}>Designs</option></select>
+      <label title="Art corner size: 0 = HOME (fills the corner piece), − smaller, + bigger. Double-click: back to 0">Size <input type="range" data-artk="1" min="-100" max="100" value="${(S.pc && S.pc.artK) || 0}"></label>`;
+    const P = AP.get(st.pack); if (!P) { AP.load(st.pack).catch((e) => console.warn(e.message)); return h + '</div><div class="pkwait">Loading the pack…</div>'; }
+    const items = P.defs.filter((d) => (kind === 'seg' ? d.kind === 'seg' : st.cat === 'all' ? d.kind !== 'seg' : d.kind === st.cat)), pages = Math.max(1, Math.ceil(items.length / PER)); st.page = Math.min(st.page, pages - 1);
+    h += pages > 1 ? `<span class="pkpg"><button data-pg="${kind}:-1" title="Page back">‹</button>${st.page + 1}/${pages}<button data-pg="${kind}:1" title="Next page">›</button></span>` : '';
+    h += `</div><div class="sgrow">` + items.slice(st.page * PER, st.page * PER + PER).map((d) => { const a = d.art, b = a.box, vb = kind === 'seg' && a.u ? [a.u[0] - a.u[2] * 0.25, b[1], a.u[2] * 2.5, b[3]] : b;
+      const tw = kind === 'seg' ? 120 : 58, th = kind === 'seg' ? Math.max(14, Math.min(40, Math.round(tw * vb[3] / vb[2]))) : 58;
+      return `<button class="sgt pkt${cur === 'u:' + d.id ? ' on' : ''}" data-art="${d.id}" data-kind="${kind}" title="${d.name}: ${d.kind === 'seg' ? 'a segment strip' : d.kind === 'corner' ? 'a corner (drawn for the ' + NM(a.for || 'tl').toLowerCase() + ', mirrored to each corner)' : 'a design (goes on corners, and on spots as a picture)'}"><span><svg viewBox="${vb.map(f2).join(' ')}" width="${tw}" height="${th}" preserveAspectRatio="xMidYMid meet"><style>${a.css || ''}</style><g fill="#1d2330">${a.body}</g></svg></span><b>${d.name}</b></button>`; }).join('') + '</div>';
+    return h; }
   const NM = (id) => ({ tl: 'Top-left corner', tr: 'Top-right corner', br: 'Bottom-right corner', bl: 'Bottom-left corner' }[id] || id.replace(/^([a-z]+)(\d+)$/, (m, a, n) => a[0].toUpperCase() + a.slice(1) + ' segment ' + n));
   const boxOf = (pc) => { const xs = [], ys = []; ['A', 'B', 'C'].forEach((q) => ['mo', 'mi'].forEach((l) => { xs.push(pc[q][l][0]); ys.push(pc[q][l][1]); })); const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, m = Math.max(w, h) * 0.06; return [x0 - m, y0 - m, w + 2 * m, h + 2 * m]; };
   const svgOf = (vb, inner, w, h) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.map(f2).join(' ')}" width="${w}" height="${h}">${inner}</svg>`;
@@ -242,7 +289,8 @@
   function segHome() {
     const host = document.getElementById('p-seg'); if (!host || !window.ABD_pieces) return;
     if (!host.offsetParent && host.dataset.built) return;   // hidden: built again when shown
-    const P = pcs(), key = JSON.stringify([S.pc, S.pcs, S.bw, S.margin, S.room, selP]); if (host.dataset.built && key === libKey) return; libKey = key; host.dataset.built = 1;
+    if (!hooked && window.ABD_packs) { hooked = true; ABD_packs.onChange(() => { libKey = ''; segHome(); }); }
+    const P = pcs(), key = JSON.stringify([S.pc, S.pcs, S.bw, S.margin, S.room, selP, PK, window.ABD_packs ? ABD_packs.list().length : 0]); if (host.dataset.built && key === libKey) return; libKey = key; host.dataset.built = 1;
     host.className = ''; const G = ABD_pieces.geo(816, 1056), k = 0.2, pick = G.find((p) => p.id === selP);
     // the map: the page with every piece, click one to pick it
     const poly = (pc) => { const s = pc.kind === 'corner' ? ['A', 'B', 'C'] : ['A', 'C']; return [...s.map((q) => pc[q].mo), ...s.reverse().map((q) => pc[q].mi)].map((p) => f2(p[0] * k) + ',' + f2(p[1] * k)).join(' '); };
@@ -259,15 +307,27 @@
       #p-seg .sgsel button,#p-seg .sgall{font:11.5px system-ui;border:1px solid #c9cfdb;background:#fff;border-radius:5px;padding:3px 6px;cursor:pointer}#p-seg .sgall.on{background:#ede9fe;border-color:#7c3aed}
       #p-seg h4{margin:8px 0 3px;font-size:11.5px;color:#4b5366;text-transform:uppercase;letter-spacing:.04em}#p-seg .sgrow{display:flex;flex-wrap:wrap;gap:4px}
       #p-seg .sgt{display:flex;flex-direction:column;align-items:center;gap:1px;border:1px solid #d5d9e2;background:#fff;border-radius:6px;padding:3px;cursor:pointer;font:10.5px system-ui;color:#3b4150}
-      #p-seg .sgt.on{border-color:#7c3aed;box-shadow:0 0 0 2px #ddd6fe}#p-seg .sgt b{font-weight:500}#p-seg .sgt{position:relative}#p-seg .sged{position:absolute;top:1px;right:3px;font-style:normal;color:#7c3aed;cursor:pointer;font-size:12px}#p-seg .sgnew{min-width:70px;justify-content:center;border-style:dashed}</style>
+      #p-seg .sgt.on{border-color:#7c3aed;box-shadow:0 0 0 2px #ddd6fe}#p-seg .sgt b{font-weight:500}#p-seg .sgt{position:relative}#p-seg .sged{position:absolute;top:1px;right:3px;font-style:normal;color:#7c3aed;cursor:pointer;font-size:12px}#p-seg .sgnew{min-width:70px;justify-content:center;border-style:dashed}
+      #p-seg .pkbar{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0 3px}#p-seg .pkbar select{font:11.5px system-ui;max-width:190px}#p-seg .pkbar input[type=range]{width:80px;vertical-align:middle}
+      #p-seg .pkpg button{border:1px solid #c9cfdb;background:#fff;border-radius:4px;margin:0 3px;cursor:pointer}#p-seg .pkt b{max-width:116px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#p-seg .pkwait{color:#6b7385;padding:4px}</style>
       <div class="sghd">${map}<div class="sgsel"><b>${pick ? NM(pick.id) : 'Everything'}</b><span style="color:#6b7385">${pick ? 'Pick a design for this piece only' : 'Click a piece on the map to give it its own design'}</span>
       <button class="sgall${selP === 'all' ? ' on' : ''}" data-act="all" title="Corner tiles go to every corner, segment tiles to every segment">Everything</button>
+      ${pick ? `<label title="This piece’s own centre: 0 = the same as the others, + further out (toward the edge), − further in. It stays joined to its neighbours. Double-click: 0" style="display:flex;gap:4px;align-items:center">Centre <input type="range" data-own="${pick.id}" min="-100" max="100" value="${ABD_pieces.own(pick.id)}" style="width:90px"><span>${ABD_pieces.own(pick.id)}</span></label>` : ''}
       ${pick && (P.by || {})[pick.id] ? '<button data-act="same" title="This piece takes the same design as the others again">Same as the others</button>' : ''}
       <button data-act="home" title="One design for everything again: every piece’s own design and the corner/segment choices are cleared">Home (one design)</button></div></div>
-      ${showC ? '<h4>Corners</h4>' + tiles('corner', pick && pick.kind === 'corner' ? pick : tl) : ''}${showS ? '<h4>Segments</h4>' + tiles('seg', pick && pick.kind !== 'corner' ? pick : sg) : ''}`;
+      ${showC ? '<h4>Corners</h4>' + tiles('corner', pick && pick.kind === 'corner' ? pick : tl) + packRow('corner', cur('corner')) : ''}${showS ? '<h4>Segments</h4>' + tiles('seg', pick && pick.kind !== 'corner' ? pick : sg) + packRow('seg', cur('seg')) : ''}`;
+    host.onchange = (e) => { const t = e.target;
+      if (t.dataset.pk) { PK[t.dataset.pk].pack = t.value; PK[t.dataset.pk].page = 0; segHome(); }
+      else if (t.dataset.pkc) { PK.corner.cat = t.value; PK.corner.page = 0; segHome(); }
+      else if (t.dataset.own) ABD_pieces.setOwn(t.dataset.own, +t.value, true);
+      else if (t.dataset.artk) { snap(); S.pc = { ...(S.pc || {}), artK: +t.value }; refresh(); } };
+    host.oninput = (e) => { if (e.target.dataset.own) { ABD_pieces.setOwn(e.target.dataset.own, +e.target.value, false); e.target.nextElementSibling.textContent = e.target.value; return; } if (e.target.dataset.artk) { S.pc = { ...(S.pc || {}), artK: +e.target.value }; draw(); } };
+    host.ondblclick = (e) => { if (e.target.dataset.own) { ABD_pieces.setOwn(e.target.dataset.own, 0, true); return; } if (e.target.dataset.artk) { snap(); S.pc = { ...(S.pc || {}), artK: 0 }; refresh(); } };
     host.onclick = (e) => { const pg = e.target.closest('polygon[data-id]'), t = e.target.closest('.sgt'), a = e.target.closest('[data-act]');
       if (pg) { selP = selP === pg.dataset.id ? 'all' : pg.dataset.id; segHome(); draw(); return; }
       const ed = e.target.closest('[data-edit]'); if (ed) { const d = ST[ed.dataset.edit] && ST[ed.dataset.edit].def; if (d && window.ABD_maker) ABD_maker.open(d.kind, d); return; }
+      const pgb = e.target.closest('[data-pg]'); if (pgb) { const [kd, d] = pgb.dataset.pg.split(':'); PK[kd].page = Math.max(0, PK[kd].page + +d); segHome(); return; }
+      if (t && t.dataset.art) { const P = window.ABD_packs && ABD_packs.get(PK[t.dataset.kind].pack), d = P && P.defs.find((x) => x.id === t.dataset.art); if (d) { register(d); assign(t.dataset.kind, 'u:' + d.id); } return; }
       if (t && t.dataset.new) { if (window.ABD_maker) ABD_maker.open(t.dataset.new); return; }
       if (t) { assign(t.dataset.kind, t.dataset.v); return; }
       if (a) { const A = a.dataset.act; if (A === 'all') { selP = 'all'; segHome(); draw(); } else if (A === 'same') { snap(); const Q = { ...pcs() }, by = { ...(Q.by || {}) }; delete by[selP]; Q.by = by; S.pcs = Q; refresh(); }
