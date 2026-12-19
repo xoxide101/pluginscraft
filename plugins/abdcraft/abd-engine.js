@@ -111,13 +111,13 @@ function iconAt(id, x, y, size, rot = 0) {
 }
 // each kind of flowing picture: S.flowEach[id] = { s: size %, d: distance-from-the-line % } (Settings › Flow)
 const flowK = (id, k) => { const e = (S.flowEach && S.flowEach[id]) || {}; return (e[k] == null ? 100 : +e[k]) / 100; };
-// one flowing picture: the pattern gives its HOME; S.flo[key] = { o: [dx, dy], s, r, hide, z, back } is what was changed by hand
+// one flowing picture: the pattern gives its HOME; S.flo[key] = { o: [dx, dy], s, r, hide, z, back, id } (id: its own picture instead of the pattern's) is what was changed by hand
 // (abd-points.js). key = where it belongs in the pattern ('stretch.slot'), so pictures added or taken away elsewhere never shift it
 // stacking (abd-points.js): z orders pictures inside their layer; back: true draws it behind the lines, outside any fade
 let FLOWPOS = [], ZITEMS = [], ZBACK = '';
 function zEmit() { const by = (a, b) => a.z - b.z || a.n - b.n; let fr = ''; ZITEMS.filter((o) => o.back).sort(by).forEach((o) => { ZBACK += o.h; }); ZITEMS.filter((o) => !o.back).sort(by).forEach((o) => { fr += o.h; }); ZITEMS = []; return fr; }
 function flowPic(id, x, y, sz, disc, key, io, lx, ly) {   // lx, ly: its anchor on the line (where it would sit at 0 % from the line)
-  const i = FLOWPOS.length, f = (S.flo && S.flo[key]) || {}; FLOWPOS.push({ i, key, id, hx: x, hy: y, hsz: sz, disc, io: io || 'on', lx: lx == null ? x : lx, ly: ly == null ? y : ly });
+  const i = FLOWPOS.length, f = (S.flo && S.flo[key]) || {}, pid = id; if (f.id && ICONS[f.id]) id = f.id; FLOWPOS.push({ i, key, id, pid, hx: x, hy: y, hsz: sz, disc, io: io || 'on', lx: lx == null ? x : lx, ly: ly == null ? y : ly });
   if (f.hide) return '';
   const o = f.o || [0, 0], k = f.s || 1, X = x + o[0], Y = y + o[1];
   ZITEMS.push({ n: i, z: +f.z || 0, back: !!f.back, h: (disc ? `<circle cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="${(disc * k).toFixed(1)}" fill="#fff"/>` : '') + iconAt(id, X, Y, sz * k, f.r || 0) });

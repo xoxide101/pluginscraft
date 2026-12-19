@@ -18,10 +18,12 @@ function nearPt(p) { let best = -1, bd = 1e9; curPoints(p.W, p.H).forEach((q, j)
 function stripIndex(e) { const chips = [...document.querySelectorAll('#strip .chip')]; for (let i = 0; i < chips.length; i++) { const b = chips[i].getBoundingClientRect(); if (e.clientY < b.top || (e.clientY <= b.bottom && e.clientX < b.left + b.width / 2)) return i; } return chips.length; }
 function targetAt(e) {
   const t = document.elementFromPoint(e.clientX, e.clientY);
+  // a flowing picture you can see wins over an empty spot under it (each flowing picture can be changed on its own)
+  if (t && t.closest('#paper') && window.ABD_points) { const p = toPage(e); if (p.inside && pointPicAt(p) < 0 && stickerAt(p) < 0) { const c = ABD_points.flowAt(p); if (c >= 0) return { kind: 'flow', c }; } }
   const sp = t && t.closest('.spot'); if (sp) return { kind: 'point', j: +sp.dataset.j };
   if (t && t.closest('#strip')) return { kind: 'strip', i: stripIndex(e) };
   const slot = t && t.closest('label.slot'); if (slot) return { kind: 'slot', key: slot.dataset.key };
-  const p = toPage(e); if (p.inside && t && t.closest('#paper')) { const i = stickerAt(p); if (i >= 0) return { kind: 'stk', i, x: p.x, y: p.y }; const j = nearPt(p); return j >= 0 ? { kind: 'point', j } : { kind: 'page', x: p.x, y: p.y }; }
+  const p = toPage(e); if (p.inside && t && t.closest('#paper')) { const i = stickerAt(p); if (i >= 0) return { kind: 'stk', i, x: p.x, y: p.y }; const c = window.ABD_points && pointPicAt(p) < 0 ? ABD_points.flowAt(p) : -1; if (c >= 0) return { kind: 'flow', c }; const j = nearPt(p); return j >= 0 ? { kind: 'point', j } : { kind: 'page', x: p.x, y: p.y }; }
   return { kind: 'none' };
 }
 // a picture being carried: from the picker, the strip or a point
@@ -79,6 +81,18 @@ function dropOn(d, t, e) {
       return;
     }
   }
+  // a flowing picture: each one can have its own picture, or the same change for every one like it, or for all of them
+  if (t.kind === 'flow') {
+    const FP = FLOWPOS.filter((f) => !((S.flo && S.flo[f.key]) || {}).hide), f = FLOWPOS[t.c - ABD_points.FL]; if (!f) return draw();
+    const old = f.id, cnt = FP.filter((x) => x.id === old).length;
+    if (old === d.id) return draw();
+    menu(e.clientX, e.clientY, [{ head: `This flowing picture is ${nm(old)}. Put ${nm(d.id)}:` },
+      { label: 'In place of this one only', act: () => place(d, { kind: 'flowone', c: t.c }) },
+      ...(cnt > 1 ? [{ label: `In place of every flowing ${nm(old)} (${cnt})`, act: () => place(d, { kind: 'flowsame', old }) }] : []),
+      ...(FP.length > cnt ? [{ label: `In place of all ${FP.length} flowing pictures`, act: () => place(d, { kind: 'flowall' }) }] : []),
+      { sep: 1 }, { label: 'Cancel', act: () => draw() }]);
+    return;
+  }
   if (t.kind === 'stk') {
     const old = S.stk[t.i].id, cnt = S.stk.filter((x) => x.id === old).length;
     if (old === d.id) return place(d, { kind: 'page', x: t.x, y: t.y });
@@ -105,6 +119,8 @@ function place(d, t) {
   else if (t.kind === 'point') S.pt[t.j] = d.id;
   else if (t.kind === 'slot') setSlot(t.key, d.id);
   else if (t.kind === 'same') sameJ.forEach((j) => { S.pt[j] = d.id; });
+  else if (t.kind === 'flowone') ABD_points.floSet(t.c, { id: d.id });
+  else if (t.kind === 'flowsame' || t.kind === 'flowall') FLOWPOS.forEach((f, i) => { if (t.kind === 'flowall' || f.id === t.old) ABD_points.floSet(ABD_points.FL + i, { id: d.id === f.pid ? null : d.id }); });
   else if (t.kind === 'stkone') { S.stk[t.i].id = d.id; cur = t.i; }
   else if (t.kind === 'stkall') S.stk.forEach((x) => { if (x.id === t.old) x.id = d.id; });
   else if (t.kind === 'page') { S.stk.push({ id: d.id, fx: t.x / W, fy: t.y / H, size: STK, rot: 0 }); cur = S.stk.length - 1; }

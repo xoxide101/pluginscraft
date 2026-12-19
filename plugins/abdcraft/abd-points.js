@@ -346,7 +346,10 @@
   // a flowing picture's own menu
   function flowItems(c) {
     const g = flo(c), any = !!(S.flo && Object.keys(S.flo).length), ch = (f) => () => { snap(); f(); refresh(); };
+    const F = FLOWPOS[c - FL] || {};
     return [{ head: nameOfObj(c) + ' · from the Flowing along strip (not a spot); its home is where the pattern puts it' },
+      { label: 'Change its picture: drag one from Pictures or Clip art onto it', dis: true },
+      { label: 'Back to the pattern’s picture' + (ICONS[F.pid] ? ' (' + ICONS[F.pid][0] + ')' : ''), dis: !g.id, act: ch(() => floSet(c, { id: null })) },
       { label: 'Snap back to its home', dis: !g.o, act: ch(() => floSet(c, { o: null })) },
       { label: 'Size back to normal (100%)', dis: !g.s, act: ch(() => floSet(c, { s: null })) },
       { label: 'Turn back to straight (0°)', dis: !g.r, act: ch(() => floSet(c, { r: null })) },
@@ -514,7 +517,7 @@
     run: () => { if (askOn()) localStorage.setItem('abdcraft-askdel', 'no'); else localStorage.removeItem('abdcraft-askdel'); ABD.update(); }, on: () => askOn() });
   ABD.addMenuItem('Edit', 'ask.del'); if (ABD.addGroup) ABD.addGroup('home', 'Deleting', ['ask.del']);
   setTimeout(() => { try { const [W, H] = size(); migrateFlo(W, H); draw(); } catch (er) { /* later */ } }, 0);
-  window.ABD_points = { FL, fkey, objPos, refOf, grpOf, mates, get grpAdd() { return grpAdd; }, scaleOf, nameOfObj,
+  window.ABD_points = { FL, fkey, floSet, flowAt: (p) => { const c = objAt(p); return c >= FL ? c : -1; }, objPos, refOf, grpOf, mates, get grpAdd() { return grpAdd; }, scaleOf, nameOfObj,
     picBox: (W, H) => { if (pic < 0) return null; const q = objPos(W, H, pic); return q ? { kind: isF(pic) ? 'flow' : 'spot', j: pic, name: nameOfObj(pic), x: q.x - q.sz / 2, y: q.y - q.sz / 2, w: q.sz, h: q.sz } : null; },
     setScale, setRot, get mir() { return O.mir; }, setMir: (v) => { O.mir = !!v; keepO(); ABD.update(); }, get pic() { return pic; }, get sel() { return selList(); }, morph: { base: () => morphBase(), set: morphSet }, select: (L) => { msel = L.length > 1 ? L.slice() : []; pic = L.length ? L[0] : -1; picked = null; draw(); ABD.update(); }, pick: (c) => { pic = c; msel = []; picked = null; draw(); ABD.update(); if (typeof fillMap === 'function') fillMap(); }, get picked() { return picked; }, pickedPos, get on() { return O.on; }, toggle, addAt };
 })();
