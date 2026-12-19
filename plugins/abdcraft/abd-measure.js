@@ -46,6 +46,7 @@
   function focusObj(W, H, list) {
     const pp = window.ABD_points && ABD_points.picked && ABD_points.pickedPos(W, H);   // a point of the outline (abd-points.js)
     if (pp) return { kind: 'pt', name: pp.name, x: pp.x, y: pp.y, w: 0, h: 0 };
+    if (window.ABD_points && ABD_points.pic >= 0) { const sp = list.find((o) => o.kind === 'spot' && o.j === ABD_points.pic); if (sp) return sp; }
     if (window.ABD_text && ABD_text.picked >= 0) return list.find((o) => o.kind === 'txt' && o.i === ABD_text.picked);
     if (typeof cur === 'number' && cur >= 0) return list.find((o) => o.kind === 'stk' && o.i === cur);
     return hover ? list.find((o) => o.kind === hover.kind && (o.i === hover.i && o.j === hover.j)) : null;
@@ -55,7 +56,7 @@
   window.ABD_overlay = (W, H) => {
     const k = $('#paper').getBoundingClientRect().width / W || 1, u = 1 / k, fs = 10.5 * u;
     // with the guides off, a picked object (or point) still shows where it sits against the page edges
-    if (!M.on) { const pk = (window.ABD_points && ABD_points.picked) || (window.ABD_text && ABD_text.picked >= 0) || (typeof cur === 'number' && cur >= 0); if (!pk) return ''; const f = focusObj(W, H, objects(W, H)); return f ? focusMarks(W, H, f, u, fs) : ''; }
+    if (!M.on) { const pk = (window.ABD_points && (ABD_points.picked || ABD_points.pic >= 0)) || (window.ABD_text && ABD_text.picked >= 0) || (typeof cur === 'number' && cur >= 0); if (!pk) return ''; const f = focusObj(W, H, objects(W, H)); return f ? focusMarks(W, H, f, u, fs) : ''; }
     const lbl = (x, y, t, col, anchor = 'middle') => `<text x="${x}" y="${y}" font-size="${fs}" font-family="system-ui,sans-serif" font-weight="700" text-anchor="${anchor}" fill="${col}" stroke="#fff" stroke-width="${fs * 0.32}" paint-order="stroke">${t}</text>`;
     const ln = (x1, y1, x2, y2, col, dash = '') => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${u}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
     let o = '';

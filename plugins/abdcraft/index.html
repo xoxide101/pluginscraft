@@ -441,7 +441,8 @@ function borderBody(W, H) {
     if (!ICONS[id]) return;
     // across the middle of the set of lines (a corner: in along both sides)
     const depth = set.length ? set[set.length - 1][0] / 2 : 0, cx = W / 2, cy = H / 2;
-    const x = p.x + (p.k === 'c' || Math.abs(p.x - cx) > W / 2 - S.margin * IN - SHIFT - 2 ? Math.sign(cx - p.x) * depth : 0), y = p.y + (p.k === 'c' || Math.abs(p.y - cy) > H / 2 - S.margin * IN - SHIFT - 2 ? Math.sign(cy - p.y) * depth : 0);
+    const off = (S.ptOff && S.ptOff[j]) || [0, 0];   // moved off its home anchor by hand (abd-points.js)
+    const x = off[0] + p.x + (p.k === 'c' || Math.abs(p.x - cx) > W / 2 - S.margin * IN - SHIFT - 2 ? Math.sign(cx - p.x) * depth : 0), y = off[1] + p.y + (p.k === 'c' || Math.abs(p.y - cy) > H / 2 - S.margin * IN - SHIFT - 2 ? Math.sign(cy - p.y) * depth : 0);
     if (treatOf(p) === 'through') out += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${Math.max(sz * 0.55, depth + w * 2 + 2).toFixed(1)}" fill="#fff"/>`;
     out += iconAt(id, x, y, sz);
   });
@@ -514,7 +515,8 @@ function marks(W, H) {
 // the 16 points as drawn (fitted to the room)
 const curPoints = (W, H) => fitted(() => points(frame(W, H, 0)));
 // where a point's picture sits: across the middle of the set of lines (as drawn in borderBody)
-function ptSpot(W, H, j) { return fitted(() => { const P = points(frame(W, H, 0)), p = P[j], w = S.weight, set = LINESETS[S.lines][1](w, S.gap + w * 2), depth = set.length ? set[set.length - 1][0] / 2 : 0, cx = W / 2, cy = H / 2;
+function ptSpot(W, H, j, home) { const q = ptHome(W, H, j), o = !home && S.ptOff && S.ptOff[j]; if (o) { q.x += o[0]; q.y += o[1]; } return q; }
+function ptHome(W, H, j) { return fitted(() => { const P = points(frame(W, H, 0)), p = P[j], w = S.weight, set = LINESETS[S.lines][1](w, S.gap + w * 2), depth = set.length ? set[set.length - 1][0] / 2 : 0, cx = W / 2, cy = H / 2;
   return { x: p.x + (p.k === 'c' || Math.abs(p.x - cx) > W / 2 - S.margin * IN - SHIFT - 2 ? Math.sign(cx - p.x) * depth : 0), y: p.y + (p.k === 'c' || Math.abs(p.y - cy) > H / 2 - S.margin * IN - SHIFT - 2 ? Math.sign(cy - p.y) * depth : 0), sz: szOf(p), p }; }); }
 
 // @engine-end
@@ -655,6 +657,10 @@ function spotItems(j) {
     { label: `Choose a picture for ${LBL[j]}…`, act: () => { pickSpot = j; setTab('spots'); fillMap(); $('#findPic').focus(); } },
     { label: `Back to default (${ICONS[def] ? ICONS[def][0] : 'nothing'})`, dis: !own, act: () => { snap(); delete S.pt[j]; refresh(); } },
     { label: 'Nothing on this spot', dis: !ICONS[id], act: () => { snap(); S.pt[j] = ''; refresh(); } },
+    { sep: 1 },
+    { label: 'Snap back to its home anchor', dis: !(S.ptOff && S.ptOff[j]), act: () => { snap(); delete S.ptOff[j]; refresh(); } },
+    { label: window.ABD_points && ABD_points.on ? 'Move it off the anchor: drag it (editing points is on)' : 'Move it off the anchor (turn on Edit points, then drag)', dis: !ICONS[id] || (window.ABD_points && ABD_points.on), act: () => { if (window.ABD_points) ABD_points.toggle(); } },
+    { label: 'All pictures back to their home anchors', dis: !(S.ptOff && Object.keys(S.ptOff).length), act: () => { snap(); delete S.ptOff; refresh(); } },
     { sep: 1 },
     { label: `Use ${ICONS[id] ? nm : 'it'} on all the ${KN[p.k]}`, dis: !ICONS[id], act: () => { snap(); setSlot(key, id); refresh(); } },
     { label: `All the ${KN[p.k]} back to default`, act: () => { snap(); P.forEach((q, i) => { if (q.k === p.k) delete S.pt[i]; }); refresh(); } },

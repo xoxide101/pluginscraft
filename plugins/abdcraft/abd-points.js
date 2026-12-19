@@ -70,8 +70,8 @@
   }
   function delAdded(id, alone) { const N = nodes(), a = N.add.find((x) => x.id === id); if (!a) return; snap(); N.add = N.add.filter((x) => (alone || !O.sym || !a.gid ? x.id !== id : x.gid !== a.gid)); if (picked && picked.id) picked = null; refresh(); }
   function resetOne(sel, alone) { snap(); if (sel.id) setAdded(sel.id, 0, 0, alone); else setMove(sel.j, 0, 0, alone); refresh(); }
-  function resetAll() { snap(); delete S.nodes; picked = null; refresh(); }
-  const changed = () => { const N = S.nodes; return !!(N && ((N.mv && Object.keys(N.mv).length) || (N.add && N.add.length))); };
+  function resetAll() { snap(); delete S.nodes; delete S.ptOff; picked = null; pic = -1; refresh(); }
+  const changed = () => { const N = S.nodes; if (S.ptOff && Object.keys(S.ptOff).length) return true; return !!(N && ((N.mv && Object.keys(N.mv).length) || (N.add && N.add.length))); };
 
   // ---------------------------------------------------------------- on the page
   function hitPoint(p) {
@@ -87,8 +87,11 @@
   let drag = null;
   window.ABD_pointsDown = (e) => {
     if (!O.on) return false;
-    const p = toPage(e), q = hitPoint(p);
-    if (!q) { if (picked) { picked = null; draw(); ABD.update(); } return false; }
+    const p = toPage(e); let q = hitPoint(p);
+    { const j = typeof pointPicAt === 'function' ? pointPicAt(p) : -1;   // a spot picture and a point both under the pointer: the nearer centre wins
+      if (j >= 0) { const c = ptSpot(p.W, p.H, j); if (!q || Math.hypot(p.x - c.x, p.y - c.y) < Math.hypot(p.x - q.x, p.y - q.y)) { picDrag(e, p, j); return true; } } }
+    if (!q) { if (picked || pic >= 0) { picked = null; pic = -1; draw(); ABD.update(); } return false; }
+    pic = -1;
     e.preventDefault(); picked = q.k === 'p' ? { id: q.id } : { j: q.j };
     if (typeof cur === 'number') cur = -1; if (window.ABD_text && ABD_text.picked >= 0) ABD_text.pick(-1);
     const g = geo(p.W, p.H), N = nodes(), a = q.k === 'p' ? N.add.find((x) => x.id === q.id) : null, m0 = a ? [a.fx || 0, a.fy || 0] : (N.mv[q.j] || [0, 0]).slice();
@@ -113,10 +116,29 @@
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
     draw(); ABD.update(); return true;
   };
+  // a spot picture moved off its HOME anchor by hand: S.ptOff = { j: [dx, dy] } (design units); snaps back near home
+  let pic = -1;
+  function picDrag(e, p, j) {
+    e.preventDefault(); pic = j; picked = null; if (typeof cur === 'number') cur = -1; if (window.ABD_text && ABD_text.picked >= 0) ABD_text.pick(-1);
+    const hm = ptSpot(p.W, p.H, j, true), o0 = ((S.ptOff && S.ptOff[j]) || [0, 0]).slice(), r = 9 / p.k; let moved = false;
+    const mv = (ev) => { const pp = toPage(ev); let x = hm.x + o0[0] + pp.x - p.x, y = hm.y + o0[1] + pp.y - p.y;
+      if (ev.shiftKey) { if (Math.abs(pp.x - p.x) > Math.abs(pp.y - p.y)) y = hm.y + o0[1]; else x = hm.x + o0[0]; }
+      snapAt = null;
+      if (O.snap && !ev.ctrlKey) { if (Math.hypot(x - hm.x, y - hm.y) < r) { x = hm.x; y = hm.y; snapAt = { x, y, kind: 'pt' }; }
+        else { if (Math.abs(x - hm.x) < r) { x = hm.x; snapAt = { x, y, kind: 'v' }; } if (Math.abs(y - hm.y) < r) { y = hm.y; snapAt = { x, y, kind: snapAt ? 'pt' : 'h' }; } } }
+      if (!moved) { snap(); moved = true; }
+      S.ptOff = S.ptOff || {}; const dx = x - hm.x, dy = y - hm.y; if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) delete S.ptOff[j]; else S.ptOff[j] = [dx, dy];
+      draw(); };
+    const up = () => { snapAt = null; removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (moved) refresh(); else { draw(); ABD.update(); } };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up); draw(); ABD.update();
+  }
   window.ABD_pointsMenu = (e) => {
-    const p = toPage(e), q = hitPoint(p), near = nearOutline(p) < 14 / p.k;
+    const p = toPage(e); let q = hitPoint(p);
+    { const j = typeof pointPicAt === 'function' ? pointPicAt(p) : -1;
+      if (j >= 0) { const c = ptSpot(p.W, p.H, j); if (!q || Math.hypot(p.x - c.x, p.y - c.y) < Math.hypot(p.x - q.x, p.y - q.y)) { pic = j; setTimeout(draw); return null; } } }   // a spot picture (redraw later: the clicked element must stay for the page menu): its own menu (with Snap back)   // a spot picture: its own menu (with Snap back)
+    const near = nearOutline(p) < 14 / p.k;
     if (q) {
-      const sel = q.k === 'p' ? { id: q.id } : { j: q.j }; picked = sel; draw();
+      const sel = q.k === 'p' ? { id: q.id } : { j: q.j }; picked = sel; setTimeout(draw);
       const g = geo(p.W, p.H), moved = q.k === 'p' ? true : !!(S.nodes && S.nodes.mv && S.nodes.mv[q.j]);
       return [{ head: `${nameOf(q, g.Q)} · ${KIND[q.k]}` },
         { label: 'Reset this point', dis: !moved, act: () => resetOne(sel, false) },
@@ -138,6 +160,9 @@
   addEventListener('keydown', (e) => {
     if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
     if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); toggle(); return; }
+    if (O.on && pic >= 0 && !picked) { const st2 = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (st2) { e.preventDefault(); e.stopPropagation(); const n = (e.shiftKey ? 10 : 1) / (($('#paper').getBoundingClientRect().width / size()[0]) || 1); snap(); S.ptOff = S.ptOff || {}; const o = S.ptOff[pic] || [0, 0]; S.ptOff[pic] = [o[0] + st2[0] * n, o[1] + st2[1] * n]; refresh(); return; }
+      if (e.key === 'Escape') { pic = -1; draw(); ABD.update(); return; } }
     if (!O.on || !picked) return;
     const st = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (st) { e.preventDefault(); e.stopPropagation(); const [W, H] = size(), g = geo(W, H), n = e.shiftKey ? 10 : 1, N = nodes(), a = picked.id ? N.add.find((x) => x.id === picked.id) : null, m = a ? [a.fx || 0, a.fy || 0] : (N.mv[picked.j] || [0, 0]);
@@ -150,6 +175,14 @@
   const prevOverlay = window.ABD_overlay;
   window.ABD_overlay = (W, H) => {
     let o = prevOverlay ? prevOverlay(W, H) : '';
+    const offs = S.ptOff ? Object.keys(S.ptOff) : [];
+    if (O.home && offs.length) {   // pictures moved off their HOME anchor: ghost box at home, line to where it is now
+      const k0 = $('#paper').getBoundingClientRect().width / W || 1, u0 = 1 / k0;
+      offs.forEach((j) => { try { const h = ptSpot(W, H, +j, true), q = ptSpot(W, H, +j), s = h.sz / 2, c = '#8e4ec6';
+        o += `<rect x="${h.x - s}" y="${h.y - s}" width="${2 * s}" height="${2 * s}" fill="none" stroke="${c}" stroke-opacity=".6" stroke-width="${u0}" stroke-dasharray="${3 * u0} ${2 * u0}"/><path d="M${h.x - 5 * u0} ${h.y}H${h.x + 5 * u0}M${h.x} ${h.y - 5 * u0}V${h.y + 5 * u0}" stroke="${c}" stroke-width="${u0}"/><line x1="${h.x}" y1="${h.y}" x2="${q.x}" y2="${q.y}" stroke="${c}" stroke-opacity=".6" stroke-width="${u0}" stroke-dasharray="${2 * u0} ${2 * u0}"/>`; } catch (er) { /* busy */ } });
+    }
+    if (pic >= 0 && snapAt) { const k1 = $('#paper').getBoundingClientRect().width / W || 1, u1 = 1 / k1, c = '#0e7490';
+      o += snapAt.kind === 'pt' ? `<circle cx="${snapAt.x}" cy="${snapAt.y}" r="${9 * u1}" fill="none" stroke="${c}" stroke-width="${1.5 * u1}"/>` : snapAt.kind === 'v' ? `<line x1="${snapAt.x}" y1="0" x2="${snapAt.x}" y2="${H}" stroke="${c}" stroke-width="${u1}" stroke-dasharray="${4 * u1} ${3 * u1}"/>` : `<line x1="0" y1="${snapAt.y}" x2="${W}" y2="${snapAt.y}" stroke="${c}" stroke-width="${u1}" stroke-dasharray="${4 * u1} ${3 * u1}"/>`; }
     if (!O.on && !(O.home && changed())) return o;
     const k = $('#paper').getBoundingClientRect().width / W || 1, u = 1 / k, g = geo(W, H);
     if (O.home) {   // HOME positions: hollow dashed ghosts; a thin line to where a moved point is now
@@ -185,5 +218,5 @@
   ABD.addCmd('pt.reset', { l: 'Reset points', i: 'reset', tip: 'Every point back to where the settings put it; added points taken out', run: resetAll, dis: () => !changed() });
   ABD.addTab('points', 'Points', [['Points', ['pt.edit:big', 'pt.sym', 'pt.reset']], ['Home', ['pt.home', 'pt.snap']]], 'border');
   ABD.addMenuItem('Format', 'pt.edit');
-  window.ABD_points = { get picked() { return picked; }, pickedPos, get on() { return O.on; }, toggle, addAt };
+  window.ABD_points = { get pic() { return pic; }, get picked() { return picked; }, pickedPos, get on() { return O.on; }, toggle, addAt };
 })();
