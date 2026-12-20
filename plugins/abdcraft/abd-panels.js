@@ -167,6 +167,7 @@ function spotItems(j) {
     { label: `Choose a picture for ${LBL[j]}…`, act: () => { pickSpot = j; setTab('spots'); fillMap(); $('#findPic').focus(); } },
     { label: `Back to default (${ICONS[def] ? ICONS[def][0] : 'nothing'})`, dis: !own, act: () => { snap(); delete S.pt[j]; refresh(); } },
     { label: 'Delete this picture (nothing on this spot)', dis: !ICONS[id], act: () => askDel('the picture on spot ' + LBL[j], () => { snap(); S.pt[j] = ''; refresh(); }) },
+    ...(window.ABD_picEdit && ICONS[id] ? ABD_picEdit.items(id, { kind: 'spot', j }) : []),
     { sep: 1 },
     { label: 'Turn back to straight (0°)', dis: !ptRot(j), act: () => { snap(); delete S.ptRot[j]; refresh(); } },
     { label: 'Size back to normal (100%)', dis: ptScale(j) === 1, act: () => { snap(); delete S.ptScale[j]; refresh(); } },
@@ -188,7 +189,8 @@ function tileItems(id) {
     { label: 'Put it on all the off-centres', act: () => { snap(); setSlot('icOff', id); refresh(); } },
     { sep: 1 },
     { label: on ? 'Take it out of the flowing strip' : 'Add it to the flowing strip', act: () => { snap(); const l = flowList(); S.list = (on ? l.filter((x) => x !== id) : [...l, id]).join(','); if (!on && S.flow === 'none') S.flow = flowDefault(); setTab('flow'); refresh(); } },
-    { label: 'Place it in the middle of the page', act: () => { snap(); S.stk.push({ id, fx: 0.5, fy: 0.5, size: STK, rot: 0 }); cur = S.stk.length - 1; refresh(); } }];
+    { label: 'Place it in the middle of the page', act: () => { snap(); S.stk.push({ id, fx: 0.5, fy: 0.5, size: STK, rot: 0 }); cur = S.stk.length - 1; refresh(); } },
+    ...(window.ABD_picEdit ? [{ sep: 1 }, ...ABD_picEdit.items(id)] : [])];
 }
 function chipItems(i) {
   const l = flowList(), id = l[i], put = (m) => { snap(); S.list = m.join(','); refresh(); };
@@ -207,6 +209,7 @@ function stkItems(i) {
   const t = S.stk[i], n = S.stk.length;
   return [{ head: ICONS[t.id][0] + ' (placed)' },
     { label: 'Copy', act: () => { snap(); S.stk.push({ ...t, fx: t.fx + 0.03, fy: t.fy + 0.03 }); cur = S.stk.length - 1; refresh(); } },
+    ...(window.ABD_picEdit ? ABD_picEdit.items(t.id, { kind: 'stk', i }) : []),
     ...(window.ABD_wrapItems ? ABD_wrapItems({ kind: 'stk', i }) : []), { sep: 1 },
     ...(window.ABD_bonds ? [...ABD_bonds.items(i), { sep: 1 }] : []),
     { label: `Size back to default (${STK})`, dis: t.size === STK, act: () => { snap(); t.size = STK; refresh(); } },
@@ -257,6 +260,9 @@ function buildPicker() {
       el('div', { class: 'pane', 'data-pane': 'placed', id: 'foot' })),
     el('div', { class: 'find' }, lens, q), el('div', { class: 'found', id: 'found' }), el('label', {}, c),
     el('div', { class: 'row', style: 'gap:6px;margin-top:6px;flex-wrap:wrap' },
+      el('label', { title: 'Symmetry for the pictures on the spots and flowing along (placed pictures keep their own way round).\nOff (HOME): every picture as drawn.\nLeft ↔ right: the right half is mirrored, so the two columns face each other.\nTop ↕ bottom: the bottom half is mirrored.\nAll four ways: each quarter mirrors its neighbours.', style: 'display:flex;gap:4px;align-items:center;font-size:12px' }, 'Mirror',
+        el('select', { 'aria-label': 'Mirror the pictures', onchange: (e) => { snap(); if (e.target.value) S.sym = e.target.value; else delete S.sym; refresh(); } },
+          ...[['', 'Off'], ['lr', 'Left ↔ right (2 columns)'], ['tb', 'Top ↕ bottom'], ['both', 'All four ways']].map(([v, l]) => el('option', { value: v, ...((S.sym || '') === v ? { selected: '' } : {}) }, l)))),
       HOST && HOST.clipart ? el('button', { class: 'btn', title: 'A picture from the clip-art library (the clip-art server, or this browser’s): kept in this design', onclick: () => HOST.clipart((file, name) => addOwn(file, name)) }, '+ Clip art…') : null,
       el('button', { class: 'btn', title: 'A picture file from this computer: kept in this design', onclick: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => i.files[0] && addOwn(i.files[0]); i.click(); } }, (() => { const ic = el('span', { style: 'display:inline-flex;vertical-align:-3px;margin-right:5px' }); ic.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2453c7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="13" rx="2"/><circle cx="8" cy="9" r="1.6"/><path d="M3 15l4-4 3 3 2-2 5 5"/><path d="M19.5 13v8M15.5 17h8"/></svg>'; return ic; })(), 'Picture file…'))),
   el('div', { class: 'grid', id: 'grid' }));

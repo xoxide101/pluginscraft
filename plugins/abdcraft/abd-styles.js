@@ -247,6 +247,7 @@
   // seg: one repeat unit (u = x, y, w, h in the art's units) laid along the band, outside edge to inside edge, as many whole units as fit
   // corner: drawn for one corner (for), mirrored to each corner, its outer edges on the band's outer edges, filling the corner piece
   // design: any corner (drawn as a top-left one); designs are also pictures for spots and anchors (corners are not)
+  const segFit = () => (S.pc && S.pc.segFit) || 'keep';   // strips: keep the art's shape (HOME) or stretch to the band
   const artK = () => Math.pow(2, ((S.pc && S.pc.artK) || 0) / 100);   // Art size: 0 = HOME (fills the corner piece), −100 = ½, +100 = ×2
   // in one page drawing each art goes in once (every piece then uses it): DONE is the set of arts already in, while svg() runs
   let DONE = null;
@@ -281,8 +282,10 @@
   const mtx = (m) => `matrix(${m.map((v) => Math.round(v * 1e5) / 1e5).join(' ')})`;
   const tint = (def) => (S.bw ? '#000' : (def.col || '#1d2330'));
   function artSeg(def, G, x0, x1, jn) { const a = def.art, u = a.u, len = x1 - x0; if (!u || len <= 1) return '';
-    const at = ABD_pieces.at, bw = bwOf(G), n = Math.max(1, Math.round(len / (u[2] * bw / u[3]))), w = len / n; let o = '';
-    const ed = (x, side) => { const c = at(G, 'c', x); return [c[0] + G.vx * side * bw / 2, c[1] + G.vy * side * bw / 2]; };   // the band's outer (1) / inner (−1) edge around the centre line
+    // Fit: 'keep' (HOME) = the art keeps its shape (1:1): a whole number of units, never stretched along, only made smaller (centred
+    // on the band) when a segment is shorter: 1×4, 2×8 and 4×16 segments all look like the art. 'stretch' = the band's full width, the units stretched to fit
+    const at = ABD_pieces.at, bw = bwOf(G), L1 = u[2] * bw / u[3], keep = segFit() !== 'stretch', n = Math.max(1, keep ? Math.ceil(len / L1 - 1e-6) : Math.round(len / L1)), w = len / n, kk = keep ? Math.min(1, w / L1) : 1; let o = '';
+    const ed = (x, side) => { const c = at(G, 'c', x); return [c[0] + G.vx * side * kk * bw / 2, c[1] + G.vy * side * kk * bw / 2]; };   // the band's outer (1) / inner (−1) edge around the centre line (× kk: the art made smaller keeps its shape)
     let defs = ''; const used = {}, unitDef = (k) => { if (!jn) return def; const nb = {}; if (k === 0 && jn.a) nb.a = jn.a; if (k === n - 1 && jn.b) nb.b = jn.b; return Object.keys(nb).length ? liveDef(def, nb) : def; };
     for (let k = 0; k < n; k++) { const ud = unitDef(k), id = 'ab-' + ud.id; if (!used[id]) { used[id] = 1; defs += artDefs(ud); } const xa = x0 + k * w, O = ed(xa, 1), X = ed(xa + w, 1), Y = ed(xa, -1), ex = [(X[0] - O[0]) / u[2], (X[1] - O[1]) / u[2]], ey = [(Y[0] - O[0]) / u[3], (Y[1] - O[1]) / u[3]];
       o += `<g transform="${mtx([ex[0], ex[1], ey[0], ey[1], O[0] - u[0] * ex[0] - u[1] * ey[0], O[1] - u[0] * ex[1] - u[1] * ey[1]])}"><g clip-path="url(#${id}-u)"><use href="#${id}"/></g></g>`; }
@@ -349,6 +352,7 @@
     h += (AP.isLocal && AP.isLocal(st.pack) ? `<button class="pkx" data-setx="${st.pack}" title="Save this set as a file (.abdset.json) to keep or open on another computer">⤓</button><button class="pkx" data-setdel="${st.pack}" title="Delete this set from this browser (borders that use its art keep their copy)">✕</button>` : '') + `<button class="pkx" data-setopen="1" title="Open a set file (.abdset.json)">⤒</button>`;
     if (kind === 'corner') h += `<select data-pkc="1" title="Corners, designs or both: designs may go on corners, corners are never designs"><option value="all"${st.cat === 'all' ? ' selected' : ''}>Corners and designs</option><option value="corner"${st.cat === 'corner' ? ' selected' : ''}>Corners</option><option value="design"${st.cat === 'design' ? ' selected' : ''}>Designs</option></select>
       <label title="Art corner size: 0 = HOME (fills the corner piece), − smaller, + bigger. Double-click: back to 0">Size <input type="range" data-artk="1" min="-100" max="100" value="${(S.pc && S.pc.artK) || 0}"></label>`;
+    if (kind === 'seg') h += `<select data-segfit="1" title="How a strip fills a segment. Keep 1:1 (HOME): the art keeps its shape: whole repeats, made smaller (never stretched) when segments get shorter, as with 2×8 or 4×16. Stretch: always the band’s full width, the repeats stretched to fit"><option value="keep"${segFit() === 'keep' ? ' selected' : ''}>Keep 1:1</option><option value="stretch"${segFit() === 'stretch' ? ' selected' : ''}>Stretch to fill</option></select>`;
     const P = AP.get(st.pack); if (!P) { AP.load(st.pack).catch((e) => console.warn(e.message)); return h + '</div><div class="pkwait">Loading the pack…</div>'; }
     const items = P.defs.filter((d) => (kind === 'seg' ? d.kind === 'seg' : st.cat === 'all' ? d.kind !== 'seg' : d.kind === st.cat)), pages = Math.max(1, Math.ceil(items.length / PER)); st.page = Math.min(st.page, pages - 1);
     h += pages > 1 ? `<span class="pkpg"><button data-pg="${kind}:-1" title="Page back">‹</button>${st.page + 1}/${pages}<button data-pg="${kind}:1" title="Next page">›</button></span>` : '';
@@ -400,7 +404,8 @@
       if (t.dataset.pk) { PK[t.dataset.pk].pack = t.value; PK[t.dataset.pk].page = 0; segHome(); }
       else if (t.dataset.pkc) { PK.corner.cat = t.value; PK.corner.page = 0; segHome(); }
       else if (t.dataset.own) ABD_pieces.setOwn(t.dataset.own, +t.value, true);
-      else if (t.dataset.artk) { snap(); S.pc = { ...(S.pc || {}), artK: +t.value }; refresh(); } };
+      else if (t.dataset.artk) { snap(); S.pc = { ...(S.pc || {}), artK: +t.value }; refresh(); }
+      else if (t.dataset.segfit) { snap(); S.pc = { ...(S.pc || {}), segFit: t.value }; refresh(); } };
     host.oninput = (e) => { if (e.target.dataset.own) { ABD_pieces.setOwn(e.target.dataset.own, +e.target.value, false); e.target.nextElementSibling.textContent = e.target.value; return; } if (e.target.dataset.artk) { S.pc = { ...(S.pc || {}), artK: +e.target.value }; draw(); } };
     host.ondblclick = (e) => { if (e.target.dataset.own) { ABD_pieces.setOwn(e.target.dataset.own, 0, true); return; } if (e.target.dataset.artk) { snap(); S.pc = { ...(S.pc || {}), artK: 0 }; refresh(); } };
     host.onpointerdown = tileDrag;

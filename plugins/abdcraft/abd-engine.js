@@ -104,10 +104,14 @@ const szOf = (p) => (p.k === 'c' ? S.szCorner : p.k === 'm' ? S.szCenter : S.szO
 // one spot picture made bigger or smaller by hand (abd-points.js): a scale of its kind's size, so it follows Whole border %
 const ptScale = (j) => (S.ptScale && S.ptScale[j]) || 1;
 const ptRot = (j) => (S.ptRot && S.ptRot[j]) || 0;   // and turned by hand (degrees)
-function iconAt(id, x, y, size, rot = 0) {
+// Symmetry (Pictures › Mirror): S.sym = 'lr' mirrors the pictures on the right half (two columns facing each other),
+// 'tb' the bottom half, 'both' all four quarters; off (HOME) = every picture as drawn. A hand turn is mirrored with it
+let SYMWH = [0, 0];
+function symOf(x, y) { const m = S.sym || '', [W, H] = SYMWH; if (!m || !W) return [1, 1]; return [(m === 'lr' || m === 'both') && x > W / 2 + 0.5 ? -1 : 1, (m === 'tb' || m === 'both') && y > H / 2 + 0.5 ? -1 : 1]; }
+function iconAt(id, x, y, size, rot = 0, own = false) {   // own: a placed picture keeps its own way round (no page mirror)
   const ic = ICONS[id]; if (!ic) return '';
-  const body = S.bw ? lineArt(ic[1]).replace('<image class="own"', '<image class="own" style="filter:grayscale(1) contrast(1.6)"') : ic[1], k = size / 24;
-  return `<g transform="translate(${(x).toFixed(1)} ${(y).toFixed(1)}) rotate(${rot}) scale(${k.toFixed(3)}) translate(-12 -12)">${body}</g>`;
+  const body = S.bw ? lineArt(ic[1]).replace('<image class="own"', '<image class="own" style="filter:grayscale(1) contrast(1.6)"') : ic[1], k = size / 24, [fx, fy] = own ? [1, 1] : symOf(x, y);
+  return `<g transform="translate(${(x).toFixed(1)} ${(y).toFixed(1)}) rotate(${rot * fx * fy}) scale(${(k * fx).toFixed(3)} ${(k * fy).toFixed(3)}) translate(-12 -12)">${body}</g>`;
 }
 // each kind of flowing picture: S.flowEach[id] = { s: size %, d: distance-from-the-line % } (Settings › Flow)
 const flowK = (id, k) => { const e = (S.flowEach && S.flowEach[id]) || {}; return (e[k] == null ? 100 : +e[k]) / 100; };
@@ -124,7 +128,7 @@ function flowPic(id, x, y, sz, disc, key, io, lx, ly) {   // lx, ly: its anchor 
   return '';
 }
 function borderBody(W, H) {
-  FLOWPOS = []; ZITEMS = []; ZBACK = '';
+  FLOWPOS = []; ZITEMS = []; ZBACK = ''; SYMWH = [W, H];
   const ink = S.bw ? '#000' : S.color, accent = S.bw ? '#000' : S.accent, w = S.weight, set = LINESETS[S.lines][1](w, S.gap + w * 2);
   const dash = S.dash === 'dashed' ? ` stroke-dasharray="${w * 5} ${w * 3}"` : S.dash === 'dotted' ? ` stroke-dasharray="0.1 ${w * 3}" stroke-linecap="round"` : '';
   let out = '';
@@ -245,7 +249,7 @@ function drawSvg(W, H, screen) {
   if (key !== memoK) { memoV = fitted(() => borderBody(W, H)); memoK = key; }
   const [bLines0, bFlow = '', bSpots = '', bPts = ''] = memoV.split('\u0001'), [bBack, bLines] = bLines0.includes('\u0002') ? bLines0.split('\u0002') : ['', bLines0];
   // pictures placed anywhere on the page (not scaled: they stay where you put them)
-  const stkSvg = (i) => { const t = S.stk[i], b = iconAt(t.id, t.fx * W, t.fy * H, t.size, t.rot || 0); return screen && drag && drag.kind === 'stk' && drag.i === i && drag.out ? `<g opacity=".3">${b}</g>` : b; };
+  const stkSvg = (i) => { const t = S.stk[i], b = iconAt(t.id, t.fx * W, t.fy * H, t.size, t.rot || 0, true); return screen && drag && drag.kind === 'stk' && drag.i === i && drag.out ? `<g opacity=".3">${b}</g>` : b; };
   let out;
   // clear zones (abd-wrap.js): the art behind stays whole; a mask fades it out round the objects on top
   const wz = window.ABD_wrap ? ABD_wrap.mask(W, H) : null, mk = (s) => (wz && s ? `<g mask="url(#abdWrap)">${s}</g>` : s);
