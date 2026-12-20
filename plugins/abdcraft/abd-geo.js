@@ -455,7 +455,7 @@
     // TEN IDEAS: 10 shapes of this kind side by side to pick from. Click one to use it; ＋ Keep puts it in your set; ≈ More like this
     // makes 10 close to that one (the same family, the sliders nudged). Ten more: 10 new ones; ‹ Back: the 10 before
     let ideaHist = [], IDN = +(localStorage.getItem('abdcraft-ideas-n') || 10) || 10;   // how many ideas at once (chosen in the ideas window)
-    const IDNS = [5, 10, 15, 20, 25, 50, 100];
+    const IDNS = [5, 10, 15, 20, 25, 50, 100, 200, 500, 1000];
     const SKIPV = ['w', 'ri'];
     function freshIdea(r, base) { if (cur === 'deco') {   // decorations: the same shape (a snowflake stays a snowflake): its own seeds, the settings around the ones on screen
         const near = base || g(), v = {}; settingsOf(cur, near.fam).forEach((s) => { const k = s[0], b = (near.v || {})[k] || 0; v[k] = SKIPV.includes(k) ? b : Math.max(-100, Math.min(100, Math.round(b + (r() * 2 - 1) * (base ? 25 : 45)))); });
@@ -477,11 +477,12 @@
         const nm = FAM[cur][c.fam] ? FAM[cur][c.fam].l.replace(/ \(.*/, '') : c.fam;
         const use = () => { G[cur] = JSON.parse(JSON.stringify(c)); edited = null; pop.remove(); build(); say.textContent = `Using idea ${i + 1} (${nm}): change it with the sliders, then ＋ Add to my set.`; };
         const keepIt = async (ev) => { ev.stopPropagation(); await toKept(c, ev.target); };
-        grid.append(E('div', { class: 'geo-idea', title: `Idea ${i + 1}: ${nm}${i === 0 && list.base ? ' (the one you liked)' : ''}. Click: use it`, onclick: use, style: 'border:1px solid #e3e6ee;border-radius:8px;padding:5px;cursor:pointer;display:flex;flex-direction:column;gap:4px;background:#fff' },
+        grid.append(E('div', { class: 'geo-idea', title: `Idea ${i + 1}: ${nm}${i === 0 && list.base ? ' (the one you liked)' : ''}. Click: use it`, onclick: use, style: 'border:1px solid #e3e6ee;border-radius:8px;padding:5px;cursor:pointer;display:flex;flex-direction:column;gap:4px;background:#fff;content-visibility:auto;contain-intrinsic-size:auto 180px' },
           E('div', { style: `height:${cur === 'seg' ? 70 : 120}px;background:#fafbfc;border-radius:4px;overflow:hidden` }), E('div', { style: 'display:flex;gap:4px;align-items:center;font-size:11px;flex-wrap:wrap' }, E('span', { title: 'Its number here and its seed (the same seed with the same settings makes it again exactly)', style: 'flex:1 1 100%;color:#4b5366;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0' }, `${i + 1}${cur === 'deco' && c.seed ? ' · seed ' + c.seed : '. ' + nm}`),
             E('button', { class: 'btn', type: 'button', title: 'Add this one to the Kept list (Generate › All kept…): look at it there with the others, pick, make a sheet or a pack', style: 'padding:1px 6px;font-size:11px;white-space:nowrap', 'data-kp': i, onclick: keepIt }, '＋ Kept'),
             E('button', { class: 'btn', type: 'button', title: 'More like this one (as many as chosen above): the same family, the settings nudged a little', style: 'padding:1px 6px;font-size:11px;white-space:nowrap', onclick: (ev) => { ev.stopPropagation(); ideas(c); } }, '≈ Like this'))));
-        grid.lastChild.firstChild.innerHTML = ideaSvg(a); });
+        { const s = ideaSvg(a).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ').replace(/ style="width:100%;height:100%"| style="height:100%"/, ' width="100%" height="100%"');   // a picture, drawn once: hundreds scroll smoothly
+          grid.lastChild.firstChild.innerHTML = `<img alt="" decoding="async" loading="lazy" style="width:100%;height:100%;object-fit:contain;display:block" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(s)}">`; } });
       const pop = E('div', { class: 'geo-pop geo-ideas', role: 'dialog', 'aria-label': 'Ideas', style: 'position:absolute;left:12px;right:12px;top:52px;bottom:12px;background:#f6f7fb;border:1px solid #cbd2e1;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:10px;z-index:5;display:flex;flex-direction:column;gap:8px' },
         E('div', { style: 'display:flex;gap:6px;align-items:center' }, E('b', {}, `Ideas: ${cur === 'deco' ? (FAM.deco[g().fam] || {}).l || 'decoration' : NICE[cur].toLowerCase()}`), E('label', { title: 'How many ideas at once (also for More like this)', style: 'display:flex;gap:4px;align-items:center;font-size:12px' }, 'How many', E('select', { onchange: (e) => { IDN = +e.target.value; try { localStorage.setItem('abdcraft-ideas-n', IDN); } catch (er) { /* private mode */ } ideas(list.base ? list[0] : undefined); } }, ...IDNS.map((n) => E('option', { value: n, selected: n === IDN || null }, n)))),
           E('span', { class: 'geo-tip', style: 'flex:1' }, 'Click one to use it · ＋ Kept adds it to the Kept list · ≈ More like this makes more close to it'),

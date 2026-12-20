@@ -15,7 +15,7 @@
   let look = (() => { try { return localStorage.getItem(KEY) || 'colour'; } catch (e) { return 'colour'; } })();
   const OPT = Object.assign({ style: 'shaded', n: 1, lab: 'names', start: '' }, (() => { try { return JSON.parse(localStorage.getItem(KEY + '-opt')) || {}; } catch (e) { return {}; } })());
   const keepOpt = () => { try { localStorage.setItem(KEY + '-opt', JSON.stringify(OPT)); } catch (e) { /* private mode */ } };
-  const COUNTS = [1, 2, 5, 10, 15, 20, 25, 50, 100, 200, 500];
+  const COUNTS = [1, 2, 5, 10, 15, 20, 25, 50, 100, 200, 500, 1000];
   const FAM = () => (window.ABD_geo && ABD_geo.shapes) || {};
   const label = (id) => { const s = FAM()[id]; return s ? s.l : ({ bauble: 'Bauble', cane: 'Candy cane', star: 'Christmas star', bell: 'Bell', holly: 'Holly', gift: 'Gift box' }[id] || id); };
   const cache = new Map();
@@ -200,7 +200,7 @@
     const grid = E('div', { class: 'abd-kw-grid', style: 'flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;padding:12px;align-content:start;background:#f6f7fb' }), info = E('span', { style: 'flex:1 1 100%;order:9;color:#555;font-size:12px' });
     const list = () => (show === 'batch' ? kept.filter((k) => only.includes(k.id)) : kept), picked = new Set(), sel = () => { const L = list(); return picked.size ? L.filter((k) => picked.has(k.id)) : L; };
     const paint = () => { const L = list(); picked.forEach((id) => { if (!L.some((k) => k.id === id)) picked.delete(id); }); info.textContent = `${picked.size ? `${picked.size} of ` : ''}${L.length} ${show === 'batch' ? 'just made' : 'kept'}${picked.size ? ' picked: the buttons use the picked ones' : ' (tick some to use only those)'}${L.filter((k) => k.sent).length ? ` · ${L.filter((k) => k.sent).length} on ClipArtCraft` : ''}`;
-      grid.replaceChildren(...L.map((k, i) => { const c = E('div', { title: `${k.n}: click to open it in the Shape maker (every layer still changeable)`, style: `position:relative;background:#fff;border:${picked.has(k.id) ? '2px solid #7c3aed' : '1px solid #d9dde7'};border-radius:8px;padding:6px;cursor:pointer;text-align:center`, onclick: (e) => { if (e.target.closest('.x,.pk')) return; close(); reopen(k); } });
+      grid.replaceChildren(...L.map((k, i) => { const c = E('div', { title: `${k.n}: click to open it in the Shape maker (every layer still changeable)`, style: `position:relative;background:#fff;border:${picked.has(k.id) ? '2px solid #7c3aed' : '1px solid #d9dde7'};border-radius:8px;padding:6px;cursor:pointer;text-align:center;content-visibility:auto;contain-intrinsic-size:auto 150px`, onclick: (e) => { if (e.target.closest('.x,.pk')) return; close(); reopen(k); } });
         c.append(E('input', { type: 'checkbox', class: 'pk', title: 'Pick it (for a sheet, sending or removing only the picked ones)', checked: picked.has(k.id) || null, style: 'position:absolute;top:5px;left:5px;width:16px;height:16px;cursor:pointer', onchange: (e) => { if (e.target.checked) picked.add(k.id); else picked.delete(k.id); paint(); } }));
         const pic = E('div', { style: 'aspect-ratio:1' }); pic.innerHTML = svgOfK(k);
         idsOf(k); c.append(pic, E('div', { style: 'font-size:11px;color:#444;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' }, `${i + 1}. ${k.n}${k.sent ? ' ☁' : ''}`),
