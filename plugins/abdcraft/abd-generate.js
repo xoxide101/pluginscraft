@@ -90,7 +90,7 @@
   ctl('@gen.kept', () => { const box = E('div', { class: 'abd-gen', role: 'list', 'aria-label': 'Kept' }); const fill = () => {
       if (!kept.length) { box.replaceChildren(E('div', { class: 'abd-gen-none', title: 'Change a shape in the Shape maker (a slider, Mix, a layer, its colour or look): it is kept here by itself when you close it or pick another shape' }, 'What you make is kept here by itself')); return; }
       box.replaceChildren(...kept.slice(0, kept.length > 24 ? 23 : 24).map((k) => { const b = E('button', { type: 'button', role: 'listitem', title: `${k.n}: open it in the Shape maker (right-click or × to remove; kept in your set “Generated”)`, 'aria-label': k.n, onclick: (e) => { if (e.target.closest('.x')) return; reopen(k); },
-          oncontextmenu: (e) => { e.preventDefault(); e.stopPropagation(); if (typeof menu === 'function') menu(e.clientX, e.clientY, [{ head: k.n }, { label: 'Open it in the Shape maker', act: () => reopen(k) }, ...(k.gen.kind === 'deco' ? [{ label: 'Make more like it…', act: () => openOn(k.gen.fam, { ...k.gen, v: { ...(k.gen.v || {}), seed: Math.round(Math.random() * 200 - 100) } }) }] : []), { sep: 1 }, { label: 'Remove it', act: () => unkeep(k.id) }]); } });
+          oncontextmenu: (e) => { e.preventDefault(); e.stopPropagation(); if (typeof menu === 'function') menu(e.clientX, e.clientY, [{ head: k.n }, { label: 'Open it in the Shape maker', act: () => reopen(k) }, { label: 'ℹ How it was made (its recipe)…', act: () => recipesWin([k], `Recipe: ${k.n}`) }, ...(k.gen.kind === 'deco' ? [{ label: 'Make more like it…', act: () => openOn(k.gen.fam, { ...k.gen, v: { ...(k.gen.v || {}), seed: Math.round(Math.random() * 200 - 100) } }) }] : []), { sep: 1 }, { label: 'Remove it', act: () => unkeep(k.id) }]); } });
         b.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${k.vb.join(' ')}" width="100%" height="100%">${k.body}</svg>`;
         b.append(E('span', { class: 'x', title: 'Remove it (no asking: it is gone from “Generated”)', onclick: (e) => { e.stopPropagation(); unkeep(k.id); } }, '×')); return b; }), ...(kept.length > 24 ? [E('button', { type: 'button', title: `All ${kept.length} kept: open, remove, save as one SVG sheet, send to ClipArtCraft`, style: 'font:600 11px system-ui;color:#5b21b6;align-items:center;justify-content:center', onclick: () => keptWin() }, `+${kept.length - 23}`)] : [])); };
     fill(); boxes.push(fill); return box; });
@@ -178,15 +178,67 @@
     let meta; try { meta = JSON.parse(m[1].replace(/]]]]><!\[CDATA\[>/g, ']]>')); } catch (e) { return 'The recipes in that sheet could not be read.'; }
     const check = meta.sheetId && meta.layout ? sheetIdOf((meta.items || []).map((x) => x.recipeId), meta.layout) === meta.sheetId : null;
     const doc = new DOMParser().parseFromString(txt.replace(/^<\?xml[^>]*>\s*/, ''), 'image/svg+xml'); let back = 0, same = 0; const got = [];
-    for (const it of meta.items || []) { if (kept.some((k) => k.rid === it.recipeId)) { same++; continue; } const g = it.recipe || {}; let a = null;
-      if ((g.kind === 'deco' || !g.kind) && FAM()[g.fam]) try { a = ABD_geo.make({ kind: 'deco', ...g }); } catch (e) { a = null; }
-      if (!a) { const cell = doc.getElementById('abd-' + short(it.recipeId || '')), sv = cell && cell.querySelector('svg'); if (!sv) continue; a = { vb: (sv.getAttribute('viewBox') || '0 0 200 200').split(/[\s,]+/).map(Number), body: sv.innerHTML, css: '' }; }
-      const k = { id: 'k' + Date.now().toString(36) + back.toString(36), n: it.name, cat: it.cat || 'design', vb: a.vb, box: a.vb, css: a.css || '', body: a.body, unit: it.unit, for: it.for, gen: g, sig: sig(g), t: Date.now(), batch: it.batch };
-      idsOf(k); k.drift = it.artId && k.aid !== it.artId; got.push(k); back++; }
+    for (const it of meta.items || []) { if (kept.some((k) => k.rid === it.recipeId)) { same++; continue; }
+      if (!it.art) { const cell = doc.getElementById('abd-' + short(it.recipeId || '')), sv = cell && cell.querySelector('svg'); if (sv) it.art = { vb: (sv.getAttribute('viewBox') || '0 0 200 200').split(/[\s,]+/).map(Number), body: sv.innerHTML, css: '' }; }
+      const k = itemFromRecipe(it, back); if (!k) continue; got.push(k); back++; }
     kept = [...got, ...kept]; /* in the sheet’s order, at the front */
     if (kept.length > MAXK) kept.length = MAXK; await saveKept();
     const dr = kept.slice(0, back).filter((k) => k.drift).length;
     return `${check === true ? `Sheet ID ${short(meta.sheetId)} ✓ matches. ` : check === false ? 'Sheet ID does NOT match its contents (changed by hand?). ' : ''}✓ ${back} brought back from the sheet${same ? `, ${same} were here already` : ''}${dr ? `; ${dr} draw a little differently now (newer formulas): same recipe, new Art ID` : ''}.`; }
+  // ---------------------------------------------------------------- recipes: see how each piece was made, save, copy, and enter them again (one or many)
+  const recipeItem = (k, i) => { idsOf(k); const code = codeOf(k.gen || {}), r = recipeOf(k);
+    return { no: i + 1, name: k.n, recipeId: k.rid, artId: k.aid, code: code || undefined, cat: k.cat, unit: k.unit, for: k.for, batch: k.batch, recipe: k.gen && k.gen.src ? { ...k.gen, src: { name: k.gen.src.name, vb: k.gen.src.vb, box: k.gen.src.box, css: k.gen.src.css, body: k.gen.src.body } } : k.gen, art: code ? undefined : { vb: k.vb, box: k.box, css: k.css || '', body: k.body }, kind: r.kind }; };
+  const listIdOf = (L) => sha256(canon(L.map((k) => idsOf(k).rid)));
+  const recipesFile = (L) => JSON.stringify({ format: 'abdcraft-recipes', v: 1, listId: listIdOf(L), engine: 'abd-geo 2026-12-20', made: new Date().toISOString(), count: L.length, items: L.map(recipeItem) }, null, 1);
+  const recipesText = (L) => [`# ABDCraft recipes · ${L.length} item${L.length === 1 ? '' : 's'} · List ID ${short(listIdOf(L))} · ${new Date().toISOString().slice(0, 10)}`, '# one per line: number. name | ID | recipe code (pieces without a code need the .json recipe file)',
+    ...L.map((k, i) => { idsOf(k); const c = codeOf(k.gen || {}); return `${i + 1}. ${k.n} | ID ${short(k.rid)} | ${c || `(${(k.gen && k.gen.kind) || k.cat} ${(k.gen && k.gen.fam) || ''}: recipe in the .json file)`}`; })].join('\n');
+  function itemFromRecipe(it, n) {   // one entry of a recipe file or sheet: drawn again from its recipe (or as drawn, if its shape is gone here)
+    const g = it.recipe || {}; let a = null;
+    if ((g.kind === 'deco' || !g.kind) && FAM()[g.fam]) try { a = ABD_geo.make({ kind: 'deco', ...g }); } catch (e) { a = null; }
+    if (!a && it.art && it.art.body) a = it.art; if (!a) return null;
+    const k = { id: 'k' + Date.now().toString(36) + n.toString(36), n: it.name || label(g.fam || '') || 'Piece', cat: it.cat || 'design', vb: a.vb, box: a.box || a.vb, css: a.css || '', body: a.body, unit: it.unit, for: it.for, gen: g, sig: sig(g), t: Date.now(), batch: it.batch };
+    idsOf(k); k.drift = !!(it.artId && k.aid !== it.artId); return k; }
+  async function enterRecipes(txt) {   // a recipe file (.json), or lines with recipe codes and/or IDs: every one into Kept (already kept ones are found, not doubled)
+    txt = String(txt || '').trim(); if (!txt) return { msg: 'Nothing to enter.', ids: [] }; const out = [], miss = [], add = []; let n = 0, here = 0;
+    const take = (k) => { const had = kept.find((x) => x.rid === k.rid) || add.find((x) => x.rid === k.rid); if (had) { here++; if (!out.includes(had)) out.push(had); } else { out.push(k); add.push(k); } };
+    if (txt[0] === '{') { let f; try { f = JSON.parse(txt); } catch (e) { return { msg: 'That recipe file could not be read.', ids: [] }; }
+      for (const it of f.items || []) { const k = itemFromRecipe(it, n++); if (k) take(k); else miss.push(it.name || it.recipeId); } }
+    else for (const line of txt.split(/\r?\n/)) { const s = line.trim(); if (!s || s[0] === '#') continue;
+      const cm = s.match(/ABD1:\S+/), nm = (s.match(/^\d+\.\s*([^|]+?)\s*\|/) || [])[1]; let g = cm ? fromCode(cm[0]) : null, name = nm;
+      if (!g) { const im = s.match(/\bID\s+([0-9a-f]{6,64})\b/i) || s.match(/^([0-9a-f]{6,64})$/i); const h = im && im[1].toLowerCase(), hit = h ? Object.keys(book).filter((r) => r.startsWith(h)) : [];
+        if (hit.length === 1) { g = JSON.parse(JSON.stringify(book[hit[0]].g)); name = name || book[hit[0]].n; } else { miss.push(s.slice(0, 40)); continue; } }
+      const k = itemFromRecipe({ recipe: g, name }, n++); if (k) take(k); else miss.push(s.slice(0, 40)); }
+    kept = [...add, ...kept]; /* in the order entered, at the front */ if (kept.length > MAXK) kept.length = MAXK; await saveKept();
+    return { msg: `✓ ${out.length} entered${here ? ` (${here} were kept already)` : ''}${miss.length ? `; ${miss.length} not found: ${miss.slice(0, 3).join(' · ')}${miss.length > 3 ? '…' : ''}` : ''}.`, ids: out.map((k) => k.id), drift: out.filter((k) => k.drift).length }; }
+  function recipesWin(L, title) {   // view, copy, save, load and enter recipes; opens over the Kept window
+    document.querySelector('.abd-rw-bg')?.remove(); const bg = E('div', { class: 'abd-rw-bg', style: 'position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:9100;display:flex;align-items:center;justify-content:center' });
+    const win = E('div', { role: 'dialog', 'aria-label': 'Recipes', style: 'background:#fff;border-radius:10px;width:min(980px,96vw);height:min(720px,92vh);display:flex;flex-direction:column;font:13px system-ui;box-shadow:0 18px 50px rgba(0,0,0,.35)' });
+    const info = E('div', { style: 'padding:4px 12px;color:#555;font-size:12px;min-height:16px' }), cards = E('div', { style: 'flex:1;overflow:auto;padding:8px 12px;display:flex;flex-direction:column;gap:6px;background:#f6f7fb;min-height:120px' });
+    const ta = E('textarea', { spellcheck: false, 'aria-label': 'Recipes as text', title: 'The recipes as text: copy them out, or paste recipe lines, recipe codes (ABD1:…), IDs or a whole .json recipe file here, then Enter these', style: 'height:150px;margin:0 12px 8px;font:11.5px Consolas,monospace;resize:vertical;border:1px solid #cbd2e1;border-radius:6px;padding:6px' });
+    const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const show = (list) => { L = list; ta.value = recipesText(L); info.textContent = `${L.length} item${L.length === 1 ? '' : 's'} · List ID ${short(listIdOf(L))} (the same pieces in the same order always give the same List ID)`;
+      cards.replaceChildren(...L.slice(0, 300).map((k, i) => { const it = recipeItem(k, i), g = k.gen || {}, sl = Object.entries(g.v || {}).filter(([, v]) => v).map(([a, v]) => `${a} ${v > 0 ? '+' : ''}${v}`).join(' · ');
+        const c = E('div', { style: 'display:grid;grid-template-columns:64px 1fr;gap:10px;background:#fff;border:1px solid #e3e6ee;border-radius:8px;padding:6px 8px;content-visibility:auto;contain-intrinsic-size:auto 90px' }), pic = E('div', { style: 'width:64px;height:64px' }); pic.innerHTML = svgOfK(k);
+        c.append(pic, E('div', { style: 'min-width:0;font-size:12px;line-height:1.5' })); c.lastChild.innerHTML = `<b>${i + 1}. ${esc(k.n)}</b> <span style="color:#777">${esc(it.kind)}${g.fam ? ' · ' + esc(g.fam) : ''}${g.seed ? ' · seed ' + g.seed : ''}${g.mode && g.mode !== 'colour' ? ' · ' + esc(g.mode) : g.look ? ' · ' + esc(g.look) : ''}${k.batch ? ` · batch from seed ${esc(k.batch.start)}` : ''}${k.drift ? ' · <span style="color:#b45309">draws a little differently now</span>' : ''}</span><br>
+          <span style="color:#6b7280">Recipe ID</span> <code style="font:11px Consolas,monospace;color:#5b21b6;word-break:break-all">${k.rid}</code><br><span style="color:#6b7280">Art ID</span> <code style="font:11px Consolas,monospace;color:#555;word-break:break-all">${k.aid}</code><br>
+          ${it.code ? `<span style="color:#6b7280">Code</span> <code style="font:11px Consolas,monospace;word-break:break-all">${esc(it.code)}</code>` : `<span style="color:#6b7280">Settings</span> ${esc(sl || 'all normal')}${g.src ? ` · from the art “${esc(g.src.name)}”` : ''} <span style="color:#999">(full recipe in the .json file)</span>`}`; return c; }),
+        ...(L.length > 300 ? [E('div', { style: 'color:#777;text-align:center' }, `…and ${L.length - 300} more (all are in the text and the files)`)] : [])); };
+    const close = () => { bg.remove(); removeEventListener('keydown', key, true); }, key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    const btn = (l, t, f, pri) => E('button', { class: 'btn' + (pri ? ' pri' : ''), type: 'button', title: t, onclick: f }, l);
+    const save = (txt, name, type) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+    const enter = async (sheetToo) => { const r = await enterRecipes(ta.value); info.textContent = r.msg; if (!r.ids.length) return; const list = r.ids.map((id) => kept.find((k) => k.id === id)).filter(Boolean); show(list); info.textContent = r.msg;
+      if (sheetToo) download(sheet(list, OPT.lab), `abd-sheet-${list.length}-${sha256(list.map((k) => k.rid).join()).slice(0, 8)}.svg`); keptWin(r.ids, true); document.body.append(bg); };
+    win.append(E('div', { style: 'display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid #e3e6ee;flex-wrap:wrap' }, E('b', {}, title || 'Recipes'), E('span', { style: 'flex:1' }),
+        btn('Copy', 'Copy the recipes as text (one line each: number, name, ID, recipe code)', () => { navigator.clipboard && navigator.clipboard.writeText(ta.value).then(() => { info.textContent = '✓ Copied'; }, () => { ta.select(); }); }),
+        btn('Save recipe file', 'Save every recipe in full as a .json file (it also carries the drawing of pieces that have no short code): Load it later to get the same pieces back', () => save(recipesFile(L), `abd-recipes-${L.length}-${short(listIdOf(L))}.json`, 'application/json')),
+        btn('Save as text', 'Save the text lines as a .txt file', () => save(ta.value, `abd-recipes-${L.length}-${short(listIdOf(L))}.txt`, 'text/plain')),
+        btn('Load…', 'Load a recipe file (.json or .txt) or a sheet (.svg made here) into the box below, to look at it and enter it', () => { const f = E('input', { type: 'file', accept: '.json,.txt,.svg,application/json,text/plain,image/svg+xml' }); f.onchange = async () => { const file = f.files[0]; if (!file) return; const s = await file.text();
+          if (/<svg/i.test(s.slice(0, 2000))) { const m = s.match(/<metadata id="abd-recipes"><!\[CDATA\[([\s\S]*?)\]\]><\/metadata>/); if (!m) { info.textContent = 'That SVG has no ABDCraft recipes in it.'; return; } try { const meta = JSON.parse(m[1]); const got = (meta.items || []).map((it, i) => itemFromRecipe(it, i)).filter(Boolean); ta.value = JSON.stringify({ format: 'abdcraft-recipes', v: 1, items: got.map(recipeItem) }); info.textContent = `${file.name}: ${got.length} recipes from the sheet — Enter these to put them in Kept.`; } catch (e) { info.textContent = 'The recipes in that sheet could not be read.'; } return; }
+          ta.value = s; info.textContent = `${file.name} loaded below — Enter these to put them in Kept.`; }; f.click(); }),
+        btn('Enter these', 'Make every recipe in the box (codes, IDs or a recipe file) and put them in Kept, shown as one group to pick from', () => enter(false), 1),
+        btn('Enter + sheet', 'Enter them and save one SVG sheet of exactly these (labels as chosen in Kept)', () => enter(true)),
+        btn('Close', 'Close (Esc)', close)), info, cards, E('div', { style: 'padding:6px 12px 2px;font-size:11.5px;color:#555' }, 'As text — copy out, or paste recipe lines, codes (ABD1:…), IDs or a .json recipe file, then Enter these:'), ta);
+    bg.append(win); bg.onclick = (e) => { if (e.target === bg) close(); }; addEventListener('keydown', key, true); document.body.append(bg); show(L); }
   const download = (txt, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'image/svg+xml' })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
   async function sync(list, out) {   // to the shared clip-art library, each with its record; sent ones are not sent twice
     if (!window.ABD_repo) { out('ClipArtCraft link is missing.'); return; } const todo = list.filter((k) => !k.sent); let done = 0;
@@ -205,6 +257,7 @@
         const pic = E('div', { style: 'aspect-ratio:1' }); pic.innerHTML = svgOfK(k);
         idsOf(k); c.append(pic, E('div', { style: 'font-size:11px;color:#444;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' }, `${i + 1}. ${k.n}${k.sent ? ' ☁' : ''}`),
           E('div', { class: 'kid', title: `Recipe ID (how it is made): ${k.rid}\nArt ID (this exact picture): ${k.aid}\nClick: copy both`, style: 'font:10px Consolas,monospace;color:#7c3aed', onclick: (e) => { e.stopPropagation(); navigator.clipboard && navigator.clipboard.writeText(`Recipe ID ${k.rid}\nArt ID ${k.aid}`).then(() => { e.target.textContent = 'copied'; setTimeout(() => { e.target.textContent = short(k.rid); }, 1200); }, () => {}); } }, short(k.rid)),
+          E('span', { class: 'x', title: 'How it was made: its recipe (view, copy, save)', style: 'position:absolute;top:3px;right:22px;color:#7c3aed;font-size:13px', onclick: (e) => { e.stopPropagation(); recipesWin([k], `Recipe: ${k.n}`); } }, 'ℹ'),
           E('span', { class: 'x', title: 'Remove it (no asking)', style: 'position:absolute;top:3px;right:5px;color:#999;font-size:15px', onclick: async (e) => { e.stopPropagation(); await unkeep(k.id); paint(); } }, '×')); return c; })); };
     const close = () => { bg.remove(); removeEventListener('keydown', key, true); }, key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
     const btn = (l, t, f, pri) => E('button', { class: 'btn' + (pri ? ' pri' : ''), type: 'button', title: t, onclick: f }, l);
@@ -212,6 +265,7 @@
     const which = E('select', { style: 'flex:none', title: 'Show what was just made, or everything kept', onchange: (e) => { show = e.target.value; paint(); } }, ...(only && only.length ? [E('option', { value: 'batch' }, 'Just made')] : []), E('option', { value: 'all', selected: show === 'all' }, 'Everything kept'));
     win.append(E('div', { style: 'display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid #e3e6ee;flex-wrap:wrap' }, E('b', {}, 'Kept'), which, info,
         labSel, btn('Save as SVG sheet', 'One SVG with all of these in a grid, labelled as chosen; the full recipes ride inside it', async () => { const L = sel(); if (!L.length) return; const s = sheet(L, OPT.lab); await saveKept(); download(s, `abd-sheet-${L.length}-${sha256(L.map((k) => k.rid).join()).slice(0, 8)}.svg`); }),
+        btn('📋 Recipes…', 'How each of these was made (the ticked ones, or all shown): look, copy, save as a file; or load and enter recipes to get pieces back for a new sheet', () => recipesWin(sel(), `Recipes: ${picked.size ? 'the ticked ones' : show === 'batch' ? 'just made' : 'everything kept'}`)),
         btn('Make again…', 'Make a piece again exactly: paste its Recipe ID (from the recipe book) or its recipe code (ABD1:…, printed on Reference sheets)', async () => { const q = prompt('Recipe ID or recipe code (ABD1:…):', ''); if (q) { info.textContent = await again(q); show = 'all'; which.value = 'all'; paint(); } }),
         btn('Open a sheet…', 'Bring the items of a sheet made here back into Kept (drawn again from the recipes inside it)', () => { const f = E('input', { type: 'file', accept: '.svg,image/svg+xml' }); f.onchange = async () => { if (!f.files[0]) return; info.textContent = await fromSheet(f.files[0]); show = 'all'; which.value = 'all'; paint(); }; f.click(); }),
         btn('☁ Send to ClipArtCraft', 'Send these to the shared clip-art library (each with its recipe, so it opens here again with its layers); ones already sent are skipped', () => sync(sel(), (s) => { info.textContent = s; })),
@@ -230,7 +284,7 @@
     const k = { id: 'k' + Date.now().toString(36), n: name || `${label(g.fam).replace(/ \(.*/, '')} (again)`, cat: 'design', vb: a.vb, box: a.vb, css: a.css || '', body: a.body, gen: g, sig: sig(g), t: Date.now() }; idsOf(k);
     const had = kept.find((x) => x.rid === k.rid); if (had) return `Already kept: ${had.n} (ID ${short(k.rid)}).`;
     kept.unshift(k); await saveKept(); return `✓ Made again: ${k.n} · ID ${short(k.rid)}`; }
-  window.ABD_gen = { again, codeOf, fromCode, keepWin: keptWin, sheet, fromSheet, sha256, idsOf, makeMany, keep, keepDef, unkeep, menu: menuFor, get kept() { return kept.slice(); }, like: likeOf };
+  window.ABD_gen = { recipes: recipesWin, enterRecipes, recipesFile, recipesText, again, codeOf, fromCode, keepWin: keptWin, sheet, fromSheet, sha256, idsOf, makeMany, keep, keepDef, unkeep, menu: menuFor, get kept() { return kept.slice(); }, like: likeOf };
   loadKept();
 
   cmd('gen.maker', { l: 'Shape maker', i: 'shape', tip: 'Open the Shape maker: border strips, corners, centre pieces and decorations from formulas', run: () => ABD_geo.open() });
