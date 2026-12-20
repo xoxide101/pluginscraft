@@ -346,7 +346,7 @@
       const b = E('button', { type: 'button', role: 'tab', 'data-rt': key, title: `${name} ribbon`, onclick: () => { UI.tab = key; UI.collapsed = false; keepUI(); paintRibbon(); }, ondblclick: () => { UI.collapsed = !UI.collapsed; keepUI(); paintRibbon(); } }, name);
       const nb = rtabs.querySelector(`[data-rt="${after}"]`); if (nb) nb.after(b); else rtabs.append(b); paintRibbon(); },
     addMenuItem: (menu, id, at) => { const m = MENUS.find((x) => x[0] === menu); if (m) m[1].splice(at == null ? m[1].length : at, 0, id); },
-    addGroup: (tab, name, ids) => { const r = RIBBON.find((x) => x[0] === tab); if (r && !r[2].some((g) => g[0] === name)) { r[2].push([name, ids]); paintRibbon(); } },
+    addGroup: (tab, name, ids, at) => { const r = RIBBON.find((x) => x[0] === tab); if (r && !r[2].some((g) => g[0] === name)) { if (at != null) r[2].splice(at, 0, [name, ids]); else r[2].push([name, ids]); paintRibbon(); } },   // at: where in the tab (0 = first)
     addCtl: (name, fn) => { CTL[name] = fn; }, onUpdate: (f) => HOOKS.push(f), update: () => update(), repaint: () => { paintRibbon(); update(); },
     get tab() { return UI.tab; } };
   paintRibbon(); update();

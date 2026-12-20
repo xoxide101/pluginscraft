@@ -737,7 +737,7 @@
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'range') { if (e.key === 'Escape') e.target.blur(); return; }
       e.stopPropagation(); const c = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
       if (e.key === ' ') { space = true; sv.style.cursor = 'grab'; e.preventDefault(); return; }
-      if (e.key === 'Escape') { e.preventDefault(); if (pen) { endPen(); return; } if (sel.size || selN.size || selP.size) { sel.clear(); selN.clear(); selP.clear(); draw(); return; } if (Date.now() - escOnce < 800 && (!dirty || confirm('Close without saving the changes?'))) close(); else { escOnce = Date.now(); status.textContent = 'Esc again closes without saving'; } return; }
+      if (e.key === 'Escape') { e.preventDefault(); if (cmenu) { cclose(); return; } if (pen) { endPen(); return; } if (sel.size || selN.size || selP.size) { sel.clear(); selN.clear(); selP.clear(); draw(); return; } if (Date.now() - escOnce < 800 && (!dirty || confirm('Close without saving the changes?'))) close(); else { escOnce = Date.now(); status.textContent = 'Esc again closes without saving'; } return; }
       if (e.key === 'Enter' && pen) { endPen(); e.preventDefault(); return; }
       if (c && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; } if (c && k === 'y') { e.preventDefault(); redo(); return; }
       if (c && k === 'a') { e.preventDefault(); sel.clear(); doc.items.forEach((it) => { if (!it.hide && !it.lock) sel.add(it); }); if (tool !== 'v' && tool !== 'a') tool = 'v'; draw(); return; }
@@ -756,6 +756,37 @@
     W.keyup = (e) => { if (e.key === ' ') { space = false; sv.style.cursor = tool === 'h' ? 'grab' : 'default'; } }; addEventListener('keyup', W.keyup);
     sv.addEventListener('pointerdown', down); sv.addEventListener('pointermove', move); sv.addEventListener('pointerup', up);
     sv.addEventListener('wheel', (e) => { e.preventDefault(); const d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY; zoomAt(Math.pow(1.0018, Math.max(-600, Math.min(600, d))), pt(e)); }, { passive: false });   // by how far the wheel turned
+    // the right-click menu: Edit (points) and the usual tools for what is under the pointer, never greyed while something is picked
+    let cmenu = null; const cclose = () => { if (cmenu) { cmenu.remove(); cmenu = null; } };
+    sv.addEventListener('contextmenu', (e) => {
+      e.preventDefault(); e.stopPropagation(); cclose(); if (pen) endPen(); const p = pt(e), L = [];
+      const go = (label, f, dis, tip) => L.push({ label, f, dis, tip }), sep = () => L.push(null);
+      const hn = (tool === 'a' || selP.size || sel.size) ? hitNode(p) : null, t = topOf(e.target);
+      if (hn && !hn.h) { if (!selN.has(hn.n)) { selN.clear(); selN.add(hn.n); } draw();
+        go('Corner point', ptCorner, 0, 'Sharp: the handles fold back onto the point'); go('Smooth point', ptSmooth, 0, 'Round: the handles in line');
+        go('Cut the line here', ptCut); go('Join the two ends', ptJoin, 0, 'Pick two open ends (Shift+click) first'); go('Close the path', ptClose);
+        go('Delete this point', () => { push(); removeNode(hn.n); selN.delete(hn.n); draw(); }); sep(); }
+      else if (tool === 'a' && t && !t.lock) { const h = nearestOnPaths(p); if (h) go('Add a point here', () => { push(); addPointAt(h); draw(); }); }
+      if (t && !t.lock && !hn) { if (!sel.has(t)) { sel.clear(); selN.clear(); sel.add(t); } draw(); }
+      if (sel.size) {
+        const one = [...sel][0];
+        go(one.t === 'text' ? '✎ Edit the text' : '✎ Edit points (shape)', () => { if (one.t === 'text') { setTool('v'); W.focusText = true; panelKey = ''; draw(); } else { setTool('a'); sel.add(one); draw(); } }, 0, 'Show its points and handles to reshape it (double-click does the same)');
+        go('Select (move, size, turn)', () => { setTool('v'); draw(); }); sep();
+        go('Duplicate', dup, 0, 'Ctrl+D'); go('Delete', del, 0, 'Delete key'); sep();
+        go('Bring to front', () => order('front')); go('Send to back', () => order('back'));
+        go('Group', group, sel.size < 2, 'Pick two or more (Shift+click)'); go('Ungroup', ungroup, ![...sel].some((x) => x.t === 'g')); sep();
+        go('Crop to this (keep only it)', crop); if (opt.onPart) go('Save it as new art…', savePart, 0, 'Keeps the picked part as an art of its own');
+      } else if (!hn) { go('Select all', () => { sel.clear(); doc.items.forEach((x) => { if (!x.lock && !x.hide) sel.add(x); }); setTool('v'); draw(); }); go('Fit the view', () => fitView()); }
+      sep(); go('Undo', undo, !undoS.length, 'Ctrl+Z'); go('Redo', redo, !redoS.length, 'Ctrl+Y');
+      while (L.length && L[L.length - 1] === null) L.pop();
+      cmenu = E('div', { role: 'menu', style: `position:fixed;left:${e.clientX}px;top:${e.clientY}px;z-index:9700;background:#fff;border:1px solid #cfd5e1;border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.25);padding:3px 0;min-width:190px;font:12px system-ui` });
+      L.forEach((it) => { if (!it) { cmenu.append(E('div', { style: 'height:1px;background:#eef0f4;margin:3px 0' })); return; }
+        const b = E('div', { role: 'menuitem', title: it.tip || '', style: `padding:4px 14px;cursor:${it.dis ? 'default' : 'pointer'};color:${it.dis ? '#a0a6b4' : '#1d2330'}` }, it.label);
+        if (!it.dis) { b.onmouseenter = () => (b.style.background = '#ede9fe'); b.onmouseleave = () => (b.style.background = ''); b.onclick = () => { cclose(); it.f(); }; }
+        cmenu.append(b); });
+      root.append(cmenu); const r = cmenu.getBoundingClientRect(); if (r.right > innerWidth) cmenu.style.left = Math.max(0, innerWidth - r.width - 4) + 'px'; if (r.bottom > innerHeight) cmenu.style.top = Math.max(0, innerHeight - r.height - 4) + 'px';
+    });
+    root.addEventListener('pointerdown', (e) => { if (cmenu && !cmenu.contains(e.target)) cclose(); }, true);
     sv.addEventListener('dblclick', (e) => { if (tool === 'v') { const t = topOf(e.target); if (t && t.t === 'text') { W.focusText = true; panelKey = ''; draw(); return; } if (t) { setTool('a'); sel.add(t); draw(); } } });
     // ---- save
     function save(margins) {

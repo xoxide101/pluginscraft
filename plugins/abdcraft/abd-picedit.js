@@ -55,5 +55,28 @@
     if (where && where.kind === 'stk') L.push({ label: 'Edit only this placed picture…' + tip, dis: !ok, act: () => edit(id, where) });
     return L;
   }
-  window.ABD_picEdit = { can, edit, items, svgText: (id) => { const a = artOf(id); return a ? svgText(a) : ''; } };
+  // ---- EDIT SELECTED: whatever is picked on the page, never greyed out while something is picked
+  // a placed picture → a spot picture → a flowing picture → a border piece (its art)
+  function sel() {
+    try { if (typeof cur === 'number' && cur >= 0 && S.stk && S.stk[cur]) return { kind: 'stk', i: cur, id: S.stk[cur].id, n: 'the placed picture' }; } catch (e) { /* none */ }
+    const P = window.ABD_points, c = P ? P.pic : -1;
+    if (c >= 0 && c < P.FL) { const p = points(frame(1000, 1300, 0))[c]; return { kind: 'spot', j: c, id: ptId(c, p), n: 'the picture on spot ' + (typeof LBL !== 'undefined' ? LBL[c] : c + 1) }; }
+    if (c >= P.FL) { const f = (S.flo && S.flo[P.fkey(c)]) || {}, id = f.id || (P.flowId ? P.flowId(c) : null); return { kind: 'flo', c, id, n: 'the flowing picture' }; }
+    const sp = window.ABD_styles && ABD_styles.selPiece; if (sp && sp !== 'all') return { kind: 'piece', id: sp, n: 'the border piece' };
+    return null;
+  }
+  function editSel() {
+    const s = sel(); if (!s) { alert('Pick something first: click a picture or a piece of the border on the page, then Edit selected (or right-click it).'); return; }
+    if (s.kind === 'piece') { if (!ABD_styles.editPiece(s.id)) alert('This border piece is drawn by a line style, not art: pick an art segment or corner for it (Segments ribbon), then Edit selected changes that art.'); return; }
+    if (!s.id || !ICONS[s.id]) { alert('There is no picture on ' + s.n + ' to edit.'); return; }
+    if (!can(s.id)) { alert('This is a photo-type picture (PNG/JPEG): the editor changes drawings (SVG) only. Swap in a drawing to edit it.'); return; }
+    edit(s.id, s.kind === 'spot' ? { kind: 'spot', j: s.j } : s.kind === 'stk' ? { kind: 'stk', i: s.i } : { kind: 'all' });
+  }
+  if (window.ABD && ABD.addCmd) {
+    ABD.addCmd('sel.edit', { l: 'Edit selected', i: 'nodes', key: 'Ctrl+E', tip: 'Edit what is picked on the page (a placed picture, a spot or flowing picture, or a border piece’s art) in the editor. Right-click on the page has it too', run: editSel, dis: () => !sel() });
+    if (ABD.addGroup) { ABD.addGroup('home', 'Edit', ['sel.edit'], 1); try { ABD.addGroup('object', 'Edit', ['sel.edit'], 0); } catch (e) { /* no Object ribbon */ } }
+    if (ABD.addMenuItem) ABD.addMenuItem('Edit', 'sel.edit');
+    addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'e' && !e.target.closest('input, textarea, select, [contenteditable]') && sel()) { e.preventDefault(); editSel(); } });
+  }
+  window.ABD_picEdit = { sel, editSel, can, edit, items, svgText: (id) => { const a = artOf(id); return a ? svgText(a) : ''; } };
 })();

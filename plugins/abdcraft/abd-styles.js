@@ -345,11 +345,12 @@
   function openDesign(d) { if (!d) return;
     if (d.art) {
       const copies = () => { const all = [d, ST['u:' + d.id] && ST['u:' + d.id].def, S.pcd && S.pcd[d.id]]; const P = window.ABD_packs && d.pack && ABD_packs.get(d.pack); if (P) all.push(P.defs.find((x) => x.id === d.id)); return new Set(all.filter(Boolean)); };
-      const fitter = () => { if (window.ABD_fit) ABD_fit.open(d, (fit) => { snap(); copies().forEach((x) => Object.assign(x.art, fit)); libKey = ''; slotKey = ''; refresh(); }); };
+      const note = (why) => window.ABD_repo && ABD_repo.note(S.pcd && S.pcd[d.id] || d, why);   // its history (this browser): the first version, then every change
+      const fitter = () => { if (window.ABD_fit) { note('before'); ABD_fit.open(d, (fit) => { snap(); copies().forEach((x) => Object.assign(x.art, fit)); libKey = ''; slotKey = ''; refresh(); note('margins'); }); } };
       // the mini vector editor first (abd-vector.js); Save + margins goes on to the fitter. An edited pack art is kept in the design as its own copy
       const onPart = (art, name) => { const nd = { id: 'imp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), kind: d.kind, name: String(name).slice(0, 40), imported: true, pack: '', art: { ...art, ...(d.kind === 'corner' ? { for: d.art.for || 'tl' } : {}) } };
         register(nd); S.pcd = { ...(S.pcd || {}), [nd.id]: nd }; libKey = ''; slotKey = ''; refresh(); };
-      if (window.ABD_vector) ABD_vector.open(d, (art, margins) => { snap(); copies().forEach((x) => { x.art = { ...x.art, ...art }; }); S.pcd = { ...(S.pcd || {}), [d.id]: { ...(S.pcd && S.pcd[d.id] || d), art: { ...d.art } } }; register(S.pcd[d.id]); libKey = ''; slotKey = ''; refresh(); if (margins) fitter(); }, { onPart });
+      if (window.ABD_vector) { note('before'); } if (window.ABD_vector) ABD_vector.open(d, (art, margins) => { snap(); copies().forEach((x) => { x.art = { ...x.art, ...art }; }); S.pcd = { ...(S.pcd || {}), [d.id]: { ...(S.pcd && S.pcd[d.id] || d), art: { ...d.art } } }; register(S.pcd[d.id]); libKey = ''; slotKey = ''; refresh(); note('edited'); if (margins) fitter(); }, { onPart });
       else fitter(); return; }
     if (window.ABD_maker) ABD_maker.open(d.kind, d); }
   function packRow(kind, cur) {
@@ -361,6 +362,7 @@
     if (kind === 'corner') h += `<select data-pkc="1" title="Corners, designs or both: designs may go on corners, corners are never designs"><option value="all"${st.cat === 'all' ? ' selected' : ''}>Corners and designs</option><option value="corner"${st.cat === 'corner' ? ' selected' : ''}>Corners</option><option value="design"${st.cat === 'design' ? ' selected' : ''}>Designs</option></select>
       <label title="Art corner size: 0 = HOME (fills the corner piece), − smaller, + bigger. Double-click: back to 0">Size <input type="range" data-artk="1" min="-100" max="100" value="${(S.pc && S.pc.artK) || 0}"></label>`;
     const sid = selP !== 'all' ? selP : '';
+    h += `<button class="pkx" data-repo="1" title="ClipArtCraft and history: send art to the shared clip-art library with its record (anchors, margins, merge zones), bring border art in from it, see each art’s information and put back an earlier version">⇅ ClipArtCraft</button>`;
     if (kind === 'seg') h += `<select data-segfit="1" title="${sid ? 'For ' + NM(sid) + ' only (picked on the map; Everything: all pieces). ' : 'For every piece (or pick one on the map for its own). '}How a strip fills a segment.\nScale from original (HOME): the art keeps its shape (1:1): whole repeats, scaled down from the original (never stretched) when segments get shorter, as with 2×8 or 4×16.\nOriginal size (cut to fit): the art stays at its size and shape; the repeats run through and the part repeats at both ends are cut evenly.\nStretch to fill: always the band’s full width, the repeats stretched to fit"><option value="keep"${segFit(sid) === 'keep' ? ' selected' : ''}>Scale from original (1:1)</option><option value="cut"${segFit(sid) === 'cut' ? ' selected' : ''}>Original size (cut to fit)</option><option value="stretch"${segFit(sid) === 'stretch' ? ' selected' : ''}>Stretch to fill</option></select>
       <label title="Strip size from the original: 0 = HOME (the original: the band’s width), − smaller, + bigger. With Scale from original and Original size. Double-click: back to 0">Size <input type="range" data-segk="1" min="-100" max="100" value="${segKv(sid)}"${segFit(sid) === 'stretch' ? ' disabled' : ''}></label>${sid ? `<span class="pkwho" title="Fit and Size are for this piece only (picked on the map). Everything: back to all pieces">${NM(sid)}${S.pc && ((S.pc.segFitBy || {})[sid] || (S.pc.segKBy || {})[sid] != null) ? ' (own)' : ''}</span>` : ''}`;
     const P = AP.get(st.pack); if (!P) { AP.load(st.pack).catch((e) => console.warn(e.message)); return h + '</div><div class="pkwait">Loading the pack…</div>'; }
@@ -487,6 +489,7 @@
         else if (sx.dataset.setdel) { const p = AP.list().find((x) => x.id === sx.dataset.setdel); if (p && confirm(`Delete the set “${p.name}” from this browser? Borders that use its art keep their own copy.`)) AP.deleteSet(p.id); }
         else { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = () => i.files[0] && AP.openSetFile(i.files[0]).catch((er) => alert('That set file could not be opened: ' + er.message)); i.click(); }
         return; }
+      if (e.target.closest('[data-repo]')) { if (window.ABD_repo) ABD_repo.open(); else alert('The repository part is missing (abd-repo.js).'); return; }
       const fi = e.target.closest('[data-fit]'); if (fi) { const [pk, id] = fi.dataset.fit.split(':'), P = window.ABD_packs && ABD_packs.get(pk); openDesign(P && P.defs.find((x) => x.id === id)); return; }
       const pgb = e.target.closest('[data-pg]'); if (pgb) { const [kd, d] = pgb.dataset.pg.split(':'); PK[kd].page = Math.max(0, PK[kd].page + +d); segHome(); return; }
       if (t && t.dataset.art) { const P = window.ABD_packs && ABD_packs.get(PK[t.dataset.kind].pack), d = P && P.defs.find((x) => x.id === t.dataset.art); if (d) { register(d); if (e.shiftKey) localStorage.setItem(ASKK, '1'); placeAsk(t.dataset.kind, 'u:' + d.id); } return; }
@@ -635,7 +638,7 @@
   window.ABD_piecesMenu = (p) => { const L = piecesAt(p); if (!L.length) return [];
     const nm = (q) => NM(q.id) + ' · ' + ((ST[styleOf(q)] && ST[styleOf(q)].name) || (LIST.find((x) => x[0] === styleOf(q)) || [, 'empty'])[1]);
     return [{ sep: 1 }, { head: L.length > 1 ? `Border pieces here (${L.length}, top first)` : 'Border piece here' },
-      ...L.flatMap((q) => [{ label: 'Edit: ' + nm(q), act: () => pickPiece(q.id) }, { label: '   Empty this one', dis: styleOf(q) === 'none', act: () => placeOn(q.id, 'none') }])]; };
+      ...L.flatMap((q) => [{ label: 'Edit: ' + nm(q), act: () => { pickPiece(q.id); editPiece(q.id); } }, { label: '   Empty this one', dis: styleOf(q) === 'none', act: () => placeOn(q.id, 'none') }])]; };
   { const prev = window.ABD_overlay;
     window.ABD_overlay = (W, H) => { let o = prev ? prev(W, H) : ''; if (selP === 'all' || !homeOn() || !window.ABD_pieces) return o;
       const pc = ABD_pieces.geo(W, H).find((q) => q.id === selP); if (!pc) return o; const d = 'M' + band4(pc).map(xy).join('L') + 'Z', k = Math.max(W, H) / 1056;
@@ -643,7 +646,10 @@
   // built when its tab is shown, and again when anything changes while it shows
   ABD.onUpdate(segHome);
   setTimeout(() => { const h = document.getElementById('p-seg'); if (!h) return; const mo = new MutationObserver(() => segHome()); for (let e = h; e && e !== document.body; e = e.parentElement) mo.observe(e, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] }); segHome(); let was = homeOn(); new MutationObserver(() => { const on = homeOn(); if (on !== was) { was = on; if (selP !== 'all') draw(); } }).observe(h.parentElement, { attributes: true, subtree: true, attributeFilter: ['style', 'class', 'hidden'] }); }, 300);
-  window.ABD_styles = { slots, pickPiece, svg, list: () => LIST.map((x) => x[0]), get style() { return pcs().style; }, replaces: () => { syncDefs(); return anyStyle() && pcs().replace; }, any: () => syncDefs() || anyStyle() || layers().some((l) => !l.hide && l.seg && l.seg !== 'none'),
+  // Edit selected (abd-picedit.js): the picked piece's art opens in the editor; false when that piece is a drawn style, not art
+  function editPiece(id) { id = id || selP; if (!id || id === 'all' || !window.ABD_pieces) return false; const pc = ABD_pieces.geo(816, 1056).find((q) => q.id === id); if (!pc) return false;
+    const st = styleOf(pc), d = st && ST[st] && ST[st].def; if (!d || !d.art) return false; openDesign((S.pcd && S.pcd[d.id]) || d); return true; }
+  window.ABD_styles = { slots, pickPiece, svg, register, editPiece, get selPiece() { return selP; }, list: () => LIST.map((x) => x[0]), get style() { return pcs().style; }, replaces: () => { syncDefs(); return anyStyle() && pcs().replace; }, any: () => syncDefs() || anyStyle() || layers().some((l) => !l.hide && l.seg && l.seg !== 'none'),
     // for the maker: the library, a preview of a design on a real piece, and putting it to use
     lib: () => LIB, CAN,
     save: (def) => { LIB[def.id] = def; keepLib(); register(def); if (S.pcd && S.pcd[def.id]) { S.pcd = { ...S.pcd, [def.id]: def }; } libKey = ''; refresh(); },

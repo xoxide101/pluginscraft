@@ -15,7 +15,7 @@
   const entry = (p) => ({ id: p.id, name: p.name, local: true, count: counts(p), src: p.src, made: p.made });
   const putLocal = (p) => { const i = LOCAL.findIndex((x) => x.id === p.id); if (i >= 0) LOCAL[i] = entry(p); else LOCAL.push(entry(p)); };
   const changed = () => CB.forEach((f) => { try { f(); } catch (e) { console.warn(e); } });
-  const defOf = (p, it) => ({ id: 'pk-' + p.id + '-' + it.id, name: it.n, kind: it.cat, pack: p.id, packName: p.name, art: { vb: it.vb, box: it.box, css: it.css, body: it.body, u: it.unit, for: it.for } });
+  const defOf = (p, it) => ({ id: 'pk-' + p.id + '-' + it.id, name: it.n, kind: it.cat, pack: p.id, packName: p.name, art: { vb: it.vb, box: it.box, css: it.css, body: it.body, u: it.unit, for: it.for, ...(it.mz ? { mz: it.mz } : {}), ...(it.src ? { src: it.src } : {}), ...(it.cc ? { cc: it.cc } : {}) } });   // (merge zones and the drawing before merging travel with it)
   // a design as a picture (24 × 24, like every picture): the art fitted in the square
   const asIcon = (d) => { const b = d.art.box, m = Math.max(b[2], b[3]); return `<svg x="0" y="0" width="24" height="24" viewBox="${b[0] - (m - b[2]) / 2} ${b[1] - (m - b[3]) / 2} ${m} ${m}"><style>${d.art.css || ''}</style>${d.art.body}</svg>`; };
   window.ABD_packs = {

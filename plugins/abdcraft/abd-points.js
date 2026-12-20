@@ -284,7 +284,7 @@
       <label title="Turn, degrees (0 = as at home)">Turn <input data-f="r" type="number" step="15" min="-180" max="180">°</label>
       <label title="Across from its home anchor (with several picked: each from its own anchor)">X <input data-f="x" type="number" step="any"><i class="tf-u"></i></label>
       <label title="Down from its home anchor (with several picked: each from its own anchor)">Y <input data-f="y" type="number" step="any"><i class="tf-u"></i></label>
-      <div class="tf-b"><button type="button" data-b="home" title="Back to its home anchor (place only)">⌂ To anchor</button><button type="button" data-b="reset" title="Size 100% and no turn">↺ Size &amp; turn</button></div>`;
+      <div class="tf-b"><button type="button" data-b="home" title="Back to its home anchor (place only)">⌂ To anchor</button><button type="button" data-b="reset" title="Size 100% and no turn">↺ Size &amp; turn</button><button type="button" data-b="edit" title="Edit this picture in the editor (Ctrl+E, or right-click it)">✎ Edit</button></div>`;
     const st = document.createElement('style');
     st.textContent = `.abd-tf { position: fixed; z-index: 70; background: #fff; border: 1px solid #c9b3e6; border-top: 3px solid #8e4ec6; border-radius: 7px; box-shadow: 0 6px 18px rgba(20,30,50,.18);
         padding: 0 8px 7px; font: 12px system-ui, "Segoe UI", sans-serif; color: #2b2f3a; display: grid; grid-template-columns: auto auto; gap: 4px 10px; width: max-content; }
@@ -303,7 +303,7 @@
       snap(); selList().forEach((c) => { if (f === 's') setScale(c, (100 + v) / 100); else if (f === 'r') setRot(c, v);
         else { const o = getOff(c), d = U2() ? U2().from(v) * IN2 : v; if (f === 'x') putOff(c, d, o[1]); else putOff(c, o[0], d); } }); refresh(); });
     tf.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter' || e.keyCode === 13) { e.preventDefault(); e.target.blur(); } else if (e.key === 'Escape') e.target.blur(); e.stopPropagation(); });   // Enter: leave the box (the browser applies the change once) and give the keys back to the page, so Ctrl+Z undoes it
-    tf.addEventListener('click', (e) => { const b = e.target.closest('[data-b]'); if (!b) return; snap();
+    tf.addEventListener('click', (e) => { const b = e.target.closest('[data-b]'); if (!b) return; if (b.dataset.b === 'edit') { if (window.ABD_picEdit) ABD_picEdit.editSel(); return; } snap();
       selList().forEach((c) => { if (b.dataset.b === 'home') putOff(c, 0, 0); else { setScale(c, 1); setRot(c, 0); } }); refresh(); });
     const hd = tf.querySelector('.tf-hd');   // drag the box by its heading (it stays where you put it)
     hd.addEventListener('pointerdown', (e) => { if (e.target.closest('.tf-x')) return; e.preventDefault(); const r = tf.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
@@ -349,6 +349,7 @@
     const F = FLOWPOS[c - FL] || {};
     return [{ head: nameOfObj(c) + ' · from the Flowing along strip (not a spot); its home is where the pattern puts it' },
       { label: 'Change its picture: drag one from Pictures or Clip art onto it', dis: true },
+      ...(window.ABD_picEdit && ICONS[g.id || F.pid] ? ABD_picEdit.items(g.id || F.pid) : []),
       { label: 'Back to the pattern’s picture' + (ICONS[F.pid] ? ' (' + ICONS[F.pid][0] + ')' : ''), dis: !g.id, act: ch(() => floSet(c, { id: null })) },
       { label: 'Snap back to its home', dis: !g.o, act: ch(() => floSet(c, { o: null })) },
       { label: 'Size back to normal (100%)', dis: !g.s, act: ch(() => floSet(c, { s: null })) },
@@ -517,7 +518,7 @@
     run: () => { if (askOn()) localStorage.setItem('abdcraft-askdel', 'no'); else localStorage.removeItem('abdcraft-askdel'); ABD.update(); }, on: () => askOn() });
   ABD.addMenuItem('Edit', 'ask.del'); if (ABD.addGroup) ABD.addGroup('home', 'Deleting', ['ask.del']);
   setTimeout(() => { try { const [W, H] = size(); migrateFlo(W, H); draw(); } catch (er) { /* later */ } }, 0);
-  window.ABD_points = { FL, fkey, floSet, flowAt: (p) => { const c = objAt(p); return c >= FL ? c : -1; }, objPos, refOf, grpOf, mates, get grpAdd() { return grpAdd; }, scaleOf, nameOfObj,
+  window.ABD_points = { FL, fkey, flowId: (c) => { const F = FLOWPOS[c - FL]; return F ? F.pid : null; }, floSet, flowAt: (p) => { const c = objAt(p); return c >= FL ? c : -1; }, objPos, refOf, grpOf, mates, get grpAdd() { return grpAdd; }, scaleOf, nameOfObj,
     picBox: (W, H) => { if (pic < 0) return null; const q = objPos(W, H, pic); return q ? { kind: isF(pic) ? 'flow' : 'spot', j: pic, name: nameOfObj(pic), x: q.x - q.sz / 2, y: q.y - q.sz / 2, w: q.sz, h: q.sz } : null; },
     setScale, setRot, get mir() { return O.mir; }, setMir: (v) => { O.mir = !!v; keepO(); ABD.update(); }, get pic() { return pic; }, get sel() { return selList(); }, morph: { base: () => morphBase(), set: morphSet }, select: (L) => { msel = L.length > 1 ? L.slice() : []; pic = L.length ? L[0] : -1; picked = null; draw(); ABD.update(); }, pick: (c) => { pic = c; msel = []; picked = null; draw(); ABD.update(); if (typeof fillMap === 'function') fillMap(); }, get picked() { return picked; }, pickedPos, get on() { return O.on; }, toggle, addAt };
 })();
