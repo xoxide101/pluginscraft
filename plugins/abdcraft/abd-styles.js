@@ -428,22 +428,27 @@
     const fitBox = E('div', { style: 'display:flex;flex-direction:column;gap:6px;border-top:1px solid #eef0f5;padding-top:8px' }, E('b', {}, 'Fit'), fsel, E('label', { style: 'display:flex;gap:6px;align-items:center' }, 'Size', sz, szv),
       E('div', { style: 'color:#6b7385;font-size:12px' }, 'Scale from original keeps the art’s shape and makes it smaller on short segments; Original size keeps its size and cuts the part repeats at both ends.'));
     const ask = E('input', { type: 'checkbox', checked: '', onchange: () => localStorage.setItem(ASKK, ask.checked ? '1' : '0') });
-    const ok = E('button', { class: 'btn', style: 'background:#7c3aed;color:#fff;border-color:#7c3aed;padding:5px 14px', title: 'Put it on the picked pieces (Enter)', onclick: () => { snap(); applyPick(kind, k, [...pick], fit, sk, all()); selP = 'all'; libKey = ''; close(); refresh(); } }, 'Accept');
+    const ok = E('button', { class: 'btn', style: 'background:#7c3aed;color:#fff;border-color:#7c3aed;padding:5px 14px', title: 'Put it on the picked pieces (Enter)', onclick: () => { snap(); applyPick(kind, k, [...pick], fit, sk, all()); selP = 'all'; libKey = ''; close(); refresh(); wentTo(all() ? `“${nm}” is on every ${noun.slice(0, -1)} now.` : `“${nm}” is on ${pick.size} of ${ids.length} ${noun}.`); } }, 'Accept');
     side.append(E('b', { style: 'font-size:14px' }, nm), E('div', { style: 'color:#6b7385' }, `A ${kind === 'corner' ? 'corner design' : 'segment design'}: pick where it goes. The preview shows it before anything changes.`),
       E('b', {}, 'Where'), E('div', { style: 'display:flex;flex-wrap:wrap;gap:4px' }, ...quick), cnt, E('div', { style: 'color:#6b7385;font-size:12px' }, 'Click pieces on the preview to add or take them out.'), fitBox,
-      E('label', { style: 'margin-top:auto;display:flex;gap:6px;align-items:center;color:#4b5366', title: 'Off: a pick goes straight on (to everything, or the piece picked on the map), as before. Turn it on again in this window or with Shift+click on a tile' }, ask, 'Ask where each time'));
+      E('label', { style: 'margin-top:auto;display:flex;gap:6px;align-items:center;color:#4b5366', title: 'Off: a pick goes straight on (to everything, or the piece picked on the map), as before. Turn it on again here or in the Segments tab (Ask where each time)' }, ask, 'Ask where each time'));
     box.append(E('div', { style: 'display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid #e3e6ee' }, E('b', {}, 'Placement: ' + nm), E('span', { style: 'flex:1' }),
       E('button', { class: 'btn', title: 'Leave the border as it was (Esc)', onclick: close }, 'Cancel'), ok), E('div', { style: 'flex:1;display:flex;min-height:0' }, view, side));
     bg.append(box); bg.onclick = (e) => { if (e.target === bg) close(); };
     const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } else if (e.key === 'Enter' && !ok.disabled && !/select|input|button/i.test(e.target.tagName)) { e.preventDefault(); ok.click(); } };
     addEventListener('keydown', key, true); document.body.append(bg); paint();
   }
+  // a short note on where a pick went (so a pick that lands on a layer or on one piece never looks like “nothing happened”)
+  function wentTo(t) { let d = document.getElementById('abd-went'); if (!d) { d = document.createElement('div'); d.id = 'abd-went'; d.setAttribute('role', 'status'); d.style.cssText = 'position:fixed;left:50%;bottom:44px;transform:translateX(-50%);z-index:9500;background:#1d2330;color:#fff;font:12.5px system-ui;padding:7px 14px;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.3);max-width:80vw;pointer-events:none;transition:opacity .3s'; document.body.append(d); }
+    d.textContent = t; d.style.opacity = '1'; clearTimeout(d.__t); d.__t = setTimeout(() => { d.style.opacity = '0'; }, 4200); }
+  const nmOf = (k) => (k === 'none' ? 'None' : ST[k] ? ST[k].name : (LIST.find((x) => x[0] === k) || [, k])[1]);
   function assign(kind, k) {
-    if (curL && kind === 'seg' && lyOf(curL)) { if (k.startsWith('u:') && ST[k]) S.pcd = { ...(S.pcd || {}), [ST[k].def.id]: ST[k].def }; setL(curL, (l) => { l.seg = k; }); return; }   // a layer is chosen: the design goes on it
+    if (curL && kind === 'seg' && lyOf(curL)) { if (k.startsWith('u:') && ST[k]) S.pcd = { ...(S.pcd || {}), [ST[k].def.id]: ST[k].def }; setL(curL, (l) => { l.seg = k; }); wentTo(`“${nmOf(k)}” went on the layer “${(lyOf(curL) || {}).name || 'picked layer'}”, not the frame. To use it on the frame, pick the frame in the Layers panel first.`); return; }   // a layer is chosen: the design goes on it
     snap(); const P = { ...pcs() }, by = { ...(P.by || {}) };
     if (selP === 'all') { if (kind === 'corner') { P.corner = k; Object.keys(by).forEach((id) => { if (id.length === 2) delete by[id]; }); } else { P.seg = k; Object.keys(by).forEach((id) => { if (id.length > 2) delete by[id]; }); } }
     else by[selP] = k;
     P.by = by; S.pcs = P; if (k.startsWith('u:') && ST[k]) S.pcd = { ...(S.pcd || {}), [ST[k].def.id]: ST[k].def }; refresh();
+    wentTo(selP === 'all' ? `“${nmOf(k)}” is on every ${kind === 'corner' ? 'corner' : 'segment'} now.` : `“${nmOf(k)}” went on one piece only (${NM(selP)}, picked on the map). Click Everything first to use it on all of them.`);
   }
   function segHome() {
     const host = document.getElementById('p-seg'); if (!host || !window.ABD_pieces) return;
@@ -473,9 +478,11 @@
       <button class="sgall${selP === 'all' ? ' on' : ''}" data-act="all" title="Corner tiles go to every corner, segment tiles to every segment">Everything</button>
       ${pick ? `<label title="This piece’s own centre: 0 = the same as the others, + further out (toward the edge), − further in. It stays joined to its neighbours. Double-click: 0" style="display:flex;gap:4px;align-items:center">Centre <input type="range" data-own="${pick.id}" min="-100" max="100" value="${ABD_pieces.own(pick.id)}" style="width:90px"><span>${ABD_pieces.own(pick.id)}</span></label>` : ''}
       ${pick && (P.by || {})[pick.id] ? '<button data-act="same" title="This piece takes the same design as the others again">Same as the others</button>' : ''}
-      <button data-act="home" title="One design for everything again: every piece’s own design and the corner/segment choices are cleared">Home (one design)</button></div></div>
+      <button data-act="home" title="One design for everything again: every piece’s own design and the corner/segment choices are cleared">Home (one design)</button>
+      <label title="On: every pick opens the Placement window (where it goes, with a preview). Off: a pick goes straight on, to everything or the piece picked on the map" style="display:flex;gap:5px;align-items:center;color:#4b5366"><input type="checkbox" data-askp${askOn() ? ' checked' : ''}> Ask where each time</label></div></div>
       ${showC ? '<h4>Corners</h4>' + tiles('corner', pick && pick.kind === 'corner' ? pick : tl) + packRow('corner', cur('corner')) : ''}${showS ? '<h4>Segments</h4>' + tiles('seg', pick && pick.kind !== 'corner' ? pick : sg) + packRow('seg', cur('seg')) : ''}`;
     host.onchange = (e) => { const t = e.target;
+      if (t.hasAttribute('data-askp')) { localStorage.setItem(ASKK, t.checked ? '1' : '0'); wentTo(t.checked ? 'Picks open the Placement window again.' : 'Picks go straight on now (to everything, or the piece picked on the map).'); return; }
       if (t.dataset.pk) { PK[t.dataset.pk].pack = t.value; PK[t.dataset.pk].page = 0; segHome(); }
       else if (t.dataset.pkc) { PK.corner.cat = t.value; PK.corner.page = 0; segHome(); }
       else if (t.dataset.own) ABD_pieces.setOwn(t.dataset.own, +t.value, true);
