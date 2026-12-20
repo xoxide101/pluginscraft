@@ -265,6 +265,7 @@
     const which = E('select', { style: 'flex:none', title: 'Show what was just made, or everything kept', onchange: (e) => { show = e.target.value; paint(); } }, ...(only && only.length ? [E('option', { value: 'batch' }, 'Just made')] : []), E('option', { value: 'all', selected: show === 'all' }, 'Everything kept'));
     win.append(E('div', { style: 'display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid #e3e6ee;flex-wrap:wrap' }, E('b', {}, 'Kept'), which, info,
         labSel, btn('Save as SVG sheet', 'One SVG with all of these in a grid, labelled as chosen; the full recipes ride inside it', async () => { const L = sel(); if (!L.length) return; const s = sheet(L, OPT.lab); await saveKept(); download(s, `abd-sheet-${L.length}-${sha256(L.map((k) => k.rid).join()).slice(0, 8)}.svg`); }),
+        btn('📦 Make pack…', 'A ZIP for sale of the ticked ones (or all shown): SVG masters, transparent PNGs, JPGs, a details file for each, a preview sheet, the recipes', () => { if (window.ABD_pack) ABD_pack.open(sel()); }, 1),
         btn('📋 Recipes…', 'How each of these was made (the ticked ones, or all shown): look, copy, save as a file; or load and enter recipes to get pieces back for a new sheet', () => recipesWin(sel(), `Recipes: ${picked.size ? 'the ticked ones' : show === 'batch' ? 'just made' : 'everything kept'}`)),
         btn('Make again…', 'Make a piece again exactly: paste its Recipe ID (from the recipe book) or its recipe code (ABD1:…, printed on Reference sheets)', async () => { const q = prompt('Recipe ID or recipe code (ABD1:…):', ''); if (q) { info.textContent = await again(q); show = 'all'; which.value = 'all'; paint(); } }),
         btn('Open a sheet…', 'Bring the items of a sheet made here back into Kept (drawn again from the recipes inside it)', () => { const f = E('input', { type: 'file', accept: '.svg,image/svg+xml' }); f.onchange = async () => { if (!f.files[0]) return; info.textContent = await fromSheet(f.files[0]); show = 'all'; which.value = 'all'; paint(); }; f.click(); }),
@@ -284,7 +285,7 @@
     const k = { id: 'k' + Date.now().toString(36), n: name || `${label(g.fam).replace(/ \(.*/, '')} (again)`, cat: 'design', vb: a.vb, box: a.vb, css: a.css || '', body: a.body, gen: g, sig: sig(g), t: Date.now() }; idsOf(k);
     const had = kept.find((x) => x.rid === k.rid); if (had) return `Already kept: ${had.n} (ID ${short(k.rid)}).`;
     kept.unshift(k); await saveKept(); return `✓ Made again: ${k.n} · ID ${short(k.rid)}`; }
-  window.ABD_gen = { recipes: recipesWin, enterRecipes, recipesFile, recipesText, again, codeOf, fromCode, keepWin: keptWin, sheet, fromSheet, sha256, idsOf, makeMany, keep, keepDef, unkeep, menu: menuFor, get kept() { return kept.slice(); }, like: likeOf };
+  window.ABD_gen = { recipeItem, label, recipes: recipesWin, enterRecipes, recipesFile, recipesText, again, codeOf, fromCode, keepWin: keptWin, sheet, fromSheet, sha256, idsOf, makeMany, keep, keepDef, unkeep, menu: menuFor, get kept() { return kept.slice(); }, like: likeOf };
   loadKept();
 
   cmd('gen.maker', { l: 'Shape maker', i: 'shape', tip: 'Open the Shape maker: border strips, corners, centre pieces and decorations from formulas', run: () => ABD_geo.open() });
