@@ -40,7 +40,7 @@
     'design.new': { l: 'New design', i: 'new', tip: 'A new design, starting from this theme', run: () => press('A new design, starting from this theme') },
     'design.copy': { l: 'Copy design', i: 'copy', tip: 'A copy of this design to change', run: () => press('A copy of this design to change') },
     'design.rename': { l: 'Rename…', i: 'rename', tip: 'Give this design a name', run: () => press('Give this design a name') },
-    'design.delete': { l: 'Delete design…', i: 'del', tip: 'Delete this design (asks first)', run: () => press('Delete this design') },
+    'design.delete': { l: 'Delete design', i: 'del', tip: 'Delete this design now (no asking: Undo brings it back for a little while)', run: () => press('Delete this design') },
     'file.save': { l: 'Save design file', i: 'dfile', tip: 'The whole design as one file (.abd.json), to keep, share or hand to Claude', run: () => call('saveDesignFile') },
     'file.open': { l: 'Open design file…', i: 'dopen', tip: 'Open a design file (.abd.json): the design comes back exactly', run: () => call('openDesignFile') },
     'save.svg': { l: 'Save as SVG', i: 'svg', tip: 'Vector: sharp at any size, at the paper’s real size', run: () => call('saveSvg') },

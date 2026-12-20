@@ -151,6 +151,20 @@ function hostStart() {
 function keepNow() { if (!HOST || !design) return; const b = HOST.get(), i = b.designs.findIndex((x) => x.id === design.id); design.s = designOf(); if (i >= 0) b.designs[i] = design; else b.designs.push(design); b.current = design.id; HOST.put(b); }
 function keepSoon() { if (!HOST) return; clearTimeout(keepT); keepT = setTimeout(keepNow, 300); }
 function switchDesign(id) { keepNow(); const b = HOST.get(), d = b.designs.find((x) => x.id === id); if (!d) return; b.current = id; HOST.put(b); loadDesign(d); refresh(); }
+// deleting a design does not ask (not wanting it is the answer); a short Undo bar brings it back
+let undoBar = null;
+function delDesign() {
+  keepNow(); const all = HOST.get(), i = all.designs.findIndex((x) => x.id === design.id); if (i < 0) return; const gone = all.designs[i];
+  all.designs.splice(i, 1);
+  if (!all.designs.length) { applyTheme(S.theme); STYLEKEYS.forEach((k) => { S[k] = BASE[k]; }); S.flowEach = {}; S.stk = []; S.txt = []; all.designs.push({ id: newId(), name: 'Border 1', s: designOf() }); }   // never none: a fresh one from the theme
+  all.current = all.designs[Math.min(i, all.designs.length - 1)].id; HOST.put(all); loadDesign(all.designs.find((x) => x.id === all.current)); refresh();
+  if (undoBar) undoBar.remove(); clearTimeout(delDesign.t);
+  undoBar = el('div', { role: 'status', style: 'position:fixed;left:50%;bottom:34px;transform:translateX(-50%);z-index:9500;background:#1f2937;color:#fff;border-radius:8px;padding:8px 10px 8px 14px;font:13px system-ui;display:flex;gap:10px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,.3)' },
+    `Deleted the design “${gone.name}”`,
+    el('button', { class: 'btn', type: 'button', title: 'Bring the design back as it was', onclick: () => { const b = HOST.get(); b.designs.splice(Math.min(i, b.designs.length), 0, gone); b.current = gone.id; HOST.put(b); loadDesign(gone); refresh(); undoBar.remove(); undoBar = null; } }, 'Undo'),
+    el('button', { type: 'button', title: 'Close', 'aria-label': 'Close', style: 'background:none;border:0;color:#cbd5e1;cursor:pointer;font-size:15px', onclick: () => { undoBar.remove(); undoBar = null; } }, '×'));
+  document.body.append(undoBar); delDesign.t = setTimeout(() => { if (undoBar) { undoBar.remove(); undoBar = null; } }, 15000);
+}
 function designBar() {
   const b = HOST.get(), nm = design ? design.name : '';
   const s2 = el('select', { 'aria-label': 'Design', onchange: () => switchDesign(s2.value) }, b.designs.map((d) => el('option', { value: d.id, ...(design && d.id === design.id ? { selected: '' } : {}) }, d.name)));
@@ -161,7 +175,7 @@ function designBar() {
       btn('New', 'A new design, starting from this theme', () => { keepNow(); const name = `Border ${b.designs.length + 1}`; applyTheme(S.theme); STYLEKEYS.forEach((k) => { S[k] = BASE[k]; }); S.flowEach = {}; S.stk = []; S.txt = []; const d = { id: newId(), name, s: designOf() }; const all = HOST.get(); all.designs.push(d); all.current = d.id; HOST.put(all); loadDesign(d); refresh(); }),
       btn('Copy', 'A copy of this design to change', () => { keepNow(); const d = { id: newId(), name: nm + ' (copy)', s: designOf() }; const all = HOST.get(); all.designs.push(d); all.current = d.id; HOST.put(all); loadDesign(d); refresh(); }),
       btn('Rename…', 'Give this design a name', () => { const n = prompt('Name for this border design:', nm); if (n && n.trim()) { design.name = n.trim().slice(0, 60); keepNow(); build(); } }),
-      btn('Delete', 'Delete this design', () => { const all = HOST.get(); if (all.designs.length < 2) { alert('This is the only design. Make a new one first, or change this one.'); return; } if (!confirm(`Delete the design “${nm}”? This cannot be undone.`)) return; all.designs = all.designs.filter((x) => x.id !== design.id); all.current = all.designs[0].id; HOST.put(all); loadDesign(all.designs[0]); refresh(); })),
+      btn('Delete', 'Delete this design now (no asking: Undo brings it back for a little while)', () => delDesign())),
     HOST.back() ? el('button', { class: 'btn primary', type: 'button', onclick: () => { keepNow(); HOST.goBack(); } }, '← Back to printing') : null,
     el('div', { class: 'note' }, 'Kept in this browser as you change it (ABDCraft’s own list). Right-click anything for more.'));
 }
