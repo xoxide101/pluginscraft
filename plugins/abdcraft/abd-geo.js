@@ -241,10 +241,21 @@
   const bowSvg = (F, x, y, s, c) => F(`M${P(x, y)}C${P(x - s * 1.1, y - s * 0.9)} ${P(x - s * 1.6, y + s * 0.1)} ${P(x - s * 1.1, y + s * 0.45)}C${P(x - s * 0.7, y + s * 0.75)} ${P(x - s * 0.25, y + s * 0.25)} ${P(x, y)}Z`, c)
     + F(`M${P(x, y)}C${P(x + s * 1.1, y - s * 0.9)} ${P(x + s * 1.6, y + s * 0.1)} ${P(x + s * 1.1, y + s * 0.45)}C${P(x + s * 0.7, y + s * 0.75)} ${P(x + s * 0.25, y + s * 0.25)} ${P(x, y)}Z`, c)
     + F(`M${P(x - s * 0.1, y)}L${P(x - s * 0.6, y + s * 1.5)}L${P(x - s * 0.3, y + s * 1.35)}L${P(x - s * 0.15, y + s * 1.6)}Z`, c) + F(`M${P(x + s * 0.1, y)}L${P(x + s * 0.6, y + s * 1.5)}L${P(x + s * 0.3, y + s * 1.35)}L${P(x + s * 0.15, y + s * 1.6)}Z`, c) + F(circ(x, y, s * 0.28), c);
+  // light on a shape: a soft bump from its own outline, lit from the top left (diffuse shading + a specular highlight), in its own colours
+  const lightDefs = (u, look) => { const real = look === 'real', k = real ? [0.55, 0.62, 1.1, 26, 3.2] : [0.45, 0.68, 0.75, 30, 2.4];
+    return `<defs><filter id="${u}L" filterUnits="userSpaceOnUse" x="-30" y="-30" width="260" height="260" color-interpolation-filters="sRGB">`
+      + `<feGaussianBlur in="SourceAlpha" stdDeviation="${k[4]}" result="b"/>`
+      + `<feDiffuseLighting in="b" surfaceScale="${real ? 4 : 3}" diffuseConstant="1" lighting-color="#fff" result="d"><feDistantLight azimuth="225" elevation="${real ? 48 : 55}"/></feDiffuseLighting>`
+      + `<feComposite in="SourceGraphic" in2="d" operator="arithmetic" k1="${k[0]}" k2="${k[1]}" result="sh"/>`
+      + `<feSpecularLighting in="b" surfaceScale="${real ? 4 : 3}" specularConstant="${k[2]}" specularExponent="${k[3]}" lighting-color="#fff" result="s"><feDistantLight azimuth="225" elevation="${real ? 42 : 50}"/></feSpecularLighting>`
+      + `<feComposite in="s" in2="SourceAlpha" operator="in" result="hl"/><feComposite in="sh" in2="hl" operator="arithmetic" k2="1" k3="${real ? 0.75 : 0.55}" result="o"/>`
+      + `<feComposite in="o" in2="SourceAlpha" operator="in"/></filter>`
+      + (real ? `<filter id="${u}S" filterUnits="userSpaceOnUse" x="-30" y="-30" width="260" height="260"><feDropShadow dx="2.5" dy="3.5" stdDeviation="3" flood-color="#000" flood-opacity=".32"/></filter>` : '') + '</defs>'; };
   function deco(g) {
-    const o = vals('deco', g.fam, g.v), pal = DECO_PAL[g.fam] || { main: '#1d2330' }, mode = g.mode || 'colour', w = o.w, eg = o.edge, ink = g.col || '#1d2330', main = g.colSet ? g.col : pal.main, uid = 'dk' + hh(g.fam + JSON.stringify(g.v || {}) + mode + main);
+    const o = vals('deco', g.fam, g.v), pal = DECO_PAL[g.fam] || { main: '#1d2330' }, mode = g.mode || 'colour', w = o.w, eg = o.edge, ink = g.col || '#1d2330', main = g.colSet ? g.col : pal.main, look = mode === 'colour' ? g.look || 'shaded' : 'flat', uid = 'dk' + hh(g.fam + JSON.stringify(g.v || {}) + mode + main + look);
+    const inkW = r2(Math.max(0.6, w * (look === 'shaded' ? 0.5 : 0.6))), inked = look === 'inked' || look === 'shaded';
     const F = (d, c, x = '') => (mode === 'bw' ? `<path d="${d}" fill="#fff" stroke="#111" stroke-width="${r2(w)}" stroke-linejoin="round"${x}/>` : mode === 'one' ? `<path d="${d}" fill="${ink}" stroke="#fff" stroke-width="${r2(Math.max(1, w * 0.7))}" stroke-linejoin="round"${x}/>`
-      : `<path d="${d}" fill="${c}"${eg > 0.05 ? ` stroke="${dk(c)}" stroke-width="${r2(eg)}" stroke-linejoin="round"` : ''}${x}/>`);
+      : `<path d="${d}" fill="${c}"${inked && c !== 'none' ? ` stroke="${dk(dk(dk(c)))}" stroke-width="${inkW}" stroke-linejoin="round"` : eg > 0.05 ? ` stroke="${dk(c)}" stroke-width="${r2(eg)}" stroke-linejoin="round"` : ''}${x}/>`);
     const L = (d, c, lw) => `<path d="${d}" fill="none" stroke="${mode === 'bw' ? '#111' : mode === 'one' ? ink : c}" stroke-width="${r2(lw == null ? w : lw)}" stroke-linecap="round" stroke-linejoin="round"/>`;
     // details on top of a shape: in one ink they are white (ink on ink would not show)
     const L2 = (d, c, lw) => (mode === 'one' ? `<path d="${d}" fill="none" stroke="#fff" stroke-width="${r2(lw == null ? w : lw)}" stroke-linecap="round" stroke-linejoin="round"/>` : L(d, c, lw)), F2 = (d, c) => (mode === 'one' ? `<path d="${d}" fill="#fff"/>` : F(d, c));
@@ -253,8 +264,9 @@
     const SH = SHAPES[g.fam];
     if (SH) { const seed = (o.seed || 1) * 7919, x = { o, w, mode, F, L, L2, F2, D, shine, colOf: (id) => colFor(SH, g, id), lib: LIB };
       x.r = rnd(seed); x.j = (k = 1) => (x.r() * 2 - 1) * (o.wild || 0) / 100 * k; x.uid = uid; x.geo = SH.base ? SH.base(o, x) : {};
-      SH.parts.forEach((p, i) => { if (partOff(g, p) || (p.colourOnly && mode !== 'colour')) return; x.r = rnd(seed + 101 * (i + 1)); x.uid = uid + p.id; const s = p.draw(x, x.colOf(p.id)); if (s) b += `<g data-part="${p.id}">${s}</g>`; });
-      return b; }
+      const lit = look === 'shaded' || look === 'real' ? ` filter="url(#${uid}L)"` : '';
+      SH.parts.forEach((p, i) => { if (partOff(g, p) || (p.colourOnly && mode !== 'colour')) return; x.r = rnd(seed + 101 * (i + 1)); x.uid = uid + p.id; const s = p.draw(x, x.colOf(p.id)); if (s) b += `<g data-part="${p.id}"${p.colourOnly ? '' : lit}>${s}</g>`; });
+      return lit ? lightDefs(uid, look) + (look === 'real' ? `<g filter="url(#${uid}S)">${b}</g>` : b) : b; }
     switch (g.fam) {
       case 'bauble': { const R = o.size, cx = 100, cy = 112, ball = circ(cx, cy, R); let pat = '';
         for (let i = 0; i < o.bands; i++) { const y = cy - R + 2 * R * (i + 1) / (o.bands + 1), h = R * 0.13;
@@ -333,7 +345,7 @@
 
   // ------------------------------------------------------------------ the window
   let W = null;
-  function open(kind, gen) {
+  function open(kind, gen, opts = {}) {   // opts.update(def): a saved piece being changed: “✓ Update it” puts the change back in its place
     if (W) close();
     const m = mem(), G = {   // the three pieces made together (they match: same colour, the corner uses the strip and the centre piece)
       seg: m.seg || { kind: 'seg', fam: 'wave', v: {}, col: '#4c1d95', fill: false },
@@ -405,7 +417,7 @@
     function build() {
       Object.entries(tabB).forEach(([k, b]) => { b.classList.toggle('on', k === cur); b.setAttribute('aria-selected', k === cur); });
       fam.replaceChildren(...Object.entries(FAM[cur]).map(([k, f]) => E('option', { value: k, title: f.tip }, f.l))); fam.value = g().fam; fam.disabled = cur === 'corner' || null;
-      col.value = cur === 'deco' && !g().colSet && g().mode !== 'one' ? (DECO_PAL[g().fam] || {}).main || '#1d2330' : g().col; fill.firstChild.checked = !!g().fill; fill.style.display = cur === 'corner' || cur === 'deco' ? 'none' : 'flex'; modeSel.style.display = cur === 'deco' ? '' : 'none'; modeSel.value = g().mode || 'colour';
+      col.value = cur === 'deco' && !g().colSet && g().mode !== 'one' ? (DECO_PAL[g().fam] || {}).main || '#1d2330' : g().col; fill.firstChild.checked = !!g().fill; fill.style.display = cur === 'corner' || cur === 'deco' ? 'none' : 'flex'; modeSel.style.display = cur === 'deco' ? '' : 'none'; modeSel.value = g().mode || 'colour'; lookSel.style.display = cur === 'deco' && (g().mode || 'colour') === 'colour' ? '' : 'none'; lookSel.value = g().look || 'shaded';
       col.title = cur === 'deco' ? (g().mode === 'one' ? 'The ink' : g().mode === 'bw' ? 'Not used in black and white' : 'Its main colour (the others are its own palette)') : 'The colour';
       name.value = g().name || autoName(); sliders.replaceChildren(...settingsOf(cur, g().fam).map(slider)); partsUi(); paint();
     }
@@ -418,6 +430,8 @@
     }
     const fmt = (x, int) => (int ? String(x) : String(Math.round(x * 10) / 10));
     fam.onchange = () => { if (cur === 'deco') keepGen(g()); g().fam = fam.value; g().v = {}; if (cur === 'deco') { delete g().colSet; delete g().pc; delete g().off; } edited = null; build(); };
+    const lookSel = E('select', { title: 'Style in colour. Flat: plain colours. Inked: the black and white line art, coloured in. Shaded: inked, with light, shading and highlights. Realistic: light, highlights and a shadow, no ink lines', onchange: () => { g().look = lookSel.value; edited = null; build(); } },
+      ...[['flat', 'Flat'], ['inked', 'Inked'], ['shaded', 'Shaded'], ['real', 'Realistic']].map(([v, l]) => E('option', { value: v }, l)));
     const modeSel = E('select', { title: 'Colour (its own palette), black and white (white fills, black lines: prints and colours in) or one ink (one colour with white gaps)', onchange: () => { g().mode = modeSel.value; edited = null; build(); } }, E('option', { value: 'colour' }, 'Colour'), E('option', { value: 'bw' }, 'Black and white'), E('option', { value: 'one' }, 'One ink'));
     col.oninput = () => { if (cur === 'deco') { G.deco.col = col.value; if (G.deco.mode !== 'one') G.deco.colSet = true; } else ['seg', 'corner', 'design'].forEach((k) => { G[k].col = col.value; }); edited = null; paint(); };
     fill.firstChild.onchange = () => { g().fill = fill.firstChild.checked; edited = null; paint(); };
@@ -498,8 +512,8 @@
     const bg = E('div', { class: 'geo-bg' }), win = E('div', { class: 'geo', role: 'dialog', 'aria-label': 'Shape maker' });
     win.append(E('div', { class: 'geo-h' }, E('b', {}, 'Shape maker'), E('span', { class: 'geo-tip' }, 'border art from formulas: a strip, its matching corner and a centre piece'), E('span', { style: 'flex:1' }),
       E('button', { class: 'btn', type: 'button', title: 'Close (Esc); what you made is kept for next time', onclick: () => close() }, 'Close')),
-      E('div', { class: 'geo-b' }, E('div', { class: 'geo-l' }, tabs, srcRow, E('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, fam, col, fill, modeSel), tip, sliders, partsBox, E('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, tenB, surprise, reset), E('div', { style: 'display:flex;gap:6px;align-items:center' }, 'Name', name)),
-        E('div', { class: 'geo-r' }, big, small, ck, E('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, say, bEd, bPic, bAll, bSet))));
+      E('div', { class: 'geo-b' }, E('div', { class: 'geo-l' }, tabs, srcRow, E('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, fam, col, fill, modeSel, lookSel), tip, sliders, partsBox, E('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, tenB, surprise, reset), E('div', { style: 'display:flex;gap:6px;align-items:center' }, 'Name', name)),
+        E('div', { class: 'geo-r' }, big, small, ck, E('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, say, bEd, bPic, bAll, ...(opts.update ? [E('button', { class: 'btn pri', type: 'button', title: 'Put the change back into the piece you opened (it keeps its name and place)', onclick: async () => { const d = await defNow(); opts.update(d); say.textContent = '✓ Updated.'; } }, '✓ Update it')] : []), bSet))));
     const key = (e) => { if (e.key === 'Escape' && !document.querySelector('.vx-bg, .abd-vx')) { e.stopPropagation(); const ip = win.querySelector('.geo-ideas'); if (ip) { ip.remove(); return; } close(); } };
     bg.append(st, win); bg.onclick = (e) => { if (e.target === bg) close(); }; addEventListener('keydown', key, true); document.body.append(bg);
     W = { bg, key, get G() { return G; }, get cur() { return cur; }, set cur(k) { cur = k; build(); }, setSrc, made: () => defNow() }; showSrc(); build();

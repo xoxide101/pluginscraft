@@ -70,7 +70,7 @@
   const sentOf = (d) => sent()[d.id] || (d.art && d.art.cc && d.art.cc.id ? { server: d.art.cc.server, id: d.art.cc.id, name: d.name, at: d.art.cc.at || '' } : null);   // sent from here, or brought in from there
   async function send(def) {
     const { url } = await server(), H = { ...(await headers(url)), 'content-type': 'application/json' }, art = def.art, S0 = sentOf(def);
-    const rec = record(def), body = { name: def.name || 'Border art', category: 'Borders', form: 'border', style: 'line art', tags: ['abdcraft', def.kind === 'seg' ? 'strip' : def.kind, def.packName || ''].filter(Boolean),
+    const rec = record(def), body = { name: def.name || 'Border art', category: def.category || 'Borders', form: def.form || 'border', style: def.style || 'line art', tags: ['abdcraft', def.kind === 'seg' ? 'strip' : def.kind, def.packName || '', ...(def.tags || [])].filter(Boolean),
       description: `ABDCraft ${def.kind === 'seg' ? 'segment strip' : def.kind === 'corner' ? 'corner (drawn for the ' + (art.for || 'tl') + ')' : 'design'}${def.packName ? ' from ' + def.packName : ''}`, source: 'ABDCraft',
       svg: svgText(art, true), png: await pngOf(art), pngExt: 'png', meta: { abdcraft: rec } };
     const again = S0 && tidy(S0.server) === tidy(url);

@@ -662,7 +662,7 @@
   window.ABD_piecesMenu = (p) => { const L = piecesAt(p); if (!L.length) return [];
     const nm = (q) => NM(q.id) + ' · ' + ((ST[styleOf(q)] && ST[styleOf(q)].name) || (LIST.find((x) => x[0] === styleOf(q)) || [, 'empty'])[1]);
     return [{ sep: 1 }, { head: L.length > 1 ? `Border pieces here (${L.length}, top first)` : 'Border piece here' },
-      ...L.flatMap((q) => [{ label: 'Edit: ' + nm(q), act: () => { pickPiece(q.id); editPiece(q.id); } }, { label: '   Empty this one', dis: styleOf(q) === 'none', act: () => placeOn(q.id, 'none') }])]; };
+      ...L.flatMap((q) => [{ label: 'Edit: ' + nm(q), act: () => { pickPiece(q.id); editPiece(q.id); } }, ...(genOf(q) ? [{ label: '   Change its layers, colours and details (Shape maker)…', act: () => editGen(q) }] : []), { label: '   Empty this one', dis: styleOf(q) === 'none', act: () => placeOn(q.id, 'none') }])]; };
   { const prev = window.ABD_overlay;
     window.ABD_overlay = (W, H) => { let o = prev ? prev(W, H) : ''; if (selP === 'all' || !homeOn() || !window.ABD_pieces) return o;
       const pc = ABD_pieces.geo(W, H).find((q) => q.id === selP); if (!pc) return o; const d = 'M' + band4(pc).map(xy).join('L') + 'Z', k = Math.max(W, H) / 1056;
@@ -671,6 +671,11 @@
   ABD.onUpdate(segHome);
   setTimeout(() => { const h = document.getElementById('p-seg'); if (!h) return; const mo = new MutationObserver(() => segHome()); for (let e = h; e && e !== document.body; e = e.parentElement) mo.observe(e, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] }); segHome(); let was = homeOn(); new MutationObserver(() => { const on = homeOn(); if (on !== was) { was = on; if (selP !== 'all') draw(); } }).observe(h.parentElement, { attributes: true, subtree: true, attributeFilter: ['style', 'class', 'hidden'] }); }, 300);
   // Edit selected (abd-picedit.js): the picked piece's art opens in the editor; false when that piece is a drawn style, not art
+  // a piece made by the Shape maker keeps its recipe: it opens there again, every layer still changeable, and “✓ Update it” puts it back
+  const defOfQ = (q) => { const st = styleOf(q), d = st && ST[st] && ST[st].def; return d ? (S.pcd && S.pcd[d.id]) || d : null; };
+  const genOf = (q) => { const d = defOfQ(q); return d && d.art && d.art.gen && window.ABD_geo ? d.art.gen : null; };
+  function editGen(q) { const d = defOfQ(q), g = d.art.gen, kind = g.kind || (d.kind === 'design' ? 'deco' : d.kind);
+    ABD_geo.open(kind, { ...g, kind }, { update: (nd) => { const keep = { ...d, art: { ...d.art, ...nd.art, for: d.art.for || nd.art.for } }; window.ABD_styles.save(keep); } }); }
   function editPiece(id) { id = id || selP; if (!id || id === 'all' || !window.ABD_pieces) return false; const pc = ABD_pieces.geo(816, 1056).find((q) => q.id === id); if (!pc) return false;
     const st = styleOf(pc), d = st && ST[st] && ST[st].def; if (!d || !d.art) return false; openDesign((S.pcd && S.pcd[d.id]) || d); return true; }
   window.ABD_styles = { slots, pickPiece, svg, register, editPiece, get selPiece() { return selP; }, list: () => LIST.map((x) => x[0]), get style() { return pcs().style; }, replaces: () => { syncDefs(); return anyStyle() && pcs().replace; }, any: () => syncDefs() || anyStyle() || layers().some((l) => !l.hide && l.seg && l.seg !== 'none'),
