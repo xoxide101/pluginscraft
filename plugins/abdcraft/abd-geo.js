@@ -220,6 +220,15 @@
     cane: { main: '#ffffff', stripe: '#d62828', stripe2: '#2f9e44' }, star: { main: '#f2b705', dark: '#c98a00' },
     bell: { main: '#e0a526', dark: '#a86f0c', bow: '#c1121f', leaf: '#2d7d46', berry: '#c1121f' }, holly: { main: '#2d7d46', dark: '#1b5530', berry: '#c1121f' }, gift: { main: '#2a6fdb', ribbon: '#f2b705' },
   };
+  // ---- shape plugins: a shape = construction geometry (base, hidden) + parts drawn bottom → top (stem, leaves, petals, centre…).
+  // ABD_geo.addShape(id, { l, tip, s:[sliders], pal:{part:colour|[colours]|null}, mainPart, base(o, x), parts:[{ id, l, tip, draw(x, colour) }] })
+  const SHAPES = {};
+  const colFor = (SH, g, id) => (g.pc || {})[id] || (id === SH.mainPart && g.colSet ? g.col : null) || SH.pal[id] || (g.colSet ? g.col : SH.pal[SH.mainPart]) || '#1d2330';
+  const partOff = (g, p) => (g.off && p.id in g.off ? !!g.off[p.id] : !!p.off);   // a part can start hidden (off: true) until ticked
+  function addShape(id, def) { SHAPES[id] = def; const s = [...def.s];
+    if (!s.some((q) => q[0] === 'wild')) s.push(['wild', 'Randomness', 0, 15, 100, 'How much each part varies (size, angle, place): 0 = all even']);
+    if (!s.some((q) => q[0] === 'seed')) s.push(['seed', 'Mix', 1, 7, 99, 'Another random variety (the same Mix always gives the same one)', 1]);
+    FAM.deco[id] = { l: def.l, tip: def.tip, s }; DECO_PAL[id] = { main: [].concat(def.pal[def.mainPart] || '#1d2330')[0] }; }
   const dk = (c, k = 0.58) => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); if (!m) return '#333'; const n = parseInt(m[1], 16); return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((x) => Math.round(x * k).toString(16).padStart(2, '0')).join(''); };
   const hh = (t) => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
   const rp = (x, y, w, h) => `M${P(x, y)}h${r2(w)}v${r2(h)}h${r2(-w)}Z`;
@@ -241,27 +250,12 @@
     const L2 = (d, c, lw) => (mode === 'one' ? `<path d="${d}" fill="none" stroke="#fff" stroke-width="${r2(lw == null ? w : lw)}" stroke-linecap="round" stroke-linejoin="round"/>` : L(d, c, lw)), F2 = (d, c) => (mode === 'one' ? `<path d="${d}" fill="#fff"/>` : F(d, c));
     const D = (x, y, r, c) => F(circ(x, y, r), c), shine = (d) => (mode === 'colour' ? `<path d="${d}" fill="#fff" fill-opacity=".5"/>` : '');
     let b = '';
+    const SH = SHAPES[g.fam];
+    if (SH) { const seed = (o.seed || 1) * 7919, x = { o, w, mode, F, L, L2, F2, D, shine, colOf: (id) => colFor(SH, g, id), lib: LIB };
+      x.r = rnd(seed); x.j = (k = 1) => (x.r() * 2 - 1) * (o.wild || 0) / 100 * k; x.uid = uid; x.geo = SH.base ? SH.base(o, x) : {};
+      SH.parts.forEach((p, i) => { if (partOff(g, p) || (p.colourOnly && mode !== 'colour')) return; x.r = rnd(seed + 101 * (i + 1)); x.uid = uid + p.id; const s = p.draw(x, x.colOf(p.id)); if (s) b += `<g data-part="${p.id}">${s}</g>`; });
+      return b; }
     switch (g.fam) {
-      case 'snow': { const r = rnd(o.seed * 7919), Lr = 86 - o.w, ang = o.ang * Math.PI / 180; let arm = `M0 0L${r2(Lr)} 0`;
-        for (let j = 1; j <= o.br; j++) { const at = Lr * (0.22 + 0.66 * j / (o.br + 1)), len = (Lr - at) * (0.35 + 0.45 * r()); arm += `M${r2(at)} 0l${r2(len * Math.cos(ang))} ${r2(-len * Math.sin(ang))}M${r2(at)} 0l${r2(len * Math.cos(ang))} ${r2(len * Math.sin(ang))}`; }
-        const tip = o.tips === 1 ? D(Lr, 0, w * 1.6, main) : o.tips === 2 ? F(poly([[Lr - 9, 0], [Lr - 3, -5], [Lr + 3, 0], [Lr - 3, 5]], true), main) : '';
-        if (o.crys > 1) { const hx = []; for (let i = 0; i < o.n; i++) { const a = -Math.PI / 2 + i * 2 * Math.PI / o.n; hx.push([100 + o.crys * Math.cos(a), 100 + o.crys * Math.sin(a)]); } b += F(poly(hx, true), pal.light); b += L2(poly(hx.map(([x, y]) => [100 + (x - 100) * 0.55, 100 + (y - 100) * 0.55]), true), main, w * 0.7); }
-        for (let i = 0; i < o.n; i++) b += `<g transform="translate(100 100) rotate(${r2(-90 + i * 360 / o.n)})">${L(arm, main)}${tip}</g>`;
-        break; }
-      case 'tree': { const t = o.tiers, yt = 32, yb = 166, Ht = yb - yt, Wm = 176 * o.wide / 100, r = rnd(o.seed * 104729), T = [];
-        for (let i = 0; i < t; i++) T.push({ apex: yt + i * Ht / t * 0.78, base: yt + (i + 1) * Ht / t, hw: Wm / 2 * (0.4 + 0.6 * (i + 1) / t) });
-        if (o.trunk > 1) b += F(rp(100 - o.trunk * 0.7, yb - 4, o.trunk * 1.4, o.trunk + 8), pal.trunk);
-        for (let i = t - 1; i >= 0; i--) { const q = T[i], dr = o.droop / 100 * 16; b += F(`M${P(100, q.apex)}L${P(100 + q.hw, q.base)}Q${P(100 + q.hw / 2, q.base + dr)} ${P(100, q.base - dr * 0.25)}Q${P(100 - q.hw / 2, q.base + dr)} ${P(100 - q.hw, q.base)}Z`, main); }
-        if (o.garland >= 1) T.forEach((q, i) => { const f = 0.62, y = q.apex + (q.base - q.apex) * f, x = q.hw * f * 0.92; b += L2(`M${P(100 - x, y - 3)}Q${P(100, y + 10 + o.garland * 3)} ${P(100 + x, y - 3)}`, pal.garland, w * 1.1); });
-        for (let k = 0; k < o.balls; k++) { const q = T[Math.floor(r() * t)], fy = 0.4 + 0.52 * r(), y = q.apex + (q.base - q.apex) * fy, x = 100 + (r() * 2 - 1) * q.hw * fy * 0.75; b += D(x, y, 4.6, pal.ball[k % pal.ball.length]) + shine(circ(x - 1.4, y - 1.4, 1.3)); }
-        if (o.star >= 1) b += F(poly(starPts(100, yt - 4, 16, 7, 5), true), pal.star);
-        break; }
-      case 'wreath': { const n = o.n, R = o.rad, T = o.thick, Ll = T * o.leaf / 100 * 1.5, Wl = Ll * 0.32, leaf = `M0 0Q${r2(Ll / 2)} ${r2(-Wl)} ${r2(Ll)} 0Q${r2(Ll / 2)} ${r2(Wl)} 0 0Z`;
-        [-1, 1, 0].forEach((k) => { for (let i = 0; i < n; i++) { const a = (i + (k === 0 ? 0.5 : 0)) * 2 * Math.PI / n, rr = R + k * T * 0.32, x = 100 + rr * Math.cos(a), y = 100 + rr * Math.sin(a);
-          b += `<g transform="translate(${r2(x)} ${r2(y)}) rotate(${r2(a * 180 / Math.PI + 90 + k * 28)})">${F(leaf, k === 0 ? main : pal.dark)}</g>`; } });
-        for (let j = 0; j < o.berries; j++) { const a = (j + 0.25) * 2 * Math.PI / o.berries; [[0, 0], [5, -3], [4, 4]].forEach(([dx, dy]) => { const x = 100 + R * Math.cos(a) + dx, y = 100 + R * Math.sin(a) + dy; b += D(x, y, 3.4, pal.berry) + shine(circ(x - 1, y - 1, 1)); }); }
-        if (o.bow) b += bowSvg(F, 100, 100 + R, 15, pal.bow);
-        break; }
       case 'bauble': { const R = o.size, cx = 100, cy = 112, ball = circ(cx, cy, R); let pat = '';
         for (let i = 0; i < o.bands; i++) { const y = cy - R + 2 * R * (i + 1) / (o.bands + 1), h = R * 0.13;
           if (o.pat === 0) pat += F2(rp(cx - R, y - h / 2, 2 * R, h), pal.band);
@@ -397,12 +391,23 @@
     const ck = E('ul', { class: 'geo-ck' }), say = E('span', { class: 'geo-tip', style: 'flex:1' });
     const tabB = {}; ['seg', 'corner', 'design', 'deco'].forEach((k) => { tabB[k] = E('button', { type: 'button', role: 'tab', title: { seg: 'A strip: one repeat unit, laid along the border', corner: 'The corner that matches the strip: its rails turned round the bend', design: 'A centre piece or accent (spots, the bend of a corner, the middle)', deco: 'Decorations: snowflakes, trees, wreaths, baubles, candy canes… in colour, black and white or one ink' }[k], onclick: () => { cur = k; edited = null; build(); } }, NICE[k]); tabs.append(tabB[k]); });
     const g = () => G[cur];
+    // the shape's layers (top first, like the Layers panel): each on/off and its own colour
+    const partsBox = E('div', { style: 'border:1px solid #e3e6ee;border-radius:6px;padding:6px 8px;display:flex;flex-direction:column;gap:3px' });
+    function partsUi() { const SH = cur === 'deco' && SHAPES[g().fam]; partsBox.style.display = SH ? 'flex' : 'none'; if (!SH) { partsBox.replaceChildren(); return; }
+      const gg = g(), colourOn = (gg.mode || 'colour') === 'colour';
+      const rows = SH.parts.slice().reverse().map((p) => { const on = E('input', { type: 'checkbox', title: 'Show or hide this layer' }); on.checked = !partOff(gg, p);
+        on.onchange = () => { gg.off = { ...(gg.off || {}), [p.id]: !on.checked }; edited = null; paint(); };
+        const c = E('input', { type: 'color', title: colourOn ? 'This layer’s colour' : 'Layer colours are used in Colour', style: 'width:28px;height:20px;padding:0;border:0;background:none' }); c.value = [].concat(colFor(SH, gg, p.id))[0]; c.disabled = !colourOn;
+        c.oninput = () => { gg.pc = { ...(gg.pc || {}), [p.id]: c.value }; edited = null; paint(); };
+        return E('label', { title: p.tip, style: 'display:flex;align-items:center;gap:6px;cursor:pointer' }, on, c, E('span', {}, p.l)); });
+      const rs = E('button', { type: 'button', class: 'geo-mini', title: 'All layers back to the shape’s own colours, all shown', onclick: () => { delete gg.pc; delete gg.off; delete gg.colSet; edited = null; build(); } }, '↺');
+      partsBox.replaceChildren(E('div', { style: 'display:flex;align-items:center;gap:6px;font-weight:600;font-size:12px', title: 'The shape is stacked from these layers: the bottom one is drawn first' }, E('span', { style: 'flex:1' }, 'Layers (top first)'), rs), ...rows); }
     function build() {
       Object.entries(tabB).forEach(([k, b]) => { b.classList.toggle('on', k === cur); b.setAttribute('aria-selected', k === cur); });
       fam.replaceChildren(...Object.entries(FAM[cur]).map(([k, f]) => E('option', { value: k, title: f.tip }, f.l))); fam.value = g().fam; fam.disabled = cur === 'corner' || null;
       col.value = cur === 'deco' && !g().colSet && g().mode !== 'one' ? (DECO_PAL[g().fam] || {}).main || '#1d2330' : g().col; fill.firstChild.checked = !!g().fill; fill.style.display = cur === 'corner' || cur === 'deco' ? 'none' : 'flex'; modeSel.style.display = cur === 'deco' ? '' : 'none'; modeSel.value = g().mode || 'colour';
       col.title = cur === 'deco' ? (g().mode === 'one' ? 'The ink' : g().mode === 'bw' ? 'Not used in black and white' : 'Its main colour (the others are its own palette)') : 'The colour';
-      name.value = g().name || autoName(); sliders.replaceChildren(...settingsOf(cur, g().fam).map(slider)); paint();
+      name.value = g().name || autoName(); sliders.replaceChildren(...settingsOf(cur, g().fam).map(slider)); partsUi(); paint();
     }
     const autoName = () => (cur === 'corner' ? 'Corner for ' + FAM.seg[G.seg.fam].l.replace(/ \(.*/, '').toLowerCase() : FAM[cur][g().fam].l.replace(/ \(.*/, ''));
     function slider(s) {
@@ -412,7 +417,7 @@
       return E('label', { class: 'geo-s', title: t }, E('span', {}, l), r, out);
     }
     const fmt = (x, int) => (int ? String(x) : String(Math.round(x * 10) / 10));
-    fam.onchange = () => { g().fam = fam.value; g().v = {}; if (cur === 'deco') delete g().colSet; edited = null; build(); };
+    fam.onchange = () => { g().fam = fam.value; g().v = {}; if (cur === 'deco') { delete g().colSet; delete g().pc; delete g().off; } edited = null; build(); };
     const modeSel = E('select', { title: 'Colour (its own palette), black and white (white fills, black lines: prints and colours in) or one ink (one colour with white gaps)', onchange: () => { g().mode = modeSel.value; edited = null; build(); } }, E('option', { value: 'colour' }, 'Colour'), E('option', { value: 'bw' }, 'Black and white'), E('option', { value: 'one' }, 'One ink'));
     col.oninput = () => { if (cur === 'deco') { G.deco.col = col.value; if (G.deco.mode !== 'one') G.deco.colSet = true; } else ['seg', 'corner', 'design'].forEach((k) => { G[k].col = col.value; }); edited = null; paint(); };
     fill.firstChild.onchange = () => { g().fill = fill.firstChild.checked; edited = null; paint(); };
@@ -493,7 +498,7 @@
     const bg = E('div', { class: 'geo-bg' }), win = E('div', { class: 'geo', role: 'dialog', 'aria-label': 'Shape maker' });
     win.append(E('div', { class: 'geo-h' }, E('b', {}, 'Shape maker'), E('span', { class: 'geo-tip' }, 'border art from formulas: a strip, its matching corner and a centre piece'), E('span', { style: 'flex:1' }),
       E('button', { class: 'btn', type: 'button', title: 'Close (Esc); what you made is kept for next time', onclick: () => close() }, 'Close')),
-      E('div', { class: 'geo-b' }, E('div', { class: 'geo-l' }, tabs, srcRow, E('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, fam, col, fill, modeSel), tip, sliders, E('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, tenB, surprise, reset), E('div', { style: 'display:flex;gap:6px;align-items:center' }, 'Name', name)),
+      E('div', { class: 'geo-b' }, E('div', { class: 'geo-l' }, tabs, srcRow, E('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, fam, col, fill, modeSel), tip, sliders, partsBox, E('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, tenB, surprise, reset), E('div', { style: 'display:flex;gap:6px;align-items:center' }, 'Name', name)),
         E('div', { class: 'geo-r' }, big, small, ck, E('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, say, bEd, bPic, bAll, bSet))));
     const key = (e) => { if (e.key === 'Escape' && !document.querySelector('.vx-bg, .abd-vx')) { e.stopPropagation(); const ip = win.querySelector('.geo-ideas'); if (ip) { ip.remove(); return; } close(); } };
     bg.append(st, win); bg.onclick = (e) => { if (e.target === bg) close(); }; addEventListener('keydown', key, true); document.body.append(bg);
@@ -508,5 +513,6 @@
     if (ABD.addMenuItem) ABD.addMenuItem('Insert', 'shape.deco');
     if (ABD.addGroup) try { ABD.addGroup('pieces', 'Make', ['shape.make']); } catch (e) { /* no Segments ribbon */ }
   }
-  window.ABD_geo = { open, close, make, frameSvg, get W() { return W; } };
+  const LIB = { r2, P, poly, circ, roundPoly, starPts, hollyLeaf, dk, rnd, smoothLoop };
+  window.ABD_geo = { open, close, make, frameSvg, addShape, lib: LIB, shapes: SHAPES, get W() { return W; } };
 })();
