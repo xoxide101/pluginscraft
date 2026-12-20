@@ -45,6 +45,7 @@
   .dock { display: flex; flex-direction: column; min-height: 0; height: 100%; gap: 4px; background: #e2e6ec; }
   .dock:empty { display: none; }
   .fp { display: flex; flex-direction: column; min-height: 0; background: #fff; border-top: 4px solid var(--acc); overflow: hidden; }
+  .dock .fp:not(.grow):not(.min) .fp-bd { max-height: 28vh; overflow: auto; } .dock .fp.grow:not(.min) { min-height: 110px; }   /* docked: a tall tab (Generate) scrolls inside its panel instead of pushing the others off the screen */
   .dock .fp { flex: 0 0 auto; position: relative; } .dock .fp.grow { flex: 1 1 0; } .dock .fp.sized { flex: 0 0 auto; }
   .dock .fp .fp-edge { display: block; }
   .fp.grow .tabbox > .pane.on { display: flex; flex-direction: column; } .fp.grow .tabbox > .pane.on > .pick { flex: 1; min-height: 0; }
