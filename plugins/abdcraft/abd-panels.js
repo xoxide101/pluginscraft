@@ -212,7 +212,8 @@ function tileItems(id) {
     { label: on ? 'Take it out of the flowing strip' : 'Add it to the flowing strip', act: () => { snap(); const l = flowList(); S.list = (on ? l.filter((x) => x !== id) : [...l, id]).join(','); if (!on && S.flow === 'none') S.flow = flowDefault(); setTab('flow'); refresh(); } },
     { label: 'Place it in the middle of the page', act: () => { snap(); S.stk.push({ id, fx: 0.5, fy: 0.5, size: STK, rot: 0 }); cur = S.stk.length - 1; refresh(); } },
     ...(window.ABD_picEdit ? [{ sep: 1 }, ...ABD_picEdit.items(id)] : []),
-    ...(window.ABD_import ? [{ label: 'Make border art from it (strip, corner or design)…', act: () => { const it = ABD_import.fromPicture(id); if (it) ABD_import.open([it]); } }] : [])];
+    ...(window.ABD_import ? [{ label: 'Make border art from it (strip, corner or design)…', act: () => { const it = ABD_import.fromPicture(id); if (it) ABD_import.open([it]); } }] : []),
+    ...(window.ABD_gen ? ABD_gen.menu(id) : [])];
 }
 function chipItems(i) {
   const l = flowList(), id = l[i], put = (m) => { snap(); S.list = m.join(','); refresh(); };

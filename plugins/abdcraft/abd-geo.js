@@ -417,7 +417,7 @@
       return E('label', { class: 'geo-s', title: t }, E('span', {}, l), r, out);
     }
     const fmt = (x, int) => (int ? String(x) : String(Math.round(x * 10) / 10));
-    fam.onchange = () => { g().fam = fam.value; g().v = {}; if (cur === 'deco') { delete g().colSet; delete g().pc; delete g().off; } edited = null; build(); };
+    fam.onchange = () => { if (cur === 'deco') keepGen(g()); g().fam = fam.value; g().v = {}; if (cur === 'deco') { delete g().colSet; delete g().pc; delete g().off; } edited = null; build(); };
     const modeSel = E('select', { title: 'Colour (its own palette), black and white (white fills, black lines: prints and colours in) or one ink (one colour with white gaps)', onchange: () => { g().mode = modeSel.value; edited = null; build(); } }, E('option', { value: 'colour' }, 'Colour'), E('option', { value: 'bw' }, 'Black and white'), E('option', { value: 'one' }, 'One ink'));
     col.oninput = () => { if (cur === 'deco') { G.deco.col = col.value; if (G.deco.mode !== 'one') G.deco.colSet = true; } else ['seg', 'corner', 'design'].forEach((k) => { G[k].col = col.value; }); edited = null; paint(); };
     fill.firstChild.onchange = () => { g().fill = fill.firstChild.checked; edited = null; paint(); };
@@ -502,9 +502,10 @@
         E('div', { class: 'geo-r' }, big, small, ck, E('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, say, bEd, bPic, bAll, bSet))));
     const key = (e) => { if (e.key === 'Escape' && !document.querySelector('.vx-bg, .abd-vx')) { e.stopPropagation(); const ip = win.querySelector('.geo-ideas'); if (ip) { ip.remove(); return; } close(); } };
     bg.append(st, win); bg.onclick = (e) => { if (e.target === bg) close(); }; addEventListener('keydown', key, true); document.body.append(bg);
-    W = { bg, key, get G() { return G; }, set cur(k) { cur = k; build(); }, setSrc }; showSrc(); build();
+    W = { bg, key, get G() { return G; }, get cur() { return cur; }, set cur(k) { cur = k; build(); }, setSrc, made: () => defNow() }; showSrc(); build();
   }
-  function close() { if (!W) return; removeEventListener('keydown', W.key, true); W.bg.remove(); W = null; }
+  const keepGen = (g) => { try { if (window.ABD_gen && ABD_gen.keep) ABD_gen.keep(JSON.parse(JSON.stringify(g))); } catch (e) { /* keeping is a nicety */ } };
+  function close() { if (!W) return; if (W.cur === 'deco') keepGen(W.G.deco); else if (window.ABD_gen && ABD_gen.keepDef) { const w = W; w.made().then((d) => ABD_gen.keepDef(d)).catch(() => { /* keeping is a nicety */ }); } removeEventListener('keydown', W.key, true); W.bg.remove(); W = null; }
 
   if (window.ABD && ABD.addCmd) {
     ABD.addCmd('shape.make', { l: 'Shape maker', i: 'nodes', tip: 'Make border art from formulas: a strip (wave, zigzag, beads, chain, rope…), its matching corner and a centre piece (star, rosette, spirograph, snowflake…), ready to join', run: () => open() });
