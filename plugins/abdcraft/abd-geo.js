@@ -69,7 +69,18 @@
       medallion: { l: 'Medallion', tip: 'Rings with beads and a star in the middle', s: [['rings', 'Rings', 1, 2, 4, 'Rings', 1], ['beads', 'Beads', 0, 16, 40, 'Beads round the outer ring (0 = none)', 1], ['n', 'Star points', 0, 8, 16, 'Points of the middle star (0 = none)', 1]] },
     },
   };
-  const settingsOf = (kind, fam) => { const f = FAM[kind][fam]; return kind === 'seg' ? [...f.s, ...COMMON_STRIP] : kind === 'corner' ? f.s : [...f.s, ['w', 'Line', 1.5, 5, 14, 'Line weight']]; };
+  FAM.deco = {
+    tree: { l: 'Christmas tree', tip: 'Stacked tiers with baubles, a garland and a star on top', s: [['tiers', 'Tiers', 1, 3, 6, 'Layers of branches', 1], ['wide', 'Width', 40, 72, 100, 'How wide, in % of its height'], ['droop', 'Droop', 0, 40, 100, 'How much each tier’s edge hangs down'], ['balls', 'Baubles', 0, 9, 30, 'Baubles on the branches', 1], ['garland', 'Garland', 0, 1, 2, 'A garland swag on each tier (0 none)', 1], ['star', 'Star', 0, 1, 1, 'A star on top', 1], ['trunk', 'Trunk', 0, 12, 24, 'Trunk size (0 none)'], ['seed', 'Mix', 1, 5, 99, 'Change it to move the baubles', 1]] },
+    snow: { l: 'Snowflake', tip: 'Arms with side branches round a crystal centre; the mix makes each one different', s: [['n', 'Arms', 4, 6, 12, 'Arms', 1], ['br', 'Branches', 0, 3, 6, 'Side branches on each arm', 1], ['ang', 'Branch angle', 25, 55, 80, 'Angle of the branches, in degrees'], ['crys', 'Crystal', 0, 18, 42, 'The crystal in the middle (0 none)'], ['tips', 'Tips', 0, 1, 2, 'Arm ends: plain, dots, diamonds', 1], ['seed', 'Mix', 1, 7, 99, 'Change it for a different flake', 1]] },
+    wreath: { l: 'Wreath', tip: 'A ring of leaves in three rows, berry clusters and a bow', s: [['n', 'Leaves', 8, 22, 44, 'Leaves round each row', 1], ['rad', 'Size', 40, 62, 80, 'How big the ring is'], ['thick', 'Thickness', 10, 24, 36, 'How thick the ring is'], ['leaf', 'Leaf length', 40, 75, 110, 'How long the leaves are'], ['berries', 'Berries', 0, 8, 20, 'Berry clusters (0 none)', 1], ['bow', 'Bow', 0, 1, 1, 'A bow at the bottom', 1]] },
+    bauble: { l: 'Bauble (ornament ball)', tip: 'A ball with bands, zigzags, dots or stars, a cap and a hook', s: [['size', 'Size', 50, 66, 80, 'How big the ball is'], ['bands', 'Bands', 0, 3, 6, 'Bands of pattern', 1], ['pat', 'Pattern', 0, 1, 3, 'Bands, zigzag, dots or stars', 1], ['shine', 'Shine', 0, 1, 1, 'A highlight (colour)', 1], ['cap', 'Cap', 0, 2, 2, 'None, a cap, a cap and a hook', 1]] },
+    cane: { l: 'Candy cane', tip: 'A hooked cane with slanted stripes that follow it round the hook', s: [['hook', 'Hook', 20, 32, 46, 'How big the hook is'], ['thick', 'Thickness', 10, 20, 30, 'How thick the cane is'], ['stripes', 'Stripes', 3, 10, 22, 'Stripes', 1], ['slant', 'Slant', 0, 40, 70, 'How much the stripes lean'], ['two', 'Two colours', 0, 0, 1, 'A thin second stripe between', 1], ['tilt', 'Tilt', -35, 0, 35, 'Turn the cane'], ['shine', 'Shine', 0, 1, 1, 'A highlight (colour)', 1]] },
+    star: { l: 'Christmas star', tip: 'A star with two-tone facets, rays between the points and a glow', s: [['n', 'Points', 4, 5, 12, 'Points', 1], ['inner', 'Inner size', 25, 42, 70, 'Inner corners, in % of the outer'], ['facets', 'Facets', 0, 1, 1, 'Two-tone facets (3D look)', 1], ['rays', 'Rays', 0, 1, 2, 'None, rays, rays and a glow', 1], ['round', 'Rounded', 0, 0, 60, 'Round points (without facets)']] },
+    bell: { l: 'Bell', tip: 'A flared bell with bands, a clapper, a bow and holly', s: [['flare', 'Flare', 20, 50, 85, 'How wide the bell opens'], ['bands', 'Bands', 0, 1, 3, 'Bands round it', 1], ['clapper', 'Clapper', 0, 1, 1, 'The clapper under it', 1], ['bow', 'Bow', 0, 1, 1, 'A bow on top', 1], ['holly', 'Holly', 0, 0, 1, 'Holly leaves and berries on top', 1]] },
+    holly: { l: 'Holly', tip: 'Spiky holly leaves fanned out with a berry cluster', s: [['n', 'Leaves', 1, 3, 5, 'Leaves', 1], ['spikes', 'Spikes', 2, 4, 7, 'Spikes on each side of a leaf', 1], ['spread', 'Fan', 20, 110, 200, 'How far the leaves fan out, in degrees'], ['len', 'Leaf length', 40, 66, 82, 'How long the leaves are'], ['berries', 'Berries', 0, 3, 7, 'Berries (0 none)', 1]] },
+    gift: { l: 'Gift box', tip: 'A wrapped box with a lid, ribbons and a bow', s: [['wide', 'Width', 60, 100, 140, 'How wide, in %'], ['tall', 'Height', 40, 70, 110, 'How tall, in %'], ['lid', 'Lid', 0, 1, 1, 'A lid', 1], ['ribbon', 'Ribbon', 0, 2, 2, 'None, one band, a cross', 1], ['bow', 'Bow loops', 0, 2, 4, 'Bow loops (0 none)', 1]] },
+  };
+  const settingsOf = (kind, fam) => { const f = FAM[kind][fam]; return kind === 'seg' ? [...f.s, ...COMMON_STRIP] : kind === 'corner' ? f.s : kind === 'deco' ? [...f.s, ['w', 'Line', 1, 2.5, 7, 'Line weight: lines, and the outlines in black and white'], ['edge', 'Outline', 0, 1.2, 4, 'A darker outline round each colour (colour): 0 = none']] : [...f.s, ['w', 'Line', 1.5, 5, 14, 'Line weight']]; };
 
   // a gen: { kind, fam, v:{key: slider −100…100}, col, fill, name, seg:{fam,v} (corner: its strip), dz:{fam,v} (corner: its ornament) }
   const valOf = (spec, v) => { const [, , lo, mid, hi, , int] = spec; const t = Math.max(-100, Math.min(100, +v || 0)) / 100; const x = t < 0 ? mid + (mid - lo) * t : mid + (hi - mid) * t; return int ? Math.round(x) : x; };
@@ -200,9 +211,108 @@
     return b;
   }
 
+  // ------------------------------------------------------------------ DECORATIONS (200 × 200): holiday and accent art from geometry,
+  // in colour (each its own palette, with an optional darker outline), black and white (white fills, black lines: prints and
+  // colours in) or one ink (one colour, white gaps). Snowflake, Christmas tree, wreath, bauble, candy cane, star, bell, holly, gift.
+  const DECO_PAL = {
+    snow: { main: '#2f7fc1', light: '#d6ecfb' }, tree: { main: '#1f7a3a', trunk: '#7a4a24', star: '#f2b705', ball: ['#d62828', '#f2b705', '#2a6fdb', '#e86fb0'], garland: '#e8b923' },
+    wreath: { main: '#2d7d46', dark: '#1b5530', berry: '#c1121f', bow: '#c1121f' }, bauble: { main: '#c1121f', band: '#f2c14e', cap: '#b8902f' },
+    cane: { main: '#ffffff', stripe: '#d62828', stripe2: '#2f9e44' }, star: { main: '#f2b705', dark: '#c98a00' },
+    bell: { main: '#e0a526', dark: '#a86f0c', bow: '#c1121f', leaf: '#2d7d46', berry: '#c1121f' }, holly: { main: '#2d7d46', dark: '#1b5530', berry: '#c1121f' }, gift: { main: '#2a6fdb', ribbon: '#f2b705' },
+  };
+  const dk = (c, k = 0.58) => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); if (!m) return '#333'; const n = parseInt(m[1], 16); return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((x) => Math.round(x * k).toString(16).padStart(2, '0')).join(''); };
+  const hh = (t) => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+  const rp = (x, y, w, h) => `M${P(x, y)}h${r2(w)}v${r2(h)}h${r2(-w)}Z`;
+  const starPts = (cx, cy, R, ri, n, t0 = -Math.PI / 2) => { const p = []; for (let i = 0; i < 2 * n; i++) { const r = i % 2 ? ri : R, a = t0 + i * Math.PI / n; p.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } return p; };
+  // a holly leaf along +x: spiky edge (concave scallops between the points), length L, half width Wd, k spikes a side
+  function hollyLeaf(L, Wd, k) { const wf = (t) => Wd * Math.pow(Math.sin(Math.PI * t), 0.8), q = []; for (let i = 0; i <= k; i++) { const t = i / k; q.push([L * t, i === 0 || i === k ? 0 : -wf(t)]); }
+    const half = (sg) => q.slice(1).map((b, i) => { const a = q[i]; return `Q${P((a[0] + b[0]) / 2, sg * (a[1] + b[1]) / 2 * 0.35)} ${P(b[0], sg * b[1])}`; }).join('');
+    const back = q.slice(0, -1).reverse().map((b, i) => { const a = q[q.length - 1 - i]; return `Q${P((a[0] + b[0]) / 2, -(a[1] + b[1]) / 2 * 0.35)} ${P(b[0], -b[1])}`; }).join('');
+    return `M0 0${half(1)}${back}Z`; }
+  const bowSvg = (F, x, y, s, c) => F(`M${P(x, y)}C${P(x - s * 1.1, y - s * 0.9)} ${P(x - s * 1.6, y + s * 0.1)} ${P(x - s * 1.1, y + s * 0.45)}C${P(x - s * 0.7, y + s * 0.75)} ${P(x - s * 0.25, y + s * 0.25)} ${P(x, y)}Z`, c)
+    + F(`M${P(x, y)}C${P(x + s * 1.1, y - s * 0.9)} ${P(x + s * 1.6, y + s * 0.1)} ${P(x + s * 1.1, y + s * 0.45)}C${P(x + s * 0.7, y + s * 0.75)} ${P(x + s * 0.25, y + s * 0.25)} ${P(x, y)}Z`, c)
+    + F(`M${P(x - s * 0.1, y)}L${P(x - s * 0.6, y + s * 1.5)}L${P(x - s * 0.3, y + s * 1.35)}L${P(x - s * 0.15, y + s * 1.6)}Z`, c) + F(`M${P(x + s * 0.1, y)}L${P(x + s * 0.6, y + s * 1.5)}L${P(x + s * 0.3, y + s * 1.35)}L${P(x + s * 0.15, y + s * 1.6)}Z`, c) + F(circ(x, y, s * 0.28), c);
+  function deco(g) {
+    const o = vals('deco', g.fam, g.v), pal = DECO_PAL[g.fam] || { main: '#1d2330' }, mode = g.mode || 'colour', w = o.w, eg = o.edge, ink = g.col || '#1d2330', main = g.colSet ? g.col : pal.main, uid = 'dk' + hh(g.fam + JSON.stringify(g.v || {}) + mode + main);
+    const F = (d, c, x = '') => (mode === 'bw' ? `<path d="${d}" fill="#fff" stroke="#111" stroke-width="${r2(w)}" stroke-linejoin="round"${x}/>` : mode === 'one' ? `<path d="${d}" fill="${ink}" stroke="#fff" stroke-width="${r2(Math.max(1, w * 0.7))}" stroke-linejoin="round"${x}/>`
+      : `<path d="${d}" fill="${c}"${eg > 0.05 ? ` stroke="${dk(c)}" stroke-width="${r2(eg)}" stroke-linejoin="round"` : ''}${x}/>`);
+    const L = (d, c, lw) => `<path d="${d}" fill="none" stroke="${mode === 'bw' ? '#111' : mode === 'one' ? ink : c}" stroke-width="${r2(lw == null ? w : lw)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    // details on top of a shape: in one ink they are white (ink on ink would not show)
+    const L2 = (d, c, lw) => (mode === 'one' ? `<path d="${d}" fill="none" stroke="#fff" stroke-width="${r2(lw == null ? w : lw)}" stroke-linecap="round" stroke-linejoin="round"/>` : L(d, c, lw)), F2 = (d, c) => (mode === 'one' ? `<path d="${d}" fill="#fff"/>` : F(d, c));
+    const D = (x, y, r, c) => F(circ(x, y, r), c), shine = (d) => (mode === 'colour' ? `<path d="${d}" fill="#fff" fill-opacity=".5"/>` : '');
+    let b = '';
+    switch (g.fam) {
+      case 'snow': { const r = rnd(o.seed * 7919), Lr = 86 - o.w, ang = o.ang * Math.PI / 180; let arm = `M0 0L${r2(Lr)} 0`;
+        for (let j = 1; j <= o.br; j++) { const at = Lr * (0.22 + 0.66 * j / (o.br + 1)), len = (Lr - at) * (0.35 + 0.45 * r()); arm += `M${r2(at)} 0l${r2(len * Math.cos(ang))} ${r2(-len * Math.sin(ang))}M${r2(at)} 0l${r2(len * Math.cos(ang))} ${r2(len * Math.sin(ang))}`; }
+        const tip = o.tips === 1 ? D(Lr, 0, w * 1.6, main) : o.tips === 2 ? F(poly([[Lr - 9, 0], [Lr - 3, -5], [Lr + 3, 0], [Lr - 3, 5]], true), main) : '';
+        if (o.crys > 1) { const hx = []; for (let i = 0; i < o.n; i++) { const a = -Math.PI / 2 + i * 2 * Math.PI / o.n; hx.push([100 + o.crys * Math.cos(a), 100 + o.crys * Math.sin(a)]); } b += F(poly(hx, true), pal.light); b += L2(poly(hx.map(([x, y]) => [100 + (x - 100) * 0.55, 100 + (y - 100) * 0.55]), true), main, w * 0.7); }
+        for (let i = 0; i < o.n; i++) b += `<g transform="translate(100 100) rotate(${r2(-90 + i * 360 / o.n)})">${L(arm, main)}${tip}</g>`;
+        break; }
+      case 'tree': { const t = o.tiers, yt = 32, yb = 166, Ht = yb - yt, Wm = 176 * o.wide / 100, r = rnd(o.seed * 104729), T = [];
+        for (let i = 0; i < t; i++) T.push({ apex: yt + i * Ht / t * 0.78, base: yt + (i + 1) * Ht / t, hw: Wm / 2 * (0.4 + 0.6 * (i + 1) / t) });
+        if (o.trunk > 1) b += F(rp(100 - o.trunk * 0.7, yb - 4, o.trunk * 1.4, o.trunk + 8), pal.trunk);
+        for (let i = t - 1; i >= 0; i--) { const q = T[i], dr = o.droop / 100 * 16; b += F(`M${P(100, q.apex)}L${P(100 + q.hw, q.base)}Q${P(100 + q.hw / 2, q.base + dr)} ${P(100, q.base - dr * 0.25)}Q${P(100 - q.hw / 2, q.base + dr)} ${P(100 - q.hw, q.base)}Z`, main); }
+        if (o.garland >= 1) T.forEach((q, i) => { const f = 0.62, y = q.apex + (q.base - q.apex) * f, x = q.hw * f * 0.92; b += L2(`M${P(100 - x, y - 3)}Q${P(100, y + 10 + o.garland * 3)} ${P(100 + x, y - 3)}`, pal.garland, w * 1.1); });
+        for (let k = 0; k < o.balls; k++) { const q = T[Math.floor(r() * t)], fy = 0.4 + 0.52 * r(), y = q.apex + (q.base - q.apex) * fy, x = 100 + (r() * 2 - 1) * q.hw * fy * 0.75; b += D(x, y, 4.6, pal.ball[k % pal.ball.length]) + shine(circ(x - 1.4, y - 1.4, 1.3)); }
+        if (o.star >= 1) b += F(poly(starPts(100, yt - 4, 16, 7, 5), true), pal.star);
+        break; }
+      case 'wreath': { const n = o.n, R = o.rad, T = o.thick, Ll = T * o.leaf / 100 * 1.5, Wl = Ll * 0.32, leaf = `M0 0Q${r2(Ll / 2)} ${r2(-Wl)} ${r2(Ll)} 0Q${r2(Ll / 2)} ${r2(Wl)} 0 0Z`;
+        [-1, 1, 0].forEach((k) => { for (let i = 0; i < n; i++) { const a = (i + (k === 0 ? 0.5 : 0)) * 2 * Math.PI / n, rr = R + k * T * 0.32, x = 100 + rr * Math.cos(a), y = 100 + rr * Math.sin(a);
+          b += `<g transform="translate(${r2(x)} ${r2(y)}) rotate(${r2(a * 180 / Math.PI + 90 + k * 28)})">${F(leaf, k === 0 ? main : pal.dark)}</g>`; } });
+        for (let j = 0; j < o.berries; j++) { const a = (j + 0.25) * 2 * Math.PI / o.berries; [[0, 0], [5, -3], [4, 4]].forEach(([dx, dy]) => { const x = 100 + R * Math.cos(a) + dx, y = 100 + R * Math.sin(a) + dy; b += D(x, y, 3.4, pal.berry) + shine(circ(x - 1, y - 1, 1)); }); }
+        if (o.bow) b += bowSvg(F, 100, 100 + R, 15, pal.bow);
+        break; }
+      case 'bauble': { const R = o.size, cx = 100, cy = 112, ball = circ(cx, cy, R); let pat = '';
+        for (let i = 0; i < o.bands; i++) { const y = cy - R + 2 * R * (i + 1) / (o.bands + 1), h = R * 0.13;
+          if (o.pat === 0) pat += F2(rp(cx - R, y - h / 2, 2 * R, h), pal.band);
+          else if (o.pat === 1) { const pts = []; for (let x = cx - R, s = 0; x <= cx + R + 1; x += R / 5, s++) pts.push([x, y + (s % 2 ? h : -h) * 0.6]); pat += L2(poly(pts), pal.band, h * 0.45); }
+          else if (o.pat === 2) { for (let x = cx - R + R / 6; x < cx + R; x += R / 3.2) pat += F2(circ(x, y, h * 0.42), pal.band); }
+          else { for (let x = cx - R + R / 5; x < cx + R; x += R / 2.4) pat += F2(poly(starPts(x, y, h * 0.9, h * 0.4, 5), true), pal.band); } }
+        b += F(ball, main) + `<clipPath id="${uid}"><path d="${ball}"/></clipPath><g clip-path="url(#${uid})">${pat}</g>`;
+        if (mode !== 'one') b += `<path d="${ball}" fill="none" stroke="${mode === 'bw' ? '#111' : dk(main)}" stroke-width="${r2(mode === 'bw' ? w : Math.max(eg, 0.01))}"/>`;
+        if (o.shine) b += shine(`M${P(cx - R * 0.62, cy - R * 0.1)}A${r2(R * 0.62)} ${r2(R * 0.62)} 0 0 1 ${P(cx - R * 0.05, cy - R * 0.68)}A${r2(R * 0.5)} ${r2(R * 0.5)} 0 0 0 ${P(cx - R * 0.62, cy - R * 0.1)}Z`);
+        if (o.cap >= 1) { b += F(rp(cx - R * 0.2, cy - R - 12, R * 0.4, 14), pal.cap); b += L2(`M${P(cx - R * 0.12, cy - R - 10)}v10M${P(cx, cy - R - 10)}v10M${P(cx + R * 0.12, cy - R - 10)}v10`, dk(pal.cap), w * 0.5); }
+        if (o.cap >= 2) b += L(circ(cx, cy - R - 19, 6), pal.cap, w * 1.1);
+        break; }
+      case 'cane': { const T = o.thick, Rh = o.hook, xs = 100 + Rh * 0.9, cl = `M${P(xs, 188)}V70A${r2(Rh)} ${r2(Rh)} 0 0 0 ${P(xs - 2 * Rh, 70)}v${r2(Rh * 0.55)}`, N = o.stripes, per = 220 / N, sw = per * 0.42, tn = Math.tan(o.slant * Math.PI / 180);
+        const tube = (c, lw) => `<path d="${cl}" fill="none" stroke="${c}" stroke-width="${r2(lw)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+        let st = ''; for (let k = -N; k < 2 * N; k++) { const y0 = k * per, c = o.two && k % 2 ? pal.stripe2 : pal.stripe, ww = o.two && k % 2 ? sw * 0.5 : sw;
+          const d = poly([[-10, y0], [210, y0 - 220 * tn], [210, y0 - 220 * tn + ww], [-10, y0 + ww]], true); st += mode === 'one' ? `<path d="${d}" fill="#fff"/>` : F(d, c); }
+        const base = mode === 'bw' ? tube('#111', T + 2 * w) + tube('#fff', T) : mode === 'one' ? tube(ink, T) : (eg > 0.05 ? tube(dk('#bbbbbb'), T + 2 * eg) : '') + tube(main, T);
+        b += `<g transform="rotate(${r2(o.tilt)} 100 110)">${base}<mask id="${uid}" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="200">${tube('#fff', mode === 'bw' ? T - w : T)}</mask><g mask="url(#${uid})">${st}</g>${mode === 'colour' && o.shine ? `<path d="${cl}" transform="translate(${r2(-T * 0.22)} 0)" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="${r2(T * 0.16)}" stroke-linecap="round"/>` : ''}</g>`;
+        break; }
+      case 'star': { const n = o.n, R = 78, ri = R * o.inner / 100, pts = starPts(100, 104, R, ri, n);
+        if (o.rays === 2 && mode === 'colour') b += `<circle cx="100" cy="104" r="${R * 1.08}" fill="${main}" fill-opacity=".16"/>`;
+        if (o.rays >= 1) for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (i + 0.5) * 2 * Math.PI / n; b += L(`M${P(100 + ri * 1.15 * Math.cos(a), 104 + ri * 1.15 * Math.sin(a))}L${P(100 + R * 1.02 * Math.cos(a), 104 + R * 1.02 * Math.sin(a))}`, pal.dark, w * 0.8); }
+        if (o.facets) for (let i = 0; i < n; i++) { const tp = pts[2 * i], l = pts[(2 * i - 1 + 2 * n) % (2 * n)], rr = pts[2 * i + 1]; b += F(poly([[100, 104], l, tp], true), main) + F(poly([[100, 104], tp, rr], true), mode === 'colour' ? pal.dark : main); }
+        else b += F(o.round > 0 ? roundPoly(pts, o.round / 100) : poly(pts, true), main);
+        break; }
+      case 'bell': { const fl = o.flare / 100, by = 150, bw = 44 + fl * 30, top = 36, hwAt = (y) => 30 + (bw - 30) * Math.pow(Math.max(0, (y - top - 46) / (by - top - 46)), 1.6);
+        b += F(`M${P(100, top)}C${P(127, top)} ${P(130, top + 22)} ${P(130, top + 46)}C${P(130, by - 30)} ${P(100 + bw - 6, by - 12)} ${P(100 + bw, by)}L${P(100 - bw, by)}C${P(100 - bw + 6, by - 12)} ${P(70, by - 30)} ${P(70, top + 46)}C${P(70, top + 22)} ${P(73, top)} ${P(100, top)}Z`, main);
+        for (let i = 0; i < o.bands; i++) { const y = top + 56 + (by - top - 66) * (i + 1) / (o.bands + 1); b += L2(`M${P(100 - hwAt(y) + 2, y)}H${r2(100 + hwAt(y) - 2)}`, pal.dark, w * 0.9); }
+        b += F(roundPoly([[100 - bw - 4, by - 2], [100 + bw + 4, by - 2], [100 + bw + 4, by + 8], [100 - bw - 4, by + 8]], 0.5), pal.dark);
+        if (o.clapper) b += D(100, by + 16, 9, pal.dark);
+        b += shine(`M${P(84, top + 14)}C${P(76, top + 30)} ${P(76, top + 60)} ${P(80, top + 84)}L${P(86, top + 84)}C${P(84, top + 60)} ${P(84, top + 32)} ${P(90, top + 14)}Z`);
+        if (o.holly) { const lf = hollyLeaf(34, 10, 4); b += `<g transform="translate(100 ${top + 2}) rotate(200)">${F(lf, pal.leaf)}</g><g transform="translate(100 ${top + 2}) rotate(-20)">${F(lf, pal.leaf)}</g>` + D(96, top - 2, 4.5, pal.berry) + D(104, top - 3, 4.5, pal.berry) + D(100, top + 4, 4.5, pal.berry); }
+        if (o.bow) b += bowSvg(F, 100, top - 2, 14, pal.bow);
+        break; }
+      case 'holly': { const n = o.n, Ll = o.len * 1.15, lf = hollyLeaf(Ll, Ll * 0.3, o.spikes), cy = 112;
+        for (let i = 0; i < n; i++) { const a = -90 + (n === 1 ? 0 : (i / (n - 1) - 0.5) * o.spread) + (n === 1 ? 0 : 0); b += `<g transform="translate(100 ${cy}) rotate(${r2(a)})">${F(lf, i % 2 ? pal.dark : main)}${L2(`M4 0L${r2(Ll * 0.9)} 0`, mode === 'colour' ? dk(main, 0.5) : '#111', w * 0.55)}</g>`; }
+        for (let j = 0; j < o.berries; j++) { const a = j * 2 * Math.PI / Math.max(1, o.berries) + 0.4, rr = o.berries > 1 ? 9 : 0, x = 100 + rr * Math.cos(a), y = cy + 6 + rr * Math.sin(a); b += D(x, y, 8, pal.berry) + shine(circ(x - 2.4, y - 2.4, 2)); }
+        break; }
+      case 'gift': { const wd = 120 * o.wide / 100, ht = 100 * o.tall / 100, x0 = 100 - wd / 2, y0 = 182 - ht, rw = Math.max(6, wd * 0.11);
+        b += F(rp(x0, y0, wd, ht), main);
+        if (o.ribbon >= 1) b += F(rp(100 - rw / 2, y0, rw, ht), pal.ribbon); if (o.ribbon >= 2) b += F(rp(x0, y0 + ht / 2 - rw / 2, wd, rw), pal.ribbon);
+        if (o.lid) { b += F(rp(x0 - 6, y0 - 16, wd + 12, 18), mode === 'colour' ? dk(main, 0.85) : main); if (o.ribbon >= 1) b += F(rp(100 - rw / 2, y0 - 16, rw, 18), pal.ribbon); }
+        const ky = y0 - (o.lid ? 16 : 0), s = 26; if (o.bow >= 1) { const n = o.bow + 1; for (let i = 0; i < n; i++) { const a = n === 1 ? 0 : -65 + 130 * i / (n - 1); b += `<g transform="translate(100 ${r2(ky)}) rotate(${r2(a)})">${F(`M0 0C${r2(-s * 0.7)} ${r2(-s * 0.15)} ${r2(-s * 0.6)} ${r2(-s)} 0 ${r2(-s)}C${r2(s * 0.6)} ${r2(-s)} ${r2(s * 0.7)} ${r2(-s * 0.15)} 0 0Z`, pal.ribbon)}</g>`; } b += D(100, ky, 6, pal.ribbon); }
+        break; }
+    }
+    return b;
+  }
+
   // ------------------------------------------------------------------ gen → art
   function make(g) {
-    const a = g.kind === 'seg' ? { vb: [0, 0, UW, UH], body: strip(g) } : g.kind === 'corner' ? { vb: [0, 0, UH, UH], body: corner(g) } : { vb: [0, 0, 200, 200], body: design(g) };
+    const a = g.kind === 'seg' ? { vb: [0, 0, UW, UH], body: strip(g) } : g.kind === 'corner' ? { vb: [0, 0, UH, UH], body: corner(g) } : g.kind === 'deco' ? { vb: [0, 0, 200, 200], body: deco(g) } : { vb: [0, 0, 200, 200], body: design(g) };
     const src = srcOf(g); a.css = ''; a.usesSrc = a.body.includes(src.body.slice(0, 60));
     if (a.usesSrc && src.css) a.body = `<style>${src.css}</style>` + a.body;   // the source art’s own styles travel inside it (one place, shown everywhere)
     return a;
@@ -225,7 +335,7 @@
   const KEY = 'abdcraft-geo';
   const mem = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } };
   const keep = (m) => { try { localStorage.setItem(KEY, JSON.stringify(m)); } catch (e) { /* full */ } };
-  const NICE = { seg: 'Strip', corner: 'Corner', design: 'Centre piece' };
+  const NICE = { seg: 'Strip', corner: 'Corner', design: 'Centre piece', deco: 'Decoration' };
 
   // ------------------------------------------------------------------ the window
   let W = null;
@@ -235,6 +345,7 @@
       seg: m.seg || { kind: 'seg', fam: 'wave', v: {}, col: '#4c1d95', fill: false },
       corner: m.corner || { kind: 'corner', fam: 'match', v: {}, col: '#4c1d95' },
       design: m.design || { kind: 'design', fam: 'rosette', v: {}, col: '#4c1d95', fill: true },
+      deco: m.deco || { kind: 'deco', fam: 'tree', v: {}, col: '#1d2330', mode: 'colour' },
     };
     if (gen && G[gen.kind]) G[gen.kind] = JSON.parse(JSON.stringify(gen));
     SRC = (gen && gen.src) || m.src || LEAF;   // the one art the “from one art” shapes are made from
@@ -284,12 +395,13 @@
     }
     const big = E('div', { class: 'geo-pv', style: 'height:230px', title: 'The piece (a strip shows three repeats; the dashed lines are where one repeat ends)' }), small = E('div', { class: 'geo-pv', style: 'flex:1;min-height:200px', title: 'A whole little frame: the strip on four sides, the corner at each bend, the centre piece in the middle' });
     const ck = E('ul', { class: 'geo-ck' }), say = E('span', { class: 'geo-tip', style: 'flex:1' });
-    const tabB = {}; ['seg', 'corner', 'design'].forEach((k) => { tabB[k] = E('button', { type: 'button', role: 'tab', title: { seg: 'A strip: one repeat unit, laid along the border', corner: 'The corner that matches the strip: its rails turned round the bend', design: 'A centre piece or accent (spots, the bend of a corner, the middle)' }[k], onclick: () => { cur = k; edited = null; build(); } }, NICE[k]); tabs.append(tabB[k]); });
+    const tabB = {}; ['seg', 'corner', 'design', 'deco'].forEach((k) => { tabB[k] = E('button', { type: 'button', role: 'tab', title: { seg: 'A strip: one repeat unit, laid along the border', corner: 'The corner that matches the strip: its rails turned round the bend', design: 'A centre piece or accent (spots, the bend of a corner, the middle)', deco: 'Decorations: snowflakes, trees, wreaths, baubles, candy canes… in colour, black and white or one ink' }[k], onclick: () => { cur = k; edited = null; build(); } }, NICE[k]); tabs.append(tabB[k]); });
     const g = () => G[cur];
     function build() {
       Object.entries(tabB).forEach(([k, b]) => { b.classList.toggle('on', k === cur); b.setAttribute('aria-selected', k === cur); });
       fam.replaceChildren(...Object.entries(FAM[cur]).map(([k, f]) => E('option', { value: k, title: f.tip }, f.l))); fam.value = g().fam; fam.disabled = cur === 'corner' || null;
-      col.value = g().col; fill.firstChild.checked = !!g().fill; fill.style.display = cur === 'corner' ? 'none' : 'flex';
+      col.value = cur === 'deco' && !g().colSet && g().mode !== 'one' ? (DECO_PAL[g().fam] || {}).main || '#1d2330' : g().col; fill.firstChild.checked = !!g().fill; fill.style.display = cur === 'corner' || cur === 'deco' ? 'none' : 'flex'; modeSel.style.display = cur === 'deco' ? '' : 'none'; modeSel.value = g().mode || 'colour';
+      col.title = cur === 'deco' ? (g().mode === 'one' ? 'The ink' : g().mode === 'bw' ? 'Not used in black and white' : 'Its main colour (the others are its own palette)') : 'The colour';
       name.value = g().name || autoName(); sliders.replaceChildren(...settingsOf(cur, g().fam).map(slider)); paint();
     }
     const autoName = () => (cur === 'corner' ? 'Corner for ' + FAM.seg[G.seg.fam].l.replace(/ \(.*/, '').toLowerCase() : FAM[cur][g().fam].l.replace(/ \(.*/, ''));
@@ -300,8 +412,9 @@
       return E('label', { class: 'geo-s', title: t }, E('span', {}, l), r, out);
     }
     const fmt = (x, int) => (int ? String(x) : String(Math.round(x * 10) / 10));
-    fam.onchange = () => { g().fam = fam.value; g().v = {}; edited = null; build(); };
-    col.oninput = () => { ['seg', 'corner', 'design'].forEach((k) => { G[k].col = col.value; }); edited = null; paint(); };
+    fam.onchange = () => { g().fam = fam.value; g().v = {}; if (cur === 'deco') delete g().colSet; edited = null; build(); };
+    const modeSel = E('select', { title: 'Colour (its own palette), black and white (white fills, black lines: prints and colours in) or one ink (one colour with white gaps)', onchange: () => { g().mode = modeSel.value; edited = null; build(); } }, E('option', { value: 'colour' }, 'Colour'), E('option', { value: 'bw' }, 'Black and white'), E('option', { value: 'one' }, 'One ink'));
+    col.oninput = () => { if (cur === 'deco') { G.deco.col = col.value; if (G.deco.mode !== 'one') G.deco.colSet = true; } else ['seg', 'corner', 'design'].forEach((k) => { G[k].col = col.value; }); edited = null; paint(); };
     fill.firstChild.onchange = () => { g().fill = fill.firstChild.checked; edited = null; paint(); };
     name.oninput = () => { g().name = name.value.slice(0, 40); };
     const surprise = E('button', { class: 'btn', type: 'button', title: 'A random shape of this kind (try again for another)', onclick: () => { const r = rnd(Date.now() % 100000); if (cur !== 'corner' && r() < 0.5) { const ks = Object.keys(FAM[cur]); g().fam = ks[Math.floor(r() * ks.length)]; }
@@ -343,7 +456,7 @@
 
     function artNow() { const t = cur, gg = t === 'corner' ? { ...G.corner, seg: G.seg, dz: G.design } : g(); return edited || make(gg); }
     function paint() {
-      const a = artNow(), cor = make({ ...G.corner, seg: G.seg, dz: G.design }), seg = cur === 'seg' && edited ? edited : make(G.seg), dz = cur === 'design' && edited ? edited : make(G.design);
+      const a = artNow(), cor = make({ ...G.corner, seg: G.seg, dz: G.design }), seg = cur === 'seg' && edited ? edited : make(G.seg), dz = cur === 'design' && edited ? edited : cur === 'deco' ? a : make(G.design);
       if (cur === 'seg') { big.innerHTML = `<svg viewBox="-4 -4 ${UW * 3 + 8} ${UH + 8}" style="width:100%;height:100%"><rect x="-4" y="-4" width="${UW * 3 + 8}" height="${UH + 8}" fill="#fff"/>${[0, 1, 2].map((i) => `<g transform="translate(${i * UW} 0)">${a.body}</g>`).join('')}<path d="M${UW} 0V${UH}M${UW * 2} 0V${UH}" stroke="#14b8a6" stroke-width="1" stroke-dasharray="4 4"/><rect width="${UW * 3}" height="${UH}" fill="none" stroke="#cbd2e1" stroke-dasharray="3 3"/></svg>`; }
       else big.innerHTML = `<svg viewBox="${cur === 'corner' ? '-6 -6 112 112' : '-6 -6 212 212'}" style="height:100%"><rect x="-6" y="-6" width="${cur === 'corner' ? 112 : 212}" height="${cur === 'corner' ? 112 : 212}" fill="#fff"/>${a.body}<rect width="${a.vb[2]}" height="${a.vb[3]}" fill="none" stroke="#cbd2e1" stroke-dasharray="3 3"/></svg>`;
       small.innerHTML = frameSvg(cur === 'corner' && edited ? make(G.seg) : seg, cur === 'corner' && edited ? edited : cor, dz);
@@ -351,13 +464,13 @@
       check(a);
       keep({ ...G, at: cur, ...(SRC !== LEAF && SRC.body.length < 200000 ? { src: SRC } : {}) });
     }
-    async function defNow() { const a = artNow(), d = { id: 'geo-' + Date.now().toString(36), name: name.value.trim() || autoName(), kind: cur, art: { ...a } };
+    async function defNow() { const a = artNow(), d = { id: 'geo-' + Date.now().toString(36), name: name.value.trim() || autoName(), kind: cur === 'deco' ? 'design' : cur, art: { ...a } };
       Object.assign(d.art, await F().defaults(d)); if (cur === 'corner') d.art.for = 'tl';
       if (!edited && cur === 'seg') d.art.u = [0, 0, UW, UH]; if (!edited && cur === 'corner') d.art.box = [0, 0, UH, UH];   // made pieces keep their exact band (not the ink’s edges): strip and corner rails line up
       d.art.gen = JSON.parse(JSON.stringify(cur === 'corner' ? { ...G.corner, seg: G.seg, dz: G.design } : g())); if (edited) d.art.gen.edited = true; if (a.usesSrc) d.art.gen.src = SRC; delete d.art.usesSrc; return d; }
     let ckT = 0; function check(a) { clearTimeout(ckT); ckT = setTimeout(async () => { const L = []; try { const d = await defNow(), rec = window.ABD_repo ? ABD_repo.record(d) : null;
         const n = (a.body.match(/<path\b/g) || []).length; L.push(['ok', `vector (SVG), ${n} shape${n === 1 ? '' : 's'}, ${(svgOf(a).length / 1024).toFixed(1)} KB`]);
-        if (rec && cur !== 'design') { const A = rec.ends ? rec.ends.a.length : 0, B = rec.ends ? rec.ends.b.length : 0; L.push(A && B ? ['ok', cur === 'seg' ? `${A} line${A === 1 ? '' : 's'} reach the start, ${B} the end: ready to merge at the joins (and the same slope both sides: smooth repeats)` : `${A} line${A === 1 ? '' : 's'} leave along one leg, ${B} along the other: they meet the strip’s rails`] : ['warn', cur === 'seg' ? 'no line runs end to end (separate shapes): it repeats fine, but nothing merges at the joins. Turn Rails on to link them' : 'no lines reach the legs: the corner won’t link to the strip (turn the strip’s Rails on)']); }
+        if (rec && cur !== 'design' && cur !== 'deco') { const A = rec.ends ? rec.ends.a.length : 0, B = rec.ends ? rec.ends.b.length : 0; L.push(A && B ? ['ok', cur === 'seg' ? `${A} line${A === 1 ? '' : 's'} reach the start, ${B} the end: ready to merge at the joins (and the same slope both sides: smooth repeats)` : `${A} line${A === 1 ? '' : 's'} leave along one leg, ${B} along the other: they meet the strip’s rails`] : ['warn', cur === 'seg' ? 'no line runs end to end (separate shapes): it repeats fine, but nothing merges at the joins. Turn Rails on to link them' : 'no lines reach the legs: the corner won’t link to the strip (turn the strip’s Rails on)']); }
         if (rec) L.push(['ok', `${rec.anchors.length} anchors, ${cur === 'seg' ? 'repeat unit' : 'margin box'} set`]);
       } catch (e) { L.push(['warn', 'check failed: ' + e.message]); } ck.replaceChildren(...L.map(([k, t]) => E('li', { class: k }, t))); }, 120); }
 
@@ -380,7 +493,7 @@
     const bg = E('div', { class: 'geo-bg' }), win = E('div', { class: 'geo', role: 'dialog', 'aria-label': 'Shape maker' });
     win.append(E('div', { class: 'geo-h' }, E('b', {}, 'Shape maker'), E('span', { class: 'geo-tip' }, 'border art from formulas: a strip, its matching corner and a centre piece'), E('span', { style: 'flex:1' }),
       E('button', { class: 'btn', type: 'button', title: 'Close (Esc); what you made is kept for next time', onclick: () => close() }, 'Close')),
-      E('div', { class: 'geo-b' }, E('div', { class: 'geo-l' }, tabs, srcRow, E('div', { style: 'display:flex;gap:6px' }, fam, col, fill), tip, sliders, E('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, tenB, surprise, reset), E('div', { style: 'display:flex;gap:6px;align-items:center' }, 'Name', name)),
+      E('div', { class: 'geo-b' }, E('div', { class: 'geo-l' }, tabs, srcRow, E('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, fam, col, fill, modeSel), tip, sliders, E('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, tenB, surprise, reset), E('div', { style: 'display:flex;gap:6px;align-items:center' }, 'Name', name)),
         E('div', { class: 'geo-r' }, big, small, ck, E('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, say, bEd, bPic, bAll, bSet))));
     const key = (e) => { if (e.key === 'Escape' && !document.querySelector('.vx-bg, .abd-vx')) { e.stopPropagation(); const ip = win.querySelector('.geo-ideas'); if (ip) { ip.remove(); return; } close(); } };
     bg.append(st, win); bg.onclick = (e) => { if (e.target === bg) close(); }; addEventListener('keydown', key, true); document.body.append(bg);
@@ -391,6 +504,8 @@
   if (window.ABD && ABD.addCmd) {
     ABD.addCmd('shape.make', { l: 'Shape maker', i: 'nodes', tip: 'Make border art from formulas: a strip (wave, zigzag, beads, chain, rope…), its matching corner and a centre piece (star, rosette, spirograph, snowflake…), ready to join', run: () => open() });
     if (ABD.addMenuItem) ABD.addMenuItem('Insert', 'shape.make');
+    ABD.addCmd('shape.deco', { l: 'Decoration', i: 'nodes', tip: 'Make decorations from geometry: snowflakes, Christmas trees, wreaths, baubles, candy canes, stars, bells, holly, gift boxes; in colour, black and white or one ink', run: () => open('deco') });
+    if (ABD.addMenuItem) ABD.addMenuItem('Insert', 'shape.deco');
     if (ABD.addGroup) try { ABD.addGroup('pieces', 'Make', ['shape.make']); } catch (e) { /* no Segments ribbon */ }
   }
   window.ABD_geo = { open, close, make, frameSvg, get W() { return W; } };
