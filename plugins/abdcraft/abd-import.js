@@ -79,14 +79,27 @@
     const mean = n ? s / n : 0, wrong = n ? (100 * bad) / n : 0; return { mean: Math.round(mean * 10) / 10, wrong: Math.round(wrong * 10) / 10, ok: mean <= 10 && wrong <= 4 };
   }
   const hrefOf = (art) => (art.body.match(/href="([^"]+)"/) || [])[1];
-  async function traceArt(art, force) {
+  // a small picture is scaled up first (doubling steps, high-quality smoothing) so the tracer has edges to follow
+  function upscaled(im, W, H, side = 1200) { let c = document.createElement('canvas'), w = W, h = H; c.width = w; c.height = h; c.getContext('2d').drawImage(im, 0, 0);
+    while (Math.max(w, h) < side) { const k = Math.min(2, side / Math.max(w, h)), n = document.createElement('canvas'); n.width = Math.round(w * k); n.height = Math.round(h * k); const g = n.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, n.width, n.height); c = n; w = n.width; h = n.height; }
+    return c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h); }
+  const ALL = ['icon', 'balanced', 'pixelExact', 'detail', 'maxDetail', 'lineArt', 'print', 'web', 'monoBlack', 'monoWhite', 'laser', 'vinyl'];
+  async function traceArt(art, force, onStep) {
     await rtLoad(); const im = await loadImg(hrefOf(art)), W = im.naturalWidth, H = im.naturalHeight, k = Math.min(1, 2048 / Math.max(W, H)), ref = pixelsOf(im, Math.max(1, Math.round(W * k)), Math.max(1, Math.round(H * k)));
-    const most = Math.max(160000, ref.width * ref.height * 10); let best = null, bestSvg = null;
-    for (const [profile, tr] of [['icon', 'edges'], ['balanced', 'edges'], ['pixelExact', 'edges'], ['icon', ''], ['balanced', '']]) {   // background dropped first; kept if that can’t match (a dark background)
-      let svg; try { svg = CRAFT_RASTERTRACE.traceImage(ref, { profile, settings: { transparent: tr } }).svg; } catch (e) { continue; } if (svg.length > most) continue;
-      const m = await svgMatch(svg, ref, !tr); if (m.ok) { const a = F().svgToArt(svg, uid()); return { art: a, match: m, profile, px: Math.max(W, H) }; } if (!best || m.mean < best.mean) { best = m; bestSvg = svg; }
+    const small = Math.max(W, H) < 1000, src = small ? upscaled(im, W, H) : ref;
+    // big pictures: the usual settings, first match wins. Small ones: scaled up, then every setting both ways, the closest match wins
+    const tries = small ? ALL.flatMap((p) => [[p, 'edges'], [p, '']]) : [['icon', 'edges'], ['balanced', 'edges'], ['pixelExact', 'edges'], ['icon', ''], ['balanced', '']];
+    const most = Math.max(160000, src.width * src.height * 10); let best = null, bestSvg = null, win = null, n = 0;
+    for (const [profile, tr] of tries) {
+      n++; if (onStep && small) onStep(n, tries.length); await new Promise((r) => setTimeout(r));
+      let svg; try { svg = CRAFT_RASTERTRACE.traceImage(src, { profile, settings: { transparent: tr, ...(small ? { upscale: 1 } : {}) } }).svg; } catch (e) { continue; } if (svg.length > most) continue;
+      const m = await svgMatch(svg, ref, !tr), score = m.mean + m.wrong * 2; m.profile = profile + (tr ? '' : ' (background kept)');
+      if (m.ok && small && m.mean < 3 && m.wrong < 1.5) return { art: F().svgToArt(svg, uid()), match: m, profile: m.profile, px: Math.max(W, H), up: small, tried: n };   // as good as it gets
+      if (m.ok) { if (!small) return { art: F().svgToArt(svg, uid()), match: m, profile, px: Math.max(W, H) }; if (!win || score < win.score) win = { svg, m, score }; }
+      if (!best || score < best.score) { best = { ...m, score }; bestSvg = svg; }
     }
-    return force && bestSvg ? { art: F().svgToArt(bestSvg, uid()), match: best, forced: true, px: Math.max(W, H) } : { art: null, match: best, px: Math.max(W, H) };
+    if (win) return { art: F().svgToArt(win.svg, uid()), match: win.m, profile: win.m.profile, px: Math.max(W, H), up: small, tried: tries.length };
+    return force && bestSvg ? { art: F().svgToArt(bestSvg, uid()), match: best, forced: true, px: Math.max(W, H), up: small } : { art: null, match: best, px: Math.max(W, H), up: small, tried: tries.length };
   }
   // ---------------------------------------------------------------- SLICE AND DICE: a sheet of separate pieces → one art each
   async function piecesOf(art) {   // boxes (art units) of the separate pieces; near-white counts as empty on pictures
@@ -140,14 +153,14 @@
       const parts = art.photo ? await cutPicture(art, boxes) : cutVector(art, boxes), empty = (q) => !q.photo && !/<(path|polygon|polyline|rect|circle|ellipse|line|text|image|use)\b/.test(q.body.replace(/<defs[\s\S]*?<\/defs>/g, ''));
       if (parts.some(empty)) return [await prepOne(it, art, { n: 0 })];   // its shapes can’t be told apart (one compound shape across pieces, or white only): kept whole
       const sheet = { id: uid(), it, n: parts.length }, out = [];
-      for (let i = 0; i < parts.length; i++) { if (!parts[i].photo && !parts[i].body.replace(/<defs[\s\S]*?<\/defs>/g, '').trim()) continue; out.push(await prepOne({ name: `${it.name} ${i + 1}`, note: it.note }, parts[i], { sheet, i })); }
+      for (let i = 0; i < parts.length; i++) { if (!parts[i].photo && !parts[i].body.replace(/<defs[\s\S]*?<\/defs>/g, '').trim()) continue; out.push(await prepOne({ name: `${it.name} ${i + 1}`, note: it.note }, parts[i], { sheet, i, onStep: opt.onStep })); }
       if (out.length) return out;
     }
-    return [await prepOne(it, art, { n: boxes.length })];
+    return [await prepOne(it, art, { n: boxes.length, onStep: opt.onStep })];
   }
   async function prepOne(it, art, x = {}) {
     let traced = null, kept = '', lowres = 0;
-    if (art.photo) { try { const t = await traceArt(art, x.force); if (t.px < 1000) lowres = t.px; if (t.art) { traced = t; art = t.art; } else kept = t.match ? `the trace was off by ${t.match.mean} (colour) and ${t.match.wrong} % (pixels)` : 'no trace'; } catch (e) { kept = e.message; } }
+    if (art.photo) { try { const t = await traceArt(art, x.force, x.onStep); if (t.px < 1000) lowres = t.px; if (t.art) { traced = t; art = t.art; } else kept = t.match ? `the trace was off by ${t.match.mean} (colour) and ${t.match.wrong} % (pixels)` : 'no trace'; } catch (e) { kept = e.message; } }
     const raw = art, g = await guess(art); let a = g.tall ? turnTall(art) : art, from = g.kind === 'corner' ? g.for || 'tl' : null;
     if (from && from !== 'tl') a = turnTo(a, from);
     const def = { id: uid(), kind: g.kind, name: it.name, imported: true, art: { vb: a.vb, css: a.css || '', body: a.body } };
@@ -157,13 +170,13 @@
   }
   // a small print of how it looks (its ink, 20 × 20, after turning): the same art in two files under two names is found by it
   async function printOf(d) { try { const a = d.art, r = d.kind === 'seg' ? a.u : a.box, N = 20, im = await loadImg(urlOf({ ...a, vb: r || a.vb })), p = pixelsOf(im, N, N).data, o = new Float32Array(N * N);
-    for (let i = 0; i < N * N; i++) o[i] = (p[i * 4 + 3] / 255) * Math.max(0.15, 1 - (p[i * 4] + p[i * 4 + 1] + p[i * 4 + 2]) / 765) * (Math.min(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]) > 238 ? 0 : 1); const b = new Float32Array(N * N); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let t = 0, n = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < N && Y < N) { t += o[Y * N + X]; n++; } } b[y * N + x] = t / n; } return { o: b, ar: r ? r[2] / r[3] : 1 }; } catch (e) { return null; } }
-  const same = (a, b) => { if (!a || !b || Math.abs(Math.log(a.ar / b.ar)) > 0.08) return false; let d = 0, t = 0; for (let i = 0; i < a.o.length; i++) { d += Math.abs(a.o[i] - b.o[i]); t += Math.max(a.o[i], b.o[i]); } return t > 0 && d / t < 0.22; };
+    for (let i = 0; i < N * N; i++) o[i] = (p[i * 4 + 3] / 255) * Math.max(0.15, 1 - (p[i * 4] + p[i * 4 + 1] + p[i * 4 + 2]) / 765) * (Math.min(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]) > 238 ? 0 : 1); const b = new Float32Array(N * N); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let t = 0, n = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < N && Y < N) { t += o[Y * N + X]; n++; } } b[y * N + x] = t / n; } const col = new Float32Array(N * N * 3); for (let i = 0; i < N * N; i++) { const al = p[i * 4 + 3] / 255; for (let k = 0; k < 3; k++) col[i * 3 + k] = p[i * 4 + k] * al + 255 * (1 - al); } return { o: b, col, ar: r ? r[2] / r[3] : 1 }; } catch (e) { return null; } }
+  const same = (a, b) => { if (!a || !b || Math.abs(Math.log(a.ar / b.ar)) > 0.08) return false; let d = 0, t = 0; for (let i = 0; i < a.o.length; i++) { d += Math.abs(a.o[i] - b.o[i]); t += Math.max(a.o[i], b.o[i]); } if (!(t > 0 && d / t < 0.22)) return false; let c = 0; const n = a.col.length / 3; for (let i = 0; i < n; i++) if ((Math.abs(a.col[i * 3] - b.col[i * 3]) + Math.abs(a.col[i * 3 + 1] - b.col[i * 3 + 1]) + Math.abs(a.col[i * 3 + 2] - b.col[i * 3 + 2])) / 3 > 30) c++; return c / n < 0.15; };   // same shapes and the same colours (another colourway is its own art)
   async function prep(it) { return (await prepAll(it, { split: false }))[0]; }
   function check(R) {   // the information: what's there and what will or won't work
     const d = R.def, L = [];
     if (R.traced && R.traced.forced) L.push(['warn', `traced to SVG by hand (the closest trace: colour off by ${R.traced.match.mean}, ${R.traced.match.wrong} % of pixels): check it`]);
-    else if (R.traced) L.push(['ok', `traced to SVG (matches the picture: colour off by ${R.traced.match.mean}, ${R.traced.match.wrong} % of pixels)`]);
+    else if (R.traced) L.push(['ok', `traced to SVG${R.traced.up ? `, scaled up first, best of ${R.traced.tried} settings: ${R.traced.match.profile}` : ''} (matches the picture: colour off by ${R.traced.match.mean}, ${R.traced.match.wrong} % of pixels)`]);
     if (R.lowres) L.push(['warn', `low resolution source (${R.lowres} px on its long side): find a bigger or vector copy for best quality`]);
     if (R.photo) L.push(['warn', `kept as a picture at full resolution, not SVG: ${R.kept || 'it could not be traced'}. Its lines can’t merge or be edited as shapes`]);
     if (R.from && R.from !== 'tl') L.push(['ok', `turned to a top-left corner (it was drawn for the ${NMF[R.from]})`]);
@@ -213,7 +226,11 @@
       return c;
     }
     function redraw(it) { const i = R.indexOf(it), old = list.children[i]; if (old) old.replaceWith(card(it)); count(); }
-    function count() { const n = R.filter((x) => !x.skip).length, k = (q) => R.filter((x) => !x.skip && x.def.kind === q).length; say.textContent = R.length ? `${n} to keep: ${k('seg')} strip${k('seg') === 1 ? '' : 's'}, ${k('corner')} corner${k('corner') === 1 ? '' : 's'}, ${k('design')} design${k('design') === 1 ? '' : 's'}${R.length > n ? `, ${R.length - n} skipped` : ''}.` : say.textContent; }
+    // Show: pick out the ones to review (small sources, pictures, traces, turned, skipped)
+    const SHOW = { all: ['Everything', () => true], small: ['Small sources (under 1000 px)', (x) => x.lowres], pic: ['Kept as pictures (no good trace)', (x) => x.photo], traced: ['Traced to SVG', (x) => x.traced], turned: ['Turned to top-left', (x) => x.from && x.from !== 'tl'], skip: ['Skipped (twins)', (x) => x.skip] };
+    const show = E('select', { title: 'Show only some of the cards, to review them', onchange: () => shown() }, ...Object.entries(SHOW).map(([v, [l]]) => E('option', { value: v }, l)));
+    function shown() { const f = SHOW[show.value][1]; let n = 0; R.forEach((x, i) => { const c = list.children[i]; if (!c) return; const on = !!f(x); c.style.display = on ? '' : 'none'; n += on; }); show.title = `Show only some of the cards, to review them (${n} shown)`; [...show.options].forEach((o) => { const g = SHOW[o.value]; o.textContent = g[0] + (o.value === 'all' ? '' : ` (${R.filter((x) => g[1](x)).length})`); }); }
+    function count() { queueMicrotask(shown); const n = R.filter((x) => !x.skip).length, k = (q) => R.filter((x) => !x.skip && x.def.kind === q).length; say.textContent = R.length ? `${n} to keep: ${k('seg')} strip${k('seg') === 1 ? '' : 's'}, ${k('corner')} corner${k('corner') === 1 ? '' : 's'}, ${k('design')} design${k('design') === 1 ? '' : 's'}${R.length > n ? `, ${R.length - n} skipped` : ''}.` : say.textContent; }
     async function add(items) {   // [{name, art|url}] or File[]
       const bad = []; let n = 0;
       const all = []; let dup = 0;
@@ -223,7 +240,7 @@
       { const seen = new Set(R.map((r) => r.def.name.trim().toLowerCase())); for (let i = all.length - 1; i >= 0; i--) { const g = all[i]; if (g.bad || g.fmt == null) continue; const k = g.name.trim().toLowerCase(); if (best.get(k) !== g || seen.has(k)) { all.splice(i, 1); dup++; } } }
       {
         for (const g of all) { if (g.bad) { bad.push(`${g.name}: ${g.bad}`); continue; } say.textContent = `Reading ${g.name}… (${++n})`;
-          try { for (const it of await prepAll(g)) { R.push(it); list.append(card(it)); } } catch (e) { bad.push(`${g.name}: ${e.message}`); } }
+          try { for (const it of await prepAll(g, { onStep: (k, m) => { say.textContent = `Reading ${g.name}: small, so scaled up and traced every way (${k} of ${m})…`; } })) { R.push(it); list.append(card(it)); } } catch (e) { bad.push(`${g.name}: ${e.message}`); } }
       }
       // the same art under another name (a PNG and an SVG of one border, a PDF page of it…): the best one stays, the others are skipped (tick them back in if wanted)
       let twins = 0; const keep = R.filter((x) => !x.skip && !x.twin);
@@ -274,7 +291,7 @@
     const b2 = E('button', { class: 'btn', title: 'Pictures of this design (My pictures) or built-in ones', onclick: (e) => pop(e.currentTarget, pics) }, '🖼 Pictures…');
     const b3 = E('button', { class: 'btn', title: 'Clip art from ClipArtCraft (the shared library)', onclick: (e) => pop(e.currentTarget, clips) }, '☁ ClipArtCraft…');
     win.append(E('div', { class: 'imb' }, E('b', {}, 'Import art'), b1, b2, b3, E('span', { style: 'flex:1' }), E('label', { class: 'imq', title: 'The new set’s name' }, 'Set ', setName), E('label', { class: 'imq', title: toCC.title, style: 'display:flex;gap:3px;align-items:center' }, toCC, 'also to ClipArtCraft'), save, E('button', { class: 'btn', title: 'Close (Esc); nothing is saved', onclick: close }, 'Close')),
-      E('div', { class: 'imb', style: 'border:0;padding:4px 12px' }, say), list);
+      E('div', { class: 'imb', style: 'border:0;padding:4px 12px' }, say, E('span', { style: 'flex:1' }), E('label', { class: 'imq', title: 'Show only some of the cards, to review them' }, 'Show ', show)), list);
     win.ondragover = (e) => { e.preventDefault(); win.classList.add('imdrop'); }; win.ondragleave = () => win.classList.remove('imdrop');
     win.ondrop = (e) => { e.preventDefault(); win.classList.remove('imdrop'); const f = [...(e.dataTransfer.files || [])]; if (f.length) add(f); };
     bg.append(st, win); bg.onclick = (e) => { if (e.target === bg) close(); }; addEventListener('keydown', key, true); document.body.append(bg);
