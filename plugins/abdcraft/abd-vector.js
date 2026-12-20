@@ -264,6 +264,17 @@
     let tool = 'v', V = null, sel = new Set(), selP = new Set(), selN = new Set(), PID = [], drag = null, pen = null, clip = null, space = false, dirty = false;
     let paint = { fill: '#1d2330', stroke: 'none', sw: 2 };
     const push = () => { undoS.push(JSON.stringify(doc)); if (undoS.length > 120) undoS.shift(); redoS.length = 0; dirty = true; };
+    // a picture part (pixels in the SVG) → vector shapes in its place: traced by the importer (ABD_import.trace), fitted to the picture's box and transform
+    async function tracePics(pics, btn) { if (btn) { btn.disabled = true; btn.textContent = 'Tracing… (big pictures take a while)'; }
+      try { let done = 0; for (const it of pics) { const d = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">${it.svg}</svg>`, 'image/svg+xml').querySelector('image'); if (!d) continue;
+          const r = await ABD_import.trace({ body: it.svg }, true, (k, n) => { if (btn) btn.textContent = `Tracing in high definition… (${k} of ${n})`; }, true); if (!r || !r.art) continue;
+          const x = +d.getAttribute('x') || 0, y = +d.getAttribute('y') || 0, w = +d.getAttribute('width') || 0, h = +d.getAttribute('height') || 0, [vx, vy, vw, vh] = r.art.vb, s = Math.min(w / vw, h / vh), ox = x + (w - vw * s) / 2, oy = y + (h - vh * s) / 2;
+          const got = readArt({ vb: VB, css: r.art.css || '', body: `<g transform="matrix(${it.m.join(' ')})"><g transform="translate(${ox} ${oy}) scale(${s}) translate(${-vx} ${-vy})">${r.art.body}</g></g>` });
+          if (!got.items.length) continue; if (!done) push(); const i = doc.items.indexOf(it); if (i < 0) continue;
+          doc.items.splice(i, 1, { t: 'g', kids: got.items, name: 'Traced picture' }); doc.defs = (doc.defs || '') + got.defs; doc.kept = Math.max(0, (doc.kept || 0) - 1 + (got.kept || 0)); done++;
+          if (btn) btn.title = `Traced: ${r.profile || 'best match'}, colour difference ${r.match ? r.match.mean : '?'}`; }
+        sel.clear(); selP.clear(); selN.clear(); draw(); if (!done && btn) { btn.disabled = false; btn.textContent = 'Trace into vector shapes (it didn’t work: try again)'; } }
+      catch (e) { if (btn) { btn.disabled = false; btn.textContent = 'Trace failed: ' + (e.message || e); } } }
     const restore = (s) => { doc = JSON.parse(s); sel.clear(); selP.clear(); selN.clear(); draw(); };
     const undo = () => { if (!undoS.length) return; redoS.push(JSON.stringify(doc)); restore(undoS.pop()); };
     const redo = () => { if (!redoS.length) return; undoS.push(JSON.stringify(doc)); restore(redoS.pop()); };
@@ -602,7 +613,10 @@
         const gp = E('input', { type: 'number', min: 0, max: 10, step: 0.1, value: gapPct, title: 'Shapes closer than this (in % of the sheet) count as one piece', style: 'width:52px' }); gp.onchange = () => { gapPct = Math.max(0, +gp.value || 0); };
         right.append(H('A sheet of many pieces'), row(sb('Separate into pieces', 'Split the sheet into its pieces: shapes that touch (within the gap) become one piece, in reading order', separate), 'gap %', gp),
           row(sb('Make an import set…', 'Separate (if not yet), guess what each piece is (segment, corner, design), check them, and save them all as one set of your own', startSet))); }
-      if (doc.kept) right.append(E('div', { style: 'color:#92400e;background:#fffbeb;border-radius:5px;padding:4px 6px' }, `${doc.kept} part${doc.kept === 1 ? '' : 's'} (text, pictures, clipped groups) kept whole: they move, size and turn, but their points can’t be edited yet.`));
+      if (doc.kept) { const pics = doc.items.filter((it) => it.t === 'raw' && /^<image\b/.test(it.svg));
+        const note = E('div', { style: 'color:#92400e;background:#fffbeb;border-radius:5px;padding:4px 6px' }, `${doc.kept} part${doc.kept === 1 ? '' : 's'} (text, pictures, clipped groups) kept whole: they move, size and turn, but their points can’t be edited.` + (pics.length ? ' A picture is pixels inside the SVG: trace it into vector shapes to edit it with the pen, points, fill and stroke.' : ''));
+        if (pics.length && window.ABD_import && ABD_import.trace) { const tb = sb('Trace into vector shapes', 'Turn the picture into real vector shapes (paths with fills) where it sits, so every vector tool works on it. Undo brings the picture back.', () => tracePics(pics, tb)); note.append(E('div', { style: 'margin-top:4px' }, tb)); }
+        right.append(note); }
       // layers: top first
       right.append(H(`Layers (${doc.items.length})`));
       const list = E('div', { style: 'display:flex;flex-direction:column;gap:1px' });

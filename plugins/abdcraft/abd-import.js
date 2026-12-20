@@ -85,16 +85,18 @@
     while (Math.max(w, h) < side) { const k = Math.min(2, side / Math.max(w, h)), n = document.createElement('canvas'); n.width = Math.round(w * k); n.height = Math.round(h * k); const g = n.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, n.width, n.height); c = n; w = n.width; h = n.height; }
     return c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h); }
   const ALL = ['icon', 'balanced', 'pixelExact', 'detail', 'maxDetail', 'lineArt', 'print', 'web', 'monoBlack', 'monoWhite', 'laser', 'vinyl'];
-  async function traceArt(art, force, onStep) {
-    await rtLoad(); const im = await loadImg(hrefOf(art)), W = im.naturalWidth, H = im.naturalHeight, k = Math.min(1, 2048 / Math.max(W, H)), ref = pixelsOf(im, Math.max(1, Math.round(W * k)), Math.max(1, Math.round(H * k)));
-    const small = Math.max(W, H) < 1000, src = small ? upscaled(im, W, H) : ref;
+  // hd: a photo or detailed picture: the most detailed settings at up to 3000 px, and the CLOSEST match wins (not the first good one); no size limit
+  async function traceArt(art, force, onStep, hd) {
+    await rtLoad(); const im = await loadImg(hrefOf(art)), W = im.naturalWidth, H = im.naturalHeight, k = Math.min(1, (hd ? 3000 : 2048) / Math.max(W, H)), ref = pixelsOf(im, Math.max(1, Math.round(W * k)), Math.max(1, Math.round(H * k)));
+    const small = Math.max(W, H) < 1000, src = small ? upscaled(im, W, H, hd ? 2400 : 1200) : ref;
     // big pictures: the usual settings, first match wins. Small ones: scaled up, then every setting both ways, the closest match wins
-    const tries = small ? ALL.flatMap((p) => [[p, 'edges'], [p, '']]) : [['icon', 'edges'], ['balanced', 'edges'], ['pixelExact', 'edges'], ['icon', ''], ['balanced', '']];
-    const most = Math.max(160000, src.width * src.height * 10); let best = null, bestSvg = null, win = null, n = 0;
+    const tries = hd ? [['maxDetail', 'edges'], ['pixelExact', 'edges'], ['detail', 'edges'], ['maxDetail', '']] : small ? ALL.flatMap((p) => [[p, 'edges'], [p, '']]) : [['icon', 'edges'], ['balanced', 'edges'], ['pixelExact', 'edges'], ['icon', ''], ['balanced', '']];
+    const most = hd ? Infinity : Math.max(160000, src.width * src.height * 10); let best = null, bestSvg = null, win = null, n = 0;
     for (const [profile, tr] of tries) {
-      n++; if (onStep && small) onStep(n, tries.length); await new Promise((r) => setTimeout(r));
+      n++; if (onStep && (small || hd)) onStep(n, tries.length); await new Promise((r) => setTimeout(r));
       let svg; try { svg = CRAFT_RASTERTRACE.traceImage(src, { profile, settings: { transparent: tr, ...(small ? { upscale: 1 } : {}) } }).svg; } catch (e) { continue; } if (svg.length > most) continue;
       const m = await svgMatch(svg, ref, !tr), score = m.mean + m.wrong * 2; m.profile = profile + (tr ? '' : ' (background kept)');
+      if (hd) { if (!win || score < win.score) win = { svg, m, score }; if (!best || score < best.score) { best = { ...m, score }; bestSvg = svg; } continue; }
       if (m.ok && small && m.mean < 3 && m.wrong < 1.5) return { art: F().svgToArt(svg, uid()), match: m, profile: m.profile, px: Math.max(W, H), up: small, tried: n };   // as good as it gets
       if (m.ok) { if (!small) return { art: F().svgToArt(svg, uid()), match: m, profile, px: Math.max(W, H) }; if (!win || score < win.score) win = { svg, m, score }; }
       if (!best || score < best.score) { best = { ...m, score }; bestSvg = svg; }
@@ -313,5 +315,5 @@
     if (ABD.addMenuItem) ABD.addMenuItem('Insert', 'art.import');
     if (ABD.addGroup) try { ABD.addGroup('pieces', 'Import', ['art.import']); } catch (e) { /* no Segments ribbon */ }
   }
-  window.ABD_import = { open, add: (f) => open(f), fromPicture, get items() { return W ? W.R : []; }, same };
+  window.ABD_import = { trace: (art, force, onStep, hd) => traceArt(art, force, onStep, hd), open, add: (f) => open(f), fromPicture, get items() { return W ? W.R : []; }, same };
 })();
