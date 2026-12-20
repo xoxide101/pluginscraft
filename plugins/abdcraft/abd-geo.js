@@ -365,6 +365,7 @@
       .geo-tabs{display:flex;gap:2px;background:#eef0f6;border-radius:7px;padding:2px}.geo-tabs button{flex:1;border:0;background:none;padding:6px;border-radius:5px;cursor:pointer;font:600 12px system-ui}.geo-tabs button.on{background:#7c3aed;color:#fff}
       .geo-s{display:grid;grid-template-columns:96px 1fr 44px;gap:6px;align-items:center}.geo-s input{width:100%}.geo-s b{font-weight:500;color:#6b7280;text-align:right;font-size:12px}
       .geo-pv{background:#fff;border:1px solid #e3e6ee;border-radius:8px;display:flex;align-items:center;justify-content:center;padding:8px}.geo-pv svg{max-width:100%;max-height:100%}
+      .geo-info{border-collapse:collapse;font-size:12px;width:100%}.geo-info th{text-align:left;color:#6b7280;font-weight:600;padding:3px 10px 3px 0;vertical-align:top;white-space:nowrap}.geo-info td{padding:3px 0;word-break:break-all}.geo-info code{font:11px Consolas,monospace;color:#5b21b6}
       .geo-ck{font-size:12px;color:#374151;margin:0;padding-left:16px}.geo-ck .ok::marker{content:'✓ ';color:#059669}.geo-ck .warn::marker{content:'! ';color:#d97706}
       .geo .btn{height:28px;padding:0 10px;border:1px solid #cbd2e1;border-radius:6px;background:#fff;cursor:pointer;font:13px system-ui}.geo .btn:hover{border-color:#7c3aed}.geo .pri{background:#7c3aed;color:#fff;border-color:#7c3aed}
       .geo select,.geo input[type=text]{height:28px;border:1px solid #cbd2e1;border-radius:6px;padding:0 6px;font:13px system-ui}.geo-tip{font-size:12px;color:#6b7280}`);
@@ -401,6 +402,17 @@
       win.style.position = 'relative'; win.append(pop); fill(); q.focus();
     }
     const big = E('div', { class: 'geo-pv', style: 'height:230px', title: 'The piece (a strip shows three repeats; the dashed lines are where one repeat ends)' }), small = E('div', { class: 'geo-pv', style: 'flex:1;min-height:200px', title: 'A whole little frame: the strip on four sides, the corner at each bend, the centre piece in the middle' });
+    let pvTab = 'view', infoN = 0; const pvTabs = E('div', { role: 'tablist', style: 'display:flex;gap:4px;margin:-2px 0 -6px' }), pvB = (k, t) => E('button', { type: 'button', role: 'tab', class: 'btn', 'data-pv': k, title: t, style: 'padding:2px 10px;font-size:12px', onclick: () => { pvTab = k; paint(); } });
+    const pvView = pvB('view', 'The decoration in each style, or a whole little frame for strips, corners and centre pieces'), pvInfo = pvB('info', 'What is on screen: its shape, seed and settings, its Recipe ID and Art ID (SHA-256) and its recipe code to make it again exactly'); pvInfo.textContent = 'ℹ Info'; pvTabs.append(pvView, pvInfo);
+    async function infoOf() {   // the fingerprint of the piece on screen, the same as Kept and the sheets show
+      const G2 = window.ABD_gen; if (!G2) return '<p>The Generate part is missing.</p>'; let gen, a;
+      if (cur === 'deco') { gen = { kind: 'deco', ...JSON.parse(JSON.stringify(g())) }; delete gen.name; a = edited || make({ kind: 'deco', ...g() }); } else { const d = await defNow(); gen = d.art.gen; a = d.art; }
+      if (edited) gen.edited = true; const k = G2.idsOf({ gen, css: a.css || '', body: a.body }), code = cur === 'deco' && !edited ? G2.codeOf(gen) : '';
+      const sl = settingsOf(cur, gen.fam).map((s) => [s[1], (gen.v || {})[s[0]] || 0]), esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+      const row = (l, v, copy) => `<tr><th>${l}</th><td>${copy ? `<code>${esc(v)}</code> <button class="btn" data-copy="${esc(v)}" title="Copy it" style="padding:0 6px;font-size:11px">Copy</button>` : esc(v)}</td></tr>`;
+      return `<table class="geo-info">${row('Shape', (FAM[cur][gen.fam] || {}).l || gen.fam)}${cur === 'deco' ? row('Seed', gen.seed ? gen.seed : 'none (Mix only)') + row('Look', gen.mode && gen.mode !== 'colour' ? { bw: 'Black and white', one: 'One ink' }[gen.mode] || gen.mode : 'Colour, ' + ({ flat: 'Flat', inked: 'Inked', shaded: 'Shaded', real: 'Realistic' }[gen.look || 'shaded'])) : ''}${edited ? row('Edited', 'by hand (the recipe makes the version before the hand edits)') : ''}
+        ${row('Recipe ID', k.rid, 1)}${row('Art ID', k.aid, 1)}${code ? row('Recipe code', code, 1) : ''}${row('Settings', sl.filter(([, v]) => v).map(([l, v]) => `${l} ${v > 0 ? '+' : ''}${v}`).join(' · ') || 'all normal (0)')}</table>
+        <p class="geo-tip">The Recipe ID says how it is made, the Art ID is this exact picture. The recipe code is the recipe itself: Generate › All kept… › Make again… draws it again exactly.</p>`; }
     const ck = E('ul', { class: 'geo-ck' }), say = E('span', { class: 'geo-tip', style: 'flex:1' });
     const tabB = {}; ['seg', 'corner', 'design', 'deco'].forEach((k) => { tabB[k] = E('button', { type: 'button', role: 'tab', title: { seg: 'A strip: one repeat unit, laid along the border', corner: 'The corner that matches the strip: its rails turned round the bend', design: 'A centre piece or accent (spots, the bend of a corner, the middle)', deco: 'Decorations: snowflakes, trees, wreaths, baubles, candy canes… in colour, black and white or one ink' }[k], onclick: () => { cur = k; edited = null; build(); } }, NICE[k]); tabs.append(tabB[k]); });
     const g = () => G[cur];
@@ -442,9 +454,13 @@
     const reset = E('button', { class: 'btn', type: 'button', title: 'Every slider back to 0 (normal)', onclick: () => { g().v = {}; edited = null; build(); } }, '↺ Normal');
     // TEN IDEAS: 10 shapes of this kind side by side to pick from. Click one to use it; ＋ Keep puts it in your set; ≈ More like this
     // makes 10 close to that one (the same family, the sliders nudged). Ten more: 10 new ones; ‹ Back: the 10 before
-    let ideaHist = [];
+    let ideaHist = [], IDN = +(localStorage.getItem('abdcraft-ideas-n') || 10) || 10;   // how many ideas at once (chosen in the ideas window)
+    const IDNS = [5, 10, 15, 20, 25, 50, 100];
     const SKIPV = ['w', 'ri'];
-    function freshIdea(r, base) { const fam0 = base ? base.fam : cur !== 'corner' && r() < 0.85 ? Object.keys(FAM[cur])[Math.floor(r() * Object.keys(FAM[cur]).length)] : g().fam, v = {};
+    function freshIdea(r, base) { if (cur === 'deco') {   // decorations: the same shape (a snowflake stays a snowflake): its own seeds, the settings around the ones on screen
+        const near = base || g(), v = {}; settingsOf(cur, near.fam).forEach((s) => { const k = s[0], b = (near.v || {})[k] || 0; v[k] = SKIPV.includes(k) ? b : Math.max(-100, Math.min(100, Math.round(b + (r() * 2 - 1) * (base ? 25 : 45)))); });
+        return { ...g(), ...near, v, seed: 1 + Math.floor(r() * 999999), name: '' }; }
+      const fam0 = base ? base.fam : cur !== 'corner' && r() < 0.85 ? Object.keys(FAM[cur])[Math.floor(r() * Object.keys(FAM[cur]).length)] : g().fam, v = {};
       settingsOf(cur, fam0).forEach((s) => { const k = s[0], b = base ? (base.v || {})[k] || 0 : 0; if (SKIPV.includes(k)) { v[k] = base ? b : Math.round((r() * 2 - 1) * 35); return; } v[k] = Math.max(-100, Math.min(100, Math.round(base ? b + (r() * 2 - 1) * 32 : (r() * 2 - 1) * 85))); });
       return { ...g(), fam: fam0, v, fill: cur === 'corner' ? g().fill : base ? (r() < 0.12 ? !base.fill : !!base.fill) : r() < 0.3, name: '' }; }
     const ideaArt = (c) => make(cur === 'corner' ? { ...c, seg: G.seg, dz: G.design } : c);
@@ -452,7 +468,7 @@
       : `<svg viewBox="${a.vb.map((x, i) => (i < 2 ? x - 4 : x + 8)).join(' ')}" style="width:100%;height:100%"><rect x="${a.vb[0] - 4}" y="${a.vb[1] - 4}" width="${a.vb[2] + 8}" height="${a.vb[3] + 8}" fill="#fff"/>${a.css ? `<style>${a.css}</style>` : ''}${a.body}</svg>`);
     function ideas(base) {
       const old = win.querySelector('.geo-ideas'); if (old) old.remove();
-      const r = rnd(Date.now() % 2147483646), list = Array.from({ length: 10 }, (_, i) => (i === 0 && base ? JSON.parse(JSON.stringify(base)) : freshIdea(r, base)));
+      const r = rnd(Date.now() % 2147483646), list = Array.from({ length: IDN }, (_, i) => (i === 0 && base ? JSON.parse(JSON.stringify(base)) : freshIdea(r, base)));
       if (base) list.base = true; ideaHist.push(list); show(list); }
     function show(list) {
       const old = win.querySelector('.geo-ideas'); if (old) old.remove();
@@ -460,26 +476,43 @@
       list.forEach((c, i) => { let a; try { a = ideaArt(c); } catch (e) { return; }
         const nm = FAM[cur][c.fam] ? FAM[cur][c.fam].l.replace(/ \(.*/, '') : c.fam;
         const use = () => { G[cur] = JSON.parse(JSON.stringify(c)); edited = null; pop.remove(); build(); say.textContent = `Using idea ${i + 1} (${nm}): change it with the sliders, then ＋ Add to my set.`; };
-        const keepIt = async (ev) => { ev.stopPropagation(); const was = G[cur], wn = name.value; G[cur] = JSON.parse(JSON.stringify(c)); name.value = ''; try { await toSet(); } finally { G[cur] = was; name.value = wn; } ev.target.textContent = '✓ Kept'; ev.target.disabled = true; };
+        const keepIt = async (ev) => { ev.stopPropagation(); await toKept(c, ev.target); };
         grid.append(E('div', { class: 'geo-idea', title: `Idea ${i + 1}: ${nm}${i === 0 && list.base ? ' (the one you liked)' : ''}. Click: use it`, onclick: use, style: 'border:1px solid #e3e6ee;border-radius:8px;padding:5px;cursor:pointer;display:flex;flex-direction:column;gap:4px;background:#fff' },
-          E('div', { style: `height:${cur === 'seg' ? 70 : 120}px;background:#fafbfc;border-radius:4px;overflow:hidden` }), E('div', { style: 'display:flex;gap:4px;align-items:center;font-size:11px' }, E('span', { style: 'flex:1;color:#4b5366' }, `${i + 1}. ${nm}`),
-            E('button', { class: 'btn', type: 'button', title: 'Keep this one: into your set “Made shapes” (★ in the art packs), without changing what you have here', style: 'padding:1px 6px;font-size:11px', onclick: keepIt }, '＋ Keep'),
-            E('button', { class: 'btn', type: 'button', title: '10 more like this one: the same family, the settings nudged a little', style: 'padding:1px 6px;font-size:11px', onclick: (ev) => { ev.stopPropagation(); ideas(c); } }, '≈ More like this'))));
+          E('div', { style: `height:${cur === 'seg' ? 70 : 120}px;background:#fafbfc;border-radius:4px;overflow:hidden` }), E('div', { style: 'display:flex;gap:4px;align-items:center;font-size:11px;flex-wrap:wrap' }, E('span', { title: 'Its number here and its seed (the same seed with the same settings makes it again exactly)', style: 'flex:1 1 100%;color:#4b5366;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0' }, `${i + 1}${cur === 'deco' && c.seed ? ' · seed ' + c.seed : '. ' + nm}`),
+            E('button', { class: 'btn', type: 'button', title: 'Add this one to the Kept list (Generate › All kept…): look at it there with the others, pick, make a sheet or a pack', style: 'padding:1px 6px;font-size:11px;white-space:nowrap', 'data-kp': i, onclick: keepIt }, '＋ Kept'),
+            E('button', { class: 'btn', type: 'button', title: 'More like this one (as many as chosen above): the same family, the settings nudged a little', style: 'padding:1px 6px;font-size:11px;white-space:nowrap', onclick: (ev) => { ev.stopPropagation(); ideas(c); } }, '≈ Like this'))));
         grid.lastChild.firstChild.innerHTML = ideaSvg(a); });
-      const pop = E('div', { class: 'geo-pop geo-ideas', role: 'dialog', 'aria-label': 'Ten ideas', style: 'position:absolute;left:12px;right:12px;top:52px;bottom:12px;background:#f6f7fb;border:1px solid #cbd2e1;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:10px;z-index:5;display:flex;flex-direction:column;gap:8px' },
-        E('div', { style: 'display:flex;gap:6px;align-items:center' }, E('b', {}, `Ten ideas: ${NICE[cur].toLowerCase()}`), E('span', { class: 'geo-tip', style: 'flex:1' }, 'Click one to use it · ＋ Keep puts it in your set · ≈ More like this makes 10 close to it'),
-          E('button', { class: 'btn', type: 'button', title: 'The 10 ideas before these', disabled: ideaHist.length < 2 || null, onclick: () => { ideaHist.pop(); show(ideaHist[ideaHist.length - 1]); } }, '‹ Back'),
-          E('button', { class: 'btn', type: 'button', title: '10 new ideas', onclick: () => ideas() }, '🎲 Ten more'),
+      const pop = E('div', { class: 'geo-pop geo-ideas', role: 'dialog', 'aria-label': 'Ideas', style: 'position:absolute;left:12px;right:12px;top:52px;bottom:12px;background:#f6f7fb;border:1px solid #cbd2e1;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:10px;z-index:5;display:flex;flex-direction:column;gap:8px' },
+        E('div', { style: 'display:flex;gap:6px;align-items:center' }, E('b', {}, `Ideas: ${cur === 'deco' ? (FAM.deco[g().fam] || {}).l || 'decoration' : NICE[cur].toLowerCase()}`), E('label', { title: 'How many ideas at once (also for More like this)', style: 'display:flex;gap:4px;align-items:center;font-size:12px' }, 'How many', E('select', { onchange: (e) => { IDN = +e.target.value; try { localStorage.setItem('abdcraft-ideas-n', IDN); } catch (er) { /* private mode */ } ideas(list.base ? list[0] : undefined); } }, ...IDNS.map((n) => E('option', { value: n, selected: n === IDN || null }, n)))),
+          E('span', { class: 'geo-tip', style: 'flex:1' }, 'Click one to use it · ＋ Kept adds it to the Kept list · ≈ More like this makes more close to it'),
+          E('button', { class: 'btn', type: 'button', title: 'Add every idea shown here to the Kept list', onclick: async (ev) => { for (const b of grid.querySelectorAll('[data-kp]')) if (!b.disabled) await toKept(list[+b.dataset.kp], b); ev.target.textContent = '✓ All kept'; } }, '＋ All to Kept'),
+          E('button', { class: 'btn', type: 'button', title: 'The ideas before these', disabled: ideaHist.length < 2 || null, onclick: () => { ideaHist.pop(); show(ideaHist[ideaHist.length - 1]); } }, '‹ Back'),
+          E('button', { class: 'btn', type: 'button', title: 'New ideas (as many as chosen)', onclick: () => ideas() }, '🎲 More ideas'),
           E('button', { class: 'btn', type: 'button', title: 'Close the ideas (what you have stays as it is)', onclick: () => pop.remove() }, 'Close')), grid);
       win.style.position = 'relative'; win.append(pop); }
-    const tenB = E('button', { class: 'btn', type: 'button', title: 'Ten ideas of this kind side by side: pick one, keep the ones you like, or ask for more like one', onclick: () => { ideaHist = []; ideas(); } }, '🎲 Ten ideas');
+    const tenB = E('button', { class: 'btn', type: 'button', title: 'Ideas of this kind side by side (choose how many in the window): pick one, add the ones you like to the Kept list, or ask for more like one', onclick: () => { ideaHist = []; ideas(); } }, '🎲 Ideas');
+    // ＋ Kept: into the Kept list (Generate › All kept…) on purpose, even untouched, to look at, choose from and put on sheets
+    async function toKept(c, btn) { if (!window.ABD_gen) { say.textContent = 'The Generate part is missing.'; return; }
+      if (cur === 'deco') await ABD_gen.keep(JSON.parse(JSON.stringify({ ...c, kind: undefined })), true);
+      else { const was = G[cur], wasE = edited, wn = name.value; if (c !== was) { G[cur] = JSON.parse(JSON.stringify(c)); edited = null; name.value = ''; } try { await ABD_gen.keepDef(await defNow(), true); } finally { G[cur] = was; edited = wasE; name.value = wn; } }
+      if (btn) { btn.textContent = '✓ Kept'; btn.disabled = true; } else say.textContent = `✓ In the Kept list (${ABD_gen.kept.length}): Generate › All kept… to look, pick and make a sheet.`; }
 
     function artNow() { const t = cur, gg = t === 'corner' ? { ...G.corner, seg: G.seg, dz: G.design } : g(); return edited || make(gg); }
     function paint() {
       const a = artNow(), cor = make({ ...G.corner, seg: G.seg, dz: G.design }), seg = cur === 'seg' && edited ? edited : make(G.seg), dz = cur === 'design' && edited ? edited : cur === 'deco' ? a : make(G.design);
       if (cur === 'seg') { big.innerHTML = `<svg viewBox="-4 -4 ${UW * 3 + 8} ${UH + 8}" style="width:100%;height:100%"><rect x="-4" y="-4" width="${UW * 3 + 8}" height="${UH + 8}" fill="#fff"/>${[0, 1, 2].map((i) => `<g transform="translate(${i * UW} 0)">${a.body}</g>`).join('')}<path d="M${UW} 0V${UH}M${UW * 2} 0V${UH}" stroke="#14b8a6" stroke-width="1" stroke-dasharray="4 4"/><rect width="${UW * 3}" height="${UH}" fill="none" stroke="#cbd2e1" stroke-dasharray="3 3"/></svg>`; }
       else big.innerHTML = `<svg viewBox="${cur === 'corner' ? '-6 -6 112 112' : '-6 -6 212 212'}" style="height:100%"><rect x="-6" y="-6" width="${cur === 'corner' ? 112 : 212}" height="${cur === 'corner' ? 112 : 212}" fill="#fff"/>${a.body}<rect width="${a.vb[2]}" height="${a.vb[3]}" fill="none" stroke="#cbd2e1" stroke-dasharray="3 3"/></svg>`;
-      small.innerHTML = frameSvg(cur === 'corner' && edited ? make(G.seg) : seg, cur === 'corner' && edited ? edited : cor, dz);
+      pvView.textContent = cur === 'deco' ? 'Styles' : 'Frame'; pvTabs.querySelectorAll('[data-pv]').forEach((b) => { const on = b.dataset.pv === pvTab; b.setAttribute('aria-selected', on); b.style.background = on ? '#ede9fe' : ''; b.style.borderColor = on ? '#7c3aed' : ''; });
+      if (pvTab === 'info') { small.onclick = (e) => { const c = e.target.closest('[data-copy]'); if (c && navigator.clipboard) navigator.clipboard.writeText(c.dataset.copy).then(() => { c.textContent = '✓'; }, () => {}); }; small.title = ''; const my = ++infoN; infoOf().then((h) => { if (my === infoN && pvTab === 'info') small.innerHTML = `<div style="padding:8px 12px;overflow:auto;height:100%;box-sizing:border-box">${h}</div>`; }).catch((e) => { small.textContent = 'Info failed: ' + e.message; }); }
+      else if (cur === 'deco') {   // a decoration has no frame: show it in each style instead (click one to use it)
+        const gg = g(), now = gg.mode === 'colour' || !gg.mode ? 'c-' + (gg.look || 'shaded') : 'm-' + gg.mode;
+        small.title = 'This decoration in each style: click one to use it';
+        small.innerHTML = `<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;height:100%;padding:8px;box-sizing:border-box">${[['c-flat', 'Flat'], ['c-inked', 'Inked'], ['c-shaded', 'Shaded'], ['c-real', 'Realistic'], ['m-bw', 'Black and white']].map(([k, l]) => {
+          let b; try { b = edited ? a : make({ ...gg, mode: k[0] === 'm' ? k.slice(2) : 'colour', look: k[0] === 'c' ? k.slice(2) : gg.look }); } catch (e) { return ''; }
+          return `<div data-sty="${k}" style="cursor:pointer;display:flex;flex-direction:column;border:1px solid ${k === now ? '#7c3aed' : '#e3e6ee'};box-shadow:${k === now ? '0 0 0 2px #ede9fe' : 'none'};border-radius:8px;background:#fff;padding:4px;min-height:0"><svg viewBox="${b.vb.map((x, i) => (i < 2 ? x - 4 : x + 8)).join(' ')}" style="flex:1;min-height:0;width:100%">${b.css ? `<style>${b.css}</style>` : ''}${b.body}</svg><span style="font:11px system-ui;color:${k === now ? '#5b21b6' : '#555'};text-align:center">${l}</span></div>`; }).join('')}</div>`;
+        small.onclick = (e) => { const c = e.target.closest('[data-sty]'); if (!c) return; const k = c.dataset.sty; if (k[0] === 'm') g().mode = k.slice(2); else { g().mode = 'colour'; g().look = k.slice(2); } edited = null; build(); }; }
+      else { small.onclick = null; small.title = 'A whole little frame: the strip on four sides, the corner and the centre piece'; small.innerHTML = frameSvg(cur === 'corner' && edited ? make(G.seg) : seg, cur === 'corner' && edited ? edited : cor, dz); }
+      bAll.style.display = cur === 'deco' ? 'none' : '';
       tip.textContent = FAM[cur][g().fam].tip + (edited ? ' · edited by hand: moving a slider starts again from the formula' : '');
       check(a);
       keep({ ...G, at: cur, ...(SRC !== LEAF && SRC.body.length < 200000 ? { src: SRC } : {}) });
@@ -507,6 +540,7 @@
     async function toPics() { const a = artNow(); snap(); S.own = { ...(S.own || {}), ['my-' + Date.now().toString(36)]: [name.value.trim() || autoName(), 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgOf(a))] }; if (typeof refresh === 'function') refresh(); say.textContent = '✓ Added to My pictures (place it on the page or flow it along the border).'; }
     async function toEditor() { const d = await defNow(); if (!window.ABD_vector) { say.textContent = 'The editor is missing.'; return; } ABD_vector.open(d, (art) => { edited = { vb: art.vb || d.art.vb, css: art.css || '', body: art.body }; paint(); }); }
     const bSet = E('button', { class: 'btn pri', type: 'button', title: 'Add it to your set “Made shapes” (★ in the art packs): use it on any border like other art', onclick: () => toSet() }, '＋ Add to my set');
+    const bKept = E('button', { class: 'btn', type: 'button', title: 'Add it to the Kept list now (Generate › All kept…): look at it with the others, pick, make a sheet or a pack', onclick: () => toKept(cur === 'deco' ? g() : G[cur]) }, '＋ Kept list');
     const bAll = E('button', { class: 'btn', type: 'button', title: 'Add the strip, its corner and the centre piece together: a matching family in your set “Made shapes”', onclick: () => toSetAll() }, '＋ Add all three');
     const bPic = E('button', { class: 'btn', type: 'button', title: 'Add it to My pictures, to place on the page or flow along the border', onclick: toPics }, '＋ My pictures');
     const bEd = E('button', { class: 'btn', type: 'button', title: 'Change it by hand in the editor (its points and shapes)', onclick: toEditor }, '✎ Edit');
@@ -514,7 +548,7 @@
     win.append(E('div', { class: 'geo-h' }, E('b', {}, 'Shape maker'), E('span', { class: 'geo-tip' }, 'border art from formulas: a strip, its matching corner and a centre piece'), E('span', { style: 'flex:1' }),
       E('button', { class: 'btn', type: 'button', title: 'Close (Esc); what you made is kept for next time', onclick: () => close() }, 'Close')),
       E('div', { class: 'geo-b' }, E('div', { class: 'geo-l' }, tabs, srcRow, E('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, fam, col, fill, modeSel, lookSel), tip, sliders, partsBox, E('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, tenB, surprise, reset), E('div', { style: 'display:flex;gap:6px;align-items:center' }, 'Name', name)),
-        E('div', { class: 'geo-r' }, big, small, ck, E('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, say, bEd, bPic, bAll, ...(opts.update ? [E('button', { class: 'btn pri', type: 'button', title: 'Put the change back into the piece you opened (it keeps its name and place)', onclick: async () => { const d = await defNow(); opts.update(d); say.textContent = '✓ Updated.'; } }, '✓ Update it')] : []), bSet))));
+        E('div', { class: 'geo-r' }, big, pvTabs, small, ck, E('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, say, bEd, bKept, bPic, bAll, ...(opts.update ? [E('button', { class: 'btn pri', type: 'button', title: 'Put the change back into the piece you opened (it keeps its name and place)', onclick: async () => { const d = await defNow(); opts.update(d); say.textContent = '✓ Updated.'; } }, '✓ Update it')] : []), bSet))));
     const key = (e) => { if (e.key === 'Escape' && !document.querySelector('.vx-bg, .abd-vx')) { e.stopPropagation(); const ip = win.querySelector('.geo-ideas'); if (ip) { ip.remove(); return; } close(); } };
     bg.append(st, win); bg.onclick = (e) => { if (e.target === bg) close(); }; addEventListener('keydown', key, true); document.body.append(bg);
     W = { bg, key, get G() { return G; }, get cur() { return cur; }, set cur(k) { cur = k; build(); }, setSrc, made: () => defNow() }; showSrc(); build();
