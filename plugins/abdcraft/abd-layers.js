@@ -39,6 +39,7 @@
       else if (k === 'lines' && window.ABD_styles && ABD_styles.replaces()) continue;   // a border style in its place
       else if (k === 'pieces') s = window.ABD_styles ? ABD_styles.svg(W, H, (o.includes('corners') ? 'segs' : undefined)) : '';
       else if (k === 'corners') s = window.ABD_styles ? ABD_styles.svg(W, H, 'corners') : '';
+      if ((k === 'pieces' || k === 'corners') && s && parts.wrap) s = parts.wrap(s);   // accents (Settings › Accent) fade the pieces too
       else if (k === 'lines' || k === 'flow' || k === 'spots') s = parts[k] || '';
       else if (k === 'ink') s = window.ABD_ink ? ABD_ink.svg(screen) : '';
       else { const f = find(k); if (!f) continue; s = f.kind === 'pnt' ? (window.ABD_ink ? ABD_ink.svg(screen, f.t.lid) : '') : f.kind === 'stk' ? parts.stk(f.i) : (window.ABD_text ? ABD_text.one(f.i, W, H) : ''); }

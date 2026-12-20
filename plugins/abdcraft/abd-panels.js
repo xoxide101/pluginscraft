@@ -52,7 +52,7 @@ const tiny = (t) => el('div', { class: 'tiny' }, t);
 // a point kind's picture: the box, and any single points of that kind go back to it
 function setSlot(key, id) { S[key] = id; points(frame(1000, 1300, 0)).forEach((p, j) => { if (p.k === SLOT_KIND[key]) delete S.pt[j]; }); }
 
-const OTABS = [['page', 'Page'], ['lines', 'Lines'], ['shape', 'Shape'], ['spots', 'Spots'], ['flow', 'Flow']];
+const OTABS = [['page', 'Page'], ['accent', 'Accent'], ['lines', 'Lines'], ['shape', 'Shape'], ['spots', 'Spots'], ['flow', 'Flow']];
 // the box's size (Paper: Box): width × height in inches, ready shapes, and whether the border shrinks with it
 const boxRow = () => { const b = PAPERS.box;
   const num = (i) => el('input', { type: 'number', class: 'lenbox', min: 0.5, max: 60, step: 0.25, value: +b[i], title: i ? 'The box’s height (inches)' : 'The box’s width (inches)', onfocus: snap,
@@ -60,7 +60,20 @@ const boxRow = () => { const b = PAPERS.box;
   const pre = el('select', { title: 'A ready shape for the box', onchange: () => { if (!pre.value) return; snap(); const [w, h] = pre.value.split('x').map(Number); S.box = [w, h]; S.margin = Math.min(S.margin, +(Math.min(w, h) * 0.05).toFixed(3)); build(); draw(); markChg(); } },
     el('option', { value: '' }, 'Shapes…'), BOX_SHAPES.map(([v, l]) => el('option', { value: v }, l)));
   return el('label', { class: 'boxrow', title: 'The box the border frames: a table, a cell, a highlighted area or an accent box', style: 'display:flex;gap:4px;align-items:center;flex-wrap:wrap' }, el('span', {}, 'Box W × H (in)'), num(0), '×', num(1), pre); };
+const WOPT = [[0, 'Off'], [1, 'Light'], [2, 'Mid'], [3, 'Heavy']];
+const accTo = (p) => { const v = (ACC_PRESETS[p] || [])[1]; if (v) ACC_K.forEach((k, i) => { S[k] = v[i]; }); if (S.accReach == null) S.accReach = 100; if (S.accSoft == null) S.accSoft = 100; };
+const accPane = () => { const custom = () => { S.acc = 'custom'; build(); }, on = S.acc && S.acc !== 'full';
+  return [sel('acc', 'Show', Object.entries(ACC_PRESETS).map(([k, v]) => [k, v[0]]), false, () => { if (S.acc !== 'custom') accTo(S.acc); else accTo(); build(); }),
+    tiny('Borders don’t have to be loud: an accent on the corners or a light frame often says more. Dim the parts that don’t matter and keep the strong part where the eye should go.'),
+    ...(on ? [sub('Corners (how strong each shows)'), el('div', { class: 'accgrid', style: 'display:grid;grid-template-columns:1fr 1fr;gap:0 8px' },
+      sel('accTL', 'Top-left', WOPT, true, custom), sel('accTR', 'Top-right', WOPT, true, custom), sel('accBL', 'Bottom-left', WOPT, true, custom), sel('accBR', 'Bottom-right', WOPT, true, custom)),
+      sub('Sides'), el('div', { class: 'accgrid', style: 'display:grid;grid-template-columns:1fr 1fr;gap:0 8px' },
+      sel('accT', 'Top', WOPT, true, custom), sel('accB', 'Bottom', WOPT, true, custom), sel('accL', 'Left', WOPT, true, custom), sel('accR', 'Right', WOPT, true, custom)),
+      sub('Corner glow'), crng('accReach', 'Reach', 60, 5, 'How far a corner reaches along its sides: 0 (the middle) = normal, − shorter, + longer. Double-click: back to 0'),
+      crng('accSoft', 'Fade', 80, 5, 'How softly a corner fades out: 0 (the middle) = normal, − a sharper end, + a longer fade. Double-click: back to 0'),
+      tiny('Light = 30 %, Mid = 60 %, Heavy = full strength. Off hides it. Works on pages and on boxes (tables, cells, headings).')] : [])]; };
 const PANES = {
+  accent: accPane,
   page: () => [sel('paper', 'Paper', Object.keys(PAPERS).map((k) => [k, PAPER_NAMES[k] || k]), false, () => { if (S.paper === 'box' && S.boxFit === undefined) S.boxFit = true; build(); }),
     ...(S.paper === 'box' ? [boxRow(), tick('boxFit', 'Shrink the border with the box (small box: thinner band, smaller pictures)'), tiny('For a table, a cell, a heading or an accent area in a document: the border is its own object, apart from the text it frames. Tip: on small boxes try corners only or a light line (dim it a little).')] : []), sel('orient', 'Turned', [['portrait', 'Portrait'], ['landscape', 'Landscape']]),
     tick('bw', 'Black and white (line art)'), tick('showPts', 'Show the 16 spots (C1, M1, O1…)'),

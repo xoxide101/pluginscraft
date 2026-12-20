@@ -243,6 +243,24 @@ const picScale = () => fitted((t) => t);
 // the smallest picture in use, as printed (inches)
 function smallestPic() { return fitted(() => { const sz = []; points(frame(1000, 1300, 0)).forEach((p, j) => { if (ICONS[ptId(j, p)]) sz.push(szOf(p)); }); if (S.flow !== 'none' && flowList().length) sz.push(S.szFlow); return sz.length ? Math.min(...sz) / IN : 0; }); }
 let memoK = '', memoV = '';
+// ACCENTS (Settings › Accent): show the border only where it matters. Each corner and each side has a weight: 0 off, 1 light,
+// 2 mid, 3 heavy (how strong it shows). A mask over the border (lines, pieces, spot and flowing pictures; not loose pictures or text):
+// each side owns its mitred quarter of the page, each corner a round glow that fades out along both legs.
+const ACC_W = [0, 0.3, 0.6, 1], ACC_K = ['accTL', 'accTR', 'accBR', 'accBL', 'accT', 'accR', 'accB', 'accL'];
+const ACC_PRESETS = { full: ['Whole border (no accents)'], corners: ['Corners only, all strong', [3, 3, 3, 3, 0, 0, 0, 0]], a121: ['Accents: 1 heavy, 2 mid, 1 light', [3, 2, 1, 2, 0, 0, 0, 0]],
+  a121b: ['Accents, other way round (2nd variant)', [1, 2, 3, 2, 0, 0, 0, 0]], two: ['Two corners (top-left, bottom-right)', [3, 0, 3, 0, 0, 0, 0, 0]], one: ['One corner (top-left)', [3, 0, 0, 0, 0, 0, 0, 0]],
+  ctop: ['Corner and top side', [3, 1, 0, 0, 2, 0, 0, 0]], lframe: ['L frame (top and left)', [3, 1, 0, 1, 2, 0, 0, 2]], tb: ['Top and bottom only', [2, 2, 2, 2, 2, 0, 2, 0]],
+  sides: ['Left and right only', [2, 2, 2, 2, 0, 2, 0, 2]], quiet: ['Strong corners, quiet sides', [3, 3, 3, 3, 1, 1, 1, 1]], light: ['Light frame all round', [1, 1, 1, 1, 1, 1, 1, 1]], custom: ['My own (set below)'] };
+function accentMask(W, H) { if (!S.acc || S.acc === 'full') return null;
+  const w = ACC_K.map((k) => ACC_W[Math.max(0, Math.min(3, +S[k] || 0))]); if (w.every((x) => x >= 1)) return null;
+  const id = 'abdAcc' + Math.round(W) + 'x' + Math.round(H) + '-' + w.map((x) => x * 10).join(''), R = 0.38 * Math.min(W, H) * (S.accReach || 100) / 100, soft = Math.max(0.05, Math.min(0.95, 0.5 * (S.accSoft || 100) / 100));
+  const cx = W / 2, cy = H / 2, tri = (pts, a) => (a ? `<polygon points="${pts}" fill="#fff" fill-opacity="${a}"/>` : '');
+  let g = '', m = '<rect width="' + W + '" height="' + H + '" fill="#000"/>' + tri(`0,0 ${W},0 ${cx},${cy}`, w[4]) + tri(`${W},0 ${W},${H} ${cx},${cy}`, w[5]) + tri(`${W},${H} 0,${H} ${cx},${cy}`, w[6]) + tri(`0,${H} 0,0 ${cx},${cy}`, w[7]);
+  [[0, 0], [W, 0], [W, H], [0, H]].forEach(([x, y], i) => { if (!w[i]) return; const gi = id + 'c' + i;
+    g += `<radialGradient id="${gi}" gradientUnits="userSpaceOnUse" cx="${x}" cy="${y}" r="${R}"><stop offset="0" stop-color="#fff" stop-opacity="${w[i]}"/><stop offset="${1 - soft}" stop-color="#fff" stop-opacity="${w[i]}"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>`;
+    m += `<rect width="${W}" height="${H}" fill="url(#${gi})"/>`; });
+  return { defs: `<defs>${g}<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}">${m}</mask></defs>`, wrap: (s) => (s ? `<g mask="url(#${id})">${s}</g>` : s) };
+}
 function drawSvg(W, H, screen) {
   if (window.ABD_bonds) ABD_bonds.apply(W, H);   // bonded pictures follow their anchors (abd-bonds.js)
   const key = JSON.stringify([W, H, { ...S, stk: 0, txt: 0 }]);
@@ -254,8 +272,9 @@ function drawSvg(W, H, screen) {
   // clear zones (abd-wrap.js): the art behind stays whole; a mask fades it out round the objects on top
   const wz = window.ABD_wrap ? ABD_wrap.mask(W, H) : null, mk = (s) => (wz && s ? `<g mask="url(#abdWrap)">${s}</g>` : s);
   const mkF = (s) => (wz && s && S.wrapFlow ? `<g mask="url(#abdWrapF)">${s}</g>` : s);   // flowing pictures: only faded when asked (S.wrapFlow), never by their own zones
-  if (window.ABD_layers) out = (wz ? wz.defs : '') + ABD_layers.compose(W, H, screen, { lines: bBack + mk(bLines), flow: mkF(bFlow), spots: bSpots, stk: stkSvg });   // in layer order (abd-layers.js)
-  else { out = `<rect width="${W}" height="${H}" fill="#fff"/>` + bBack + bLines + bFlow + bSpots; S.stk.forEach((t, i) => { out += stkSvg(i); }); if (window.ABD_textSvg) out += ABD_textSvg(W, H, screen); }
+  const ac = accentMask(W, H), A = (s) => (ac ? ac.wrap(s) : s);   // accents: the border shows only where it matters (Settings › Accent)
+  if (window.ABD_layers) out = (wz ? wz.defs : '') + (ac ? ac.defs : '') + ABD_layers.compose(W, H, screen, { lines: A(bBack + mk(bLines)), flow: A(mkF(bFlow)), spots: A(bSpots), stk: stkSvg, wrap: ac ? A : null });   // in layer order (abd-layers.js)
+  else { out = `<rect width="${W}" height="${H}" fill="#fff"/>` + (ac ? ac.defs : '') + A(bBack + bLines + bFlow + bSpots); S.stk.forEach((t, i) => { out += stkSvg(i); }); if (window.ABD_textSvg) out += ABD_textSvg(W, H, screen); }
   out += bPts;
   if (screen && window.ABD_text && ABD_text.marks) out += ABD_text.marks(W, H);   // the picked text's box
   if (screen) out += marks(W, H);
