@@ -44,9 +44,9 @@
     let vb = (sv.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number); if (vb.length !== 4 || vb.some((v) => !isFinite(v))) vb = [0, 0, parseFloat(sv.getAttribute('width')) || 100, parseFloat(sv.getAttribute('height')) || 100];
     let css = ''; sv.querySelectorAll('style').forEach((s) => { css += s.textContent; s.remove(); }); return { vb, css, body: sv.innerHTML };
   }
-  // a PNG of the art (longest side 1200 px), for the clip-art library's picture and thumbnail
+  // a PNG made from the art (the master), for the clip-art library's picture and thumbnail
   async function pngOf(art) {
-    const img = new Image(); img.src = dataUrl(art); await img.decode(); const k = 1200 / Math.max(art.vb[2], art.vb[3]), c = document.createElement('canvas');
+    const img = new Image(); img.src = dataUrl(art); await img.decode(); const k = Math.max(1, Math.round(2400 / Math.max(art.vb[2], art.vb[3]))), c = document.createElement('canvas');   // the SVG is the master: a whole number of pixels per unit, about 2400 px
     c.width = Math.max(1, Math.round(art.vb[2] * k)); c.height = Math.max(1, Math.round(art.vb[3] * k)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     return c.toDataURL('image/png').split(',')[1];
   }

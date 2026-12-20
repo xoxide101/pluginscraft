@@ -20,7 +20,7 @@
     const im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); try { await im.decode(); } catch { return { box: vb.slice(), for: 'tl' }; }
     const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(im, 0, 0); const px = g.getImageData(0, 0, w, h).data;
     let x0 = w, x1 = -1, y0 = h, y1 = -1; const A = new Float32Array(w * h);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, a = (px[i + 3] / 255) * (1 - ((px[i] + px[i + 1] + px[i + 2]) / 765) * 0.85); A[y * w + x] = a; if (a > 0.06) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, a = (px[i + 3] / 255) * (1 - ((px[i] + px[i + 1] + px[i + 2]) / 765) * 0.85); A[y * w + x] = a; if (a > 0.16) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
     if (x1 < x0) return { box: vb.slice(), for: 'tl' };
     const sx = vb[2] / w, sy = vb[3] / h, box = [vb[0] + x0 * sx, vb[1] + y0 * sy, (x1 - x0 + 1) * sx, (y1 - y0 + 1) * sy].map(r2);
     // which corner: the one whose two edges hold the most ink
@@ -95,6 +95,8 @@
   // ---------------------------------------------------------------- import: an SVG or a picture becomes art, and goes through the fitter
   const uid = () => 'imp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   function svgToArt(txt, ns) {
+    { const ent = {}; (txt.match(/<!DOCTYPE[\s\S]*?\]\s*>/) || [''])[0].replace(/<!ENTITY\s+([\w.-]+)\s+(?:"([^"]*)"|'([^']*)')\s*>/g, (m, n, a1, a2) => { ent[n] = a1 ?? a2; return m; });   // Illustrator declares &ns_svg; and friends in its DOCTYPE: put them in before it goes
+      const names = Object.keys(ent); if (names.length) { const i = txt.search(/<svg[\s>]/i); if (i > 0) txt = txt.slice(0, i) + txt.slice(i).replace(new RegExp('&(' + names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ');', 'g'), (m, n) => ent[n]); } }
     txt = txt.replace(/<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>[]*\[[\s\S]*?\]\s*>|<!DOCTYPE[^>]*>/g, '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
     const doc = new DOMParser().parseFromString(txt, 'image/svg+xml'), root = doc.documentElement; if (!root || root.nodeName.toLowerCase() !== 'svg') throw new Error('Not an SVG file');
     root.querySelectorAll('script, foreignObject').forEach((n) => n.remove());   // never carry scripts in
@@ -114,9 +116,10 @@
   async function pdfLib() {
     if (!window.pdfjsLib) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'lib/pdf.min.js'; s.onload = ok; s.onerror = () => no(new Error('pdf.js is missing (lib/pdf.min.js)')); document.head.append(s); });
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js'; return pdfjsLib; }
-  async function pdfToSvg(f) {
-    const L = await pdfLib(), pdf = await L.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; let n = 1;
-    if (pdf.numPages > 1) { const a = prompt(`“${f.name}” has ${pdf.numPages} pages. Which page?`, '1'); if (a == null) throw new Error('cancelled'); n = Math.max(1, Math.min(pdf.numPages, parseInt(a, 10) || 1)); }
+  async function pdfPages(f) { const L = await pdfLib(); return (await L.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise).numPages; }
+  async function pdfToSvg(f, want) {
+    const L = await pdfLib(), pdf = await L.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; let n = want ? Math.max(1, Math.min(pdf.numPages, want)) : 1;
+    if (!want && pdf.numPages > 1) { const a = prompt(`“${f.name}” has ${pdf.numPages} pages. Which page?`, '1'); if (a == null) throw new Error('cancelled'); n = Math.max(1, Math.min(pdf.numPages, parseInt(a, 10) || 1)); }
     const page = await pdf.getPage(n), vp = page.getViewport({ scale: 1 }), ops = await page.getOperatorList(), g = new L.SVGGraphics(page.commonObjs, page.objs); g.embedFonts = true;
     const el = await g.getSVG(ops, vp);
     el.querySelectorAll('[clip-path]').forEach((e) => e.removeAttribute('clip-path'));   // PDF art is clipped to its page almost everywhere: drop it so every shape can be edited
@@ -150,5 +153,5 @@
       if (window.ABD_vector) ABD_vector.open(def, (art) => { Object.assign(def.art, art); if (done) done(def); fitter(); }, { onPart }); else fitter(); };
     i.click();
   }
-  window.ABD_fit = { open, close, importFile, fitOf: (id) => FIT[id], defaults, forget, pdfToSvg, svgToArt };
+  window.ABD_fit = { open, close, importFile, fitOf: (id) => FIT[id], defaults, forget, pdfToSvg, pdfPages, svgToArt };
 })();

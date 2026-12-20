@@ -20,15 +20,16 @@
   // ---------------------------------------------------------------- a file (or a file inside a ZIP) → [{ name, art }]
   async function fromFile(name, blob, depth = 0) {
     const x = ext(name), base = name.split('/').pop().replace(/\.[^.]+$/, '').slice(0, 40) || 'Art', id = uid();
-    if (x === 'zip' && depth < 3 && window.ABD_clip) { const out = []; for (const en of await ABD_clip.unzip(await blob.arrayBuffer())) { if (/(^|\/)(__MACOSX|\.)/.test(en.name) || /\/$/.test(en.name)) continue; try { out.push(...(await fromFile(en.name, new Blob([await en.read()]), depth + 1))); } catch (e) { out.push({ name: en.name.split('/').pop(), bad: e.message }); } } return out; }
-    if (x === 'svg') return [{ name: base, art: F().svgToArt(await blob.text(), id) }];
-    if (RASTER.includes(x)) return [{ name: base, art: await rasterArt(blob) }];
+    if (x === 'zip' && depth < 3 && window.ABD_clip) { const out = []; const col = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }); for (const en of (await ABD_clip.unzip(await blob.arrayBuffer())).sort((p, q) => col.compare(p.name, q.name))) { if (/(^|\/)(__MACOSX|\.)/.test(en.name) || /\/$/.test(en.name)) continue; try { out.push(...(await fromFile(en.name, new Blob([await en.read()]), depth + 1))); } catch (e) { out.push({ name: en.name.split('/').pop(), bad: e.message }); } } return out; }
+    if (x === 'svg') return [{ name: base, fmt: 0, art: F().svgToArt(await blob.text(), id) }];
+    if (RASTER.includes(x)) return [{ name: base, fmt: x === 'png' || x === 'webp' ? 2 : 3, art: await rasterArt(blob) }];
     if (['pdf', 'ai', 'eps', 'ps'].includes(x)) {
       const buf = await blob.arrayBuffer(), head = new TextDecoder('latin1').decode(new Uint8Array(buf, 0, 5));
-      if (head === '%PDF-') return [{ name: base, art: F().svgToArt(await F().pdfToSvg(new File([buf], name)), id) }];
+      if (head === '%PDF-') { const n = await F().pdfPages(new File([buf], name)), out = [];   // every page (up to 40) comes in, no questions
+        for (let p = 1; p <= Math.min(n, 40); p++) out.push({ name: n > 1 ? `${base} (page ${p})` : base, fmt: 1, art: F().svgToArt(await F().pdfToSvg(new File([buf], name), p), uid()) }); return out; }
       const ps = window.ABD_ai && ABD_ai.psText(buf); if (!ps) throw new Error('not a PDF or PostScript file');
       if (!ABD_ai.isAI(ps)) throw new Error('an EPS not in Illustrator’s format (save it as PDF or SVG)');
-      const r = ABD_ai.toSvg(ps); if (!r.paths) throw new Error('no shapes in it'); return [{ name: base, art: F().svgToArt(r.svg, id) }];
+      const r = ABD_ai.toSvg(ps); if (!r.paths) throw new Error('no shapes in it'); return [{ name: base, fmt: 1, art: F().svgToArt(r.svg, id) }];
     }
     if (['cdr', 'cdt', 'ccx'].includes(x)) {   // CorelDRAW X4 and newer carry their pages as pictures (a ZIP inside); older ones wait for the Corel reader
       const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer()); if (!(head[0] === 0x50 && head[1] === 0x4b) || !window.ABD_clip) throw new Error('CorelDRAW older than X4: waiting for the Corel reader');
@@ -52,26 +53,120 @@
     const m = await F().defaults({ kind: 'corner', art }), b = m.box, ar = b[2] / b[3];
     if (ar >= 2.4) return { kind: 'seg', why: 'long and narrow: a strip' };
     if (ar <= 1 / 2.4) return { kind: 'seg', tall: true, why: 'tall and narrow: a strip (turned to lie along the top)' };
-    // near square: a corner when its ink hugs two edges (an L), else a design
-    try { const c = document.createElement('canvas'), N = 64; c.width = c.height = N; const im = new Image(); im.src = urlOf({ ...art, vb: b }); await im.decode(); const g = c.getContext('2d'); g.drawImage(im, 0, 0, N, N);
-      const px = g.getImageData(0, 0, N, N).data; let all = 0; const q = { tl: 0, tr: 0, bl: 0, br: 0 };
-      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const a = px[(y * N + x) * 4 + 3] / 255; if (a < 0.1) continue; all += a; const L = x < N / 3, R = x >= N * 2 / 3, T = y < N / 3, B = y >= N * 2 / 3; if (L || T) q.tl += a; if (R || T) q.tr += a; if (L || B) q.bl += a; if (R || B) q.br += a; }
-      const [f, v] = Object.entries(q).sort((a, z) => z[1] - a[1])[0], mid = (() => { let s = 0; for (let y = Math.ceil(N / 3); y < Math.floor(N * 2 / 3); y++) for (let x = Math.ceil(N / 3); x < Math.floor(N * 2 / 3); x++) s += px[(y * N + x) * 4 + 3] / 255; return s; })();
-      if (all && v / all > 0.82 && mid / all < 0.12) return { kind: 'corner', for: f, why: 'its ink hugs two edges: a corner (drawn for the ' + ({ tl: 'top-left', tr: 'top-right', bl: 'bottom-left', br: 'bottom-right' })[f] + ')' };
+    // near square: a corner leaves the corner opposite it empty; a frame has ink in all four corners and an empty middle; else a design
+    try { const c = document.createElement('canvas'), N = 60; c.width = c.height = N; const im = new Image(); im.src = urlOf({ ...art, vb: b }); await im.decode(); const g = c.getContext('2d'); g.drawImage(im, 0, 0, N, N);
+      const px = g.getImageData(0, 0, N, N).data, T = N / 3; let all = 0, inner = 0; const q = { tl: 0, tr: 0, bl: 0, br: 0 }, L = { tl: 0, tr: 0, bl: 0, br: 0 };
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const o = (y * N + x) * 4, a = px[o + 3] / 255; if (a < 0.1 || Math.min(px[o], px[o + 1], px[o + 2]) > 238) continue; all += a;
+        const l = x < T, r = x >= N - T, t = y < T, bo = y >= N - T; if (l && t) q.tl += a; if (r && t) q.tr += a; if (l && bo) q.bl += a; if (r && bo) q.br += a;
+        if (l || t) L.tl += a; if (r || t) L.tr += a; if (l || bo) L.bl += a; if (r || bo) L.br += a; if (x >= N / 4 && x < N * 3 / 4 && y >= N / 4 && y < N * 3 / 4) inner += a; }
+      if (!all) throw 0; const opp = { tl: 'br', tr: 'bl', bl: 'tr', br: 'tl' };
+      const f = Object.keys(L).sort((a, z) => L[z] - L[a])[0];   // the corner whose two edges hold the most ink
+      if (q[opp[f]] / all < 0.035 && L[f] / all > 0.6) return { kind: 'corner', for: f, why: 'its ink runs along two edges and leaves the opposite corner empty: a corner (drawn for the ' + NMF[f] + ')' };
+      if (Math.min(q.tl, q.tr, q.bl, q.br) / all > 0.04 && inner / all < 0.06) return { kind: 'design', frame: true, why: 'a whole frame (ink in all four corners, empty middle): keep it as a design, or ✎ Edit › right-click › Crop to this, to cut out its corner and a strip' };
     } catch (e) { /* a design */ }
     return { kind: 'design', why: 'about square, ink all over: a design (a centre piece or a picture)' };
   }
   const turnTall = (art) => { const [x, y, w, h] = art.vb; return { ...art, vb: [0, 0, h, w], body: `<g transform="translate(0 ${w}) rotate(-90) translate(${-x} ${-y})">${art.body}</g>` }; };
-  async function prep(it) {   // → the review item: def + its guess
-    let art = it.art; if (!art && it.url) art = it.url.startsWith('data:image/svg') ? F().svgToArt(atob(it.url.split(',')[1] || ''), uid()) : await rasterArt(await (await fetch(it.url)).blob());
-    const g = await guess(art); if (g.tall) art = turnTall(art);
-    const def = { id: uid(), kind: g.kind, name: it.name, imported: true, art: { vb: art.vb, css: art.css || '', body: art.body } };
-    Object.assign(def.art, await F().defaults(def)); if (g.kind === 'corner' && g.for) def.art.for = g.for;
-    return { def, why: g.why, photo: !!art.photo, note: it.note || '', skip: false };
+  // ---------------------------------------------------------------- MASTER FORMAT = SVG: pictures are traced (kept only when the trace matches)
+  let RT = null; const rtLoad = () => RT || (RT = new Promise((ok, no) => { if (window.CRAFT_RASTERTRACE) return ok(); const s = document.createElement('script'); s.src = 'lib/craft-rastertrace.js'; s.onload = ok; s.onerror = () => { RT = null; no(new Error('the tracer is missing (lib/craft-rastertrace.js)')); }; document.head.append(s); }));
+  const loadImg = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('the picture could not be read')); i.src = src; });
+  const pixelsOf = (im, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, w, h); return x.getImageData(0, 0, w, h); };
+  // as ClipArtCraft: the SVG drawn at the picture's size must look like it (mean colour difference ≤ 10, ≤ 4 % of pixels badly wrong)
+  async function svgMatch(svg, ref, grey) {
+    const w = ref.width, h = ref.height, b = pixelsOf(await loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)), w, h).data, a = ref.data; let s = 0, n = 0, bad = 0, G = 255;
+    if (grey) G = 128; else for (let k = 3; k < a.length; k += 4) if (a[k] < 250) { G = 128; break; }   // an opaque picture is compared on white paper (its background is dropped in the trace)
+    for (let k = 0; k < a.length; k += 4) { const aa = a[k + 3] / 255, ba = b[k + 3] / 255; if (aa < 0.05 && ba < 0.05) continue; let d = 0; for (let c = 0; c < 3; c++) d += Math.abs(a[k + c] * aa + G * (1 - aa) - (b[k + c] * ba + G * (1 - ba))); d /= 3; s += d; n++; if (d > 48) bad++; }
+    const mean = n ? s / n : 0, wrong = n ? (100 * bad) / n : 0; return { mean: Math.round(mean * 10) / 10, wrong: Math.round(wrong * 10) / 10, ok: mean <= 10 && wrong <= 4 };
   }
+  const hrefOf = (art) => (art.body.match(/href="([^"]+)"/) || [])[1];
+  async function traceArt(art, force) {
+    await rtLoad(); const im = await loadImg(hrefOf(art)), W = im.naturalWidth, H = im.naturalHeight, k = Math.min(1, 2048 / Math.max(W, H)), ref = pixelsOf(im, Math.max(1, Math.round(W * k)), Math.max(1, Math.round(H * k)));
+    const most = Math.max(160000, ref.width * ref.height * 10); let best = null, bestSvg = null;
+    for (const [profile, tr] of [['icon', 'edges'], ['balanced', 'edges'], ['pixelExact', 'edges'], ['icon', ''], ['balanced', '']]) {   // background dropped first; kept if that can’t match (a dark background)
+      let svg; try { svg = CRAFT_RASTERTRACE.traceImage(ref, { profile, settings: { transparent: tr } }).svg; } catch (e) { continue; } if (svg.length > most) continue;
+      const m = await svgMatch(svg, ref, !tr); if (m.ok) { const a = F().svgToArt(svg, uid()); return { art: a, match: m, profile, px: Math.max(W, H) }; } if (!best || m.mean < best.mean) { best = m; bestSvg = svg; }
+    }
+    return force && bestSvg ? { art: F().svgToArt(bestSvg, uid()), match: best, forced: true, px: Math.max(W, H) } : { art: null, match: best, px: Math.max(W, H) };
+  }
+  // ---------------------------------------------------------------- SLICE AND DICE: a sheet of separate pieces → one art each
+  async function piecesOf(art) {   // boxes (art units) of the separate pieces; near-white counts as empty on pictures
+    const N = 400, [vx, vy, vw, vh] = art.vb, k = N / Math.max(vw, vh), w = Math.max(8, Math.round(vw * k)), h = Math.max(8, Math.round(vh * k));
+    const px = pixelsOf(await loadImg(urlOf(art)), w, h).data, ink = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) { const a = px[i * 4 + 3]; if (a < 26) continue; if (Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]) > 238) continue; ink[i] = 1; }
+    const lab = new Int32Array(w * h).fill(-1), B = [];
+    for (let i = 0; i < w * h; i++) { if (!ink[i] || lab[i] >= 0) continue; const b = [w, h, -1, -1, 0], st = [i]; lab[i] = B.length;
+      while (st.length) { const j = st.pop(), x = j % w, y = (j / w) | 0; b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); b[4]++;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const q = Y * w + X; if (ink[q] && lab[q] < 0) { lab[q] = B.length; st.push(q); } } }
+      B.push(b); }
+    // join pieces closer than the gap (a dot by its corner, the letters of a word), then drop specks
+    const gap = Math.max(w, h) * 0.012; let L = B.map((b) => b.slice()), moved = true;
+    while (moved) { moved = false; for (let i = 0; i < L.length && !moved; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j];
+      if (a[0] - gap <= b[2] && b[0] - gap <= a[2] && a[1] - gap <= b[3] && b[1] - gap <= a[3]) { L[i] = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3]), a[4] + b[4]]; L.splice(j, 1); moved = true; break; } } }
+    const total = L.reduce((t, b) => t + b[4], 0); L = L.filter((b) => b[4] > total * 0.004 && (b[2] - b[0]) * (b[3] - b[1]) > w * h * 0.002);
+    L.sort((a, b) => (Math.abs(a[1] - b[1]) > h * 0.05 ? a[1] - b[1] : a[0] - b[0]));   // reading order
+    const pad = 1.5; return L.map((b) => [vx + (b[0] - pad) / k, vy + (b[1] - pad) / k, (b[2] - b[0] + 1 + 2 * pad) / k, (b[3] - b[1] + 1 + 2 * pad) / k].map((v) => Math.round(v * 100) / 100));
+  }
+  const DEFS = 'defs,linearGradient,radialGradient,clipPath,mask,pattern,symbol,marker,filter,style';
+  const KEEP = ['fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-dasharray', 'font-family', 'font-size', 'font-weight', 'font-style'];
+  function cutVector(art, boxes) {   // every shape goes to the piece its middle is in; its place (all transforms) and its look come with it
+    const host = E('div', { style: 'position:fixed;left:-99999px;top:0;width:800px;height:800px;visibility:hidden' }); host.innerHTML = svgOf(art); document.body.append(host);
+    const sv = host.firstElementChild; sv.setAttribute('width', 800); sv.setAttribute('height', 800);
+    const defs = [...sv.querySelectorAll(DEFS)].filter((d) => !d.parentElement.closest(DEFS)).map((d) => d.outerHTML).join(''), root = sv.getScreenCTM().inverse(), out = boxes.map(() => []);
+    const leaves = [...sv.querySelectorAll('path,polygon,polyline,rect,circle,ellipse,line,text,image,use')].filter((e) => !e.closest(DEFS));
+    for (const el of leaves) { let bb; try { bb = el.getBBox(); } catch (e) { continue; } const m = root.multiply(el.getScreenCTM()), cx = bb.x + bb.width / 2, cy = bb.y + bb.height / 2, X = m.a * cx + m.c * cy + m.e, Y = m.b * cx + m.d * cy + m.f;
+      const i = boxes.findIndex((b) => X >= b[0] && X <= b[0] + b[2] && Y >= b[1] && Y <= b[1] + b[3]); if (i < 0) continue;
+      const cs = getComputedStyle(el), st = KEEP.map((p) => { const v = cs.getPropertyValue(p); return v ? `${p}:${v.replace(/"/g, "'")}` : ''; }).filter(Boolean).join(';'), c = el.cloneNode(true); c.removeAttribute('transform');
+      out[i].push(`<g transform="matrix(${[m.a, m.b, m.c, m.d, m.e, m.f].map((v) => Math.round(v * 1e4) / 1e4).join(' ')})" style="${st}">${c.outerHTML.replace(/ xmlns="[^"]*"/g, '')}</g>`); }
+    host.remove(); return boxes.map((b, i) => ({ vb: b, css: art.css || '', body: defs + out[i].join('') }));
+  }
+  async function cutPicture(art, boxes) {   // pixels at full resolution
+    const im = await loadImg(hrefOf(art)), sx = im.naturalWidth / art.vb[2], sy = im.naturalHeight / art.vb[3];
+    return Promise.all(boxes.map(async (b) => { const x = Math.max(0, Math.floor((b[0] - art.vb[0]) * sx)), y = Math.max(0, Math.floor((b[1] - art.vb[1]) * sy)), w = Math.min(im.naturalWidth - x, Math.ceil(b[2] * sx)), h = Math.min(im.naturalHeight - y, Math.ceil(b[3] * sy));
+      const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(im, x, y, w, h, 0, 0, w, h); return { vb: [0, 0, w, h], css: '', body: `<image x="0" y="0" width="${w}" height="${h}" href="${c.toDataURL('image/png')}"/>`, photo: true }; }));
+  }
+  // ---------------------------------------------------------------- ONE WAY ROUND: every corner turned to a top-left corner
+  const TURN = { tl: 0, bl: 90, br: 180, tr: -90 }, NMF = { tl: 'top-left', tr: 'top-right', bl: 'bottom-left', br: 'bottom-right' };
+  function turnTo(art, from) {   // turned (not mirrored: writing stays readable) so its corner sits at the top left
+    if (!from || from === 'tl') return art; const [x, y, w, h] = art.vb, r = TURN[from];
+    const t = r === 90 ? `translate(${h} 0) rotate(90)` : r === -90 ? `translate(0 ${w}) rotate(-90)` : `translate(${w} ${h}) rotate(180)`;
+    return { ...art, vb: r === 180 ? [0, 0, w, h] : [0, 0, h, w], body: `<g transform="${t} translate(${-x} ${-y})">${art.body}</g>` };
+  }
+  // ---------------------------------------------------------------- an item → review items (several when it is a sheet)
+  async function source(it) { let art = it.art; if (!art && it.url) art = it.url.startsWith('data:image/svg') ? F().svgToArt(new TextDecoder().decode(Uint8Array.from(atob(it.url.split(',')[1] || ''), (c) => c.charCodeAt(0))), uid()) : await rasterArt(await (await fetch(it.url)).blob()); return art; }
+  async function prepAll(it, opt = {}) {
+    const art = await source(it); let boxes = [];
+    if (opt.split !== false) { try { boxes = await piecesOf(art); } catch (e) { boxes = []; } }
+    if (boxes.length >= 2) {
+      const parts = art.photo ? await cutPicture(art, boxes) : cutVector(art, boxes), empty = (q) => !q.photo && !/<(path|polygon|polyline|rect|circle|ellipse|line|text|image|use)\b/.test(q.body.replace(/<defs[\s\S]*?<\/defs>/g, ''));
+      if (parts.some(empty)) return [await prepOne(it, art, { n: 0 })];   // its shapes can’t be told apart (one compound shape across pieces, or white only): kept whole
+      const sheet = { id: uid(), it, n: parts.length }, out = [];
+      for (let i = 0; i < parts.length; i++) { if (!parts[i].photo && !parts[i].body.replace(/<defs[\s\S]*?<\/defs>/g, '').trim()) continue; out.push(await prepOne({ name: `${it.name} ${i + 1}`, note: it.note }, parts[i], { sheet, i })); }
+      if (out.length) return out;
+    }
+    return [await prepOne(it, art, { n: boxes.length })];
+  }
+  async function prepOne(it, art, x = {}) {
+    let traced = null, kept = '', lowres = 0;
+    if (art.photo) { try { const t = await traceArt(art, x.force); if (t.px < 1000) lowres = t.px; if (t.art) { traced = t; art = t.art; } else kept = t.match ? `the trace was off by ${t.match.mean} (colour) and ${t.match.wrong} % (pixels)` : 'no trace'; } catch (e) { kept = e.message; } }
+    const raw = art, g = await guess(art); let a = g.tall ? turnTall(art) : art, from = g.kind === 'corner' ? g.for || 'tl' : null;
+    if (from && from !== 'tl') a = turnTo(a, from);
+    const def = { id: uid(), kind: g.kind, name: it.name, imported: true, art: { vb: a.vb, css: a.css || '', body: a.body } };
+    Object.assign(def.art, await F().defaults(def)); if (def.kind === 'corner') def.art.for = 'tl';
+    const rank = art.photo ? 9 : traced ? 5 : it.fmt != null ? it.fmt : 1;   // vector from SVG first, then PDF/AI, then a trace, a picture last
+    return { def, raw, from, why: g.why, photo: !!art.photo, traced, kept, lowres, note: it.note || '', skip: false, sheet: x.sheet, piece: x.i, pieces: x.n || 0, src: it, rank, fp: await printOf(def) };
+  }
+  // a small print of how it looks (its ink, 20 × 20, after turning): the same art in two files under two names is found by it
+  async function printOf(d) { try { const a = d.art, r = d.kind === 'seg' ? a.u : a.box, N = 20, im = await loadImg(urlOf({ ...a, vb: r || a.vb })), p = pixelsOf(im, N, N).data, o = new Float32Array(N * N);
+    for (let i = 0; i < N * N; i++) o[i] = (p[i * 4 + 3] / 255) * Math.max(0.15, 1 - (p[i * 4] + p[i * 4 + 1] + p[i * 4 + 2]) / 765) * (Math.min(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]) > 238 ? 0 : 1); const b = new Float32Array(N * N); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let t = 0, n = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < N && Y < N) { t += o[Y * N + X]; n++; } } b[y * N + x] = t / n; } return { o: b, ar: r ? r[2] / r[3] : 1 }; } catch (e) { return null; } }
+  const same = (a, b) => { if (!a || !b || Math.abs(Math.log(a.ar / b.ar)) > 0.08) return false; let d = 0, t = 0; for (let i = 0; i < a.o.length; i++) { d += Math.abs(a.o[i] - b.o[i]); t += Math.max(a.o[i], b.o[i]); } return t > 0 && d / t < 0.22; };
+  async function prep(it) { return (await prepAll(it, { split: false }))[0]; }
   function check(R) {   // the information: what's there and what will or won't work
     const d = R.def, L = [];
-    if (R.photo) L.push(['warn', 'a photo-type picture: it repeats and sits in place, but its lines can’t merge or be edited as shapes']);
+    if (R.traced && R.traced.forced) L.push(['warn', `traced to SVG by hand (the closest trace: colour off by ${R.traced.match.mean}, ${R.traced.match.wrong} % of pixels): check it`]);
+    else if (R.traced) L.push(['ok', `traced to SVG (matches the picture: colour off by ${R.traced.match.mean}, ${R.traced.match.wrong} % of pixels)`]);
+    if (R.lowres) L.push(['warn', `low resolution source (${R.lowres} px on its long side): find a bigger or vector copy for best quality`]);
+    if (R.photo) L.push(['warn', `kept as a picture at full resolution, not SVG: ${R.kept || 'it could not be traced'}. Its lines can’t merge or be edited as shapes`]);
+    if (R.from && R.from !== 'tl') L.push(['ok', `turned to a top-left corner (it was drawn for the ${NMF[R.from]})`]);
     let rec = null; try { rec = window.ABD_repo ? ABD_repo.record(d) : null; } catch (e) { rec = null; }
     if (rec) { L.push(['ok', `${rec.anchors.length} anchors, ${d.kind === 'seg' ? 'repeat unit' : 'margin box'} set`]);
       if (!R.photo && d.kind === 'corner' && (d.art.for || 'tl') !== 'tl') L.push(['warn', 'drawn for another corner than top-left: it is mirrored into place fine, but its lines don’t merge at the joins yet (that works for top-left corners)']);
@@ -104,27 +199,36 @@
       const nm = E('input', { type: 'text', value: d.name, title: 'Its name', style: 'flex:1', oninput: () => { d.name = nm.value.slice(0, 40); } });
       const kd = E('select', { title: 'What it is: guessed (' + it.why + ')' }, ...[['seg', 'Segment strip'], ['corner', 'Corner'], ['design', 'Design'], ['skip', 'Skip (leave out)']].map(([v, l]) => E('option', { value: v }, l)));
       kd.value = it.skip ? 'skip' : d.kind;
-      const fr = E('select', { title: 'The corner it is drawn for (the others are mirrored from it)' }, ...[['tl', 'top-left'], ['tr', 'top-right'], ['bl', 'bottom-left'], ['br', 'bottom-right']].map(([v, l]) => E('option', { value: v }, l)));
-      fr.value = d.art.for || 'tl'; fr.style.display = d.kind === 'corner' && !it.skip ? '' : 'none';
+      const fr = E('select', { title: 'The corner it was drawn for: it is turned to a top-left corner (all corners one way round, for symmetry and scanning)' }, ...[['tl', 'drawn top-left'], ['tr', 'drawn top-right'], ['bl', 'drawn bottom-left'], ['br', 'drawn bottom-right']].map(([v, l]) => E('option', { value: v }, l)));
+      fr.value = it.from || 'tl'; fr.style.display = d.kind === 'corner' && !it.skip ? '' : 'none';
       kd.onchange = async () => { if (kd.value === 'skip') { it.skip = true; } else { it.skip = false; if (kd.value !== d.kind) { d.kind = kd.value; delete d.art.u; delete d.art.box; delete d.art.for; Object.assign(d.art, await F().defaults(d)); } } redraw(it); };
-      fr.onchange = () => { d.art.for = fr.value; redraw(it); };
+      fr.onchange = async () => { it.from = fr.value; const a = turnTo(it.raw, it.from); d.art = { vb: a.vb, css: a.css || '', body: a.body }; Object.assign(d.art, await F().defaults(d)); d.art.for = 'tl'; redraw(it); };
       const ed = E('button', { class: 'btn', title: 'Edit its shapes in the editor (right-click there for more)', disabled: it.photo || null, onclick: () => ABD_vector.open(d, (art, margins) => { Object.assign(d.art, art); redraw(it); if (margins) mg.onclick(); }) }, '✎ Edit');
       const mg = E('button', { class: 'btn', title: 'Set its margins, repeat unit and anchors (the fitter)', onclick: () => F().open(d, (fit) => { Object.assign(d.art, fit); redraw(it); }) }, '⊞ Margins');
       const ck = E('ul', { class: 'imk' }, ...check(it).map(([k, t]) => E('li', { class: k }, t)));
-      c.append(th, E('div', { class: 'imr' }, nm), E('div', { class: 'imr' }, kd, fr, ed, mg), E('div', { class: 'imq', title: 'Why it was guessed this way' }, 'Guess: ' + it.why + (it.note ? ' · ' + it.note : '')), ck);
+      const sp = it.sheet ? E('button', { class: 'btn', title: `It was cut from “${it.sheet.it.name}” (${it.sheet.n} pieces): put that back as one art`, onclick: () => W && W.unsplit(it.sheet) }, '⤺ Back to one')
+        : it.photo ? E('button', { class: 'btn', title: 'Use the closest trace anyway (it did not match closely enough to be taken on its own): check it after', onclick: () => W && W.retrace(it) }, '⟳ Trace anyway')
+        : it.pieces >= 2 ? null : E('button', { class: 'btn', title: 'Look for separate pieces in it and cut them apart', onclick: () => W && W.resplit(it) }, '✂ Split');
+      c.append(th, E('div', { class: 'imr' }, nm), E('div', { class: 'imr' }, kd, fr, ed, mg, sp), E('div', { class: 'imq', title: 'Why it was guessed this way' }, (it.sheet ? `Piece ${it.piece + 1} of ${it.sheet.n} from “${it.sheet.it.name}” · ` : '') + 'Guess: ' + it.why + (it.note ? ' · ' + it.note : '') + (it.twin ? ` · Skipped: the same art as “${it.twin}”, which is better (vector)` : '')), ck);
       return c;
     }
     function redraw(it) { const i = R.indexOf(it), old = list.children[i]; if (old) old.replaceWith(card(it)); count(); }
     function count() { const n = R.filter((x) => !x.skip).length, k = (q) => R.filter((x) => !x.skip && x.def.kind === q).length; say.textContent = R.length ? `${n} to keep: ${k('seg')} strip${k('seg') === 1 ? '' : 's'}, ${k('corner')} corner${k('corner') === 1 ? '' : 's'}, ${k('design')} design${k('design') === 1 ? '' : 's'}${R.length > n ? `, ${R.length - n} skipped` : ''}.` : say.textContent; }
     async function add(items) {   // [{name, art|url}] or File[]
       const bad = []; let n = 0;
-      for (const x of items) {
-        let got = [];
-        try { got = x instanceof Blob ? await fromFile(x.name, x) : [x]; } catch (e) { bad.push(`${x.name}: ${e.message}`); continue; }
-        for (const g of got) { if (g.bad) { bad.push(`${g.name}: ${g.bad}`); continue; } say.textContent = `Reading ${g.name}… (${++n})`;
-          try { const it = await prep(g); R.push(it); list.append(card(it)); } catch (e) { bad.push(`${g.name}: ${e.message}`); } }
+      const all = []; let dup = 0;
+      for (const x of items) { try { all.push(...(x instanceof Blob ? await fromFile(x.name, x) : [x])); } catch (e) { bad.push(`${x.name}: ${e.message}`); } }
+      // the same art in several formats (name.svg, name.png, name.jpg…): only the best comes in (SVG, then PDF/AI/EPS, then PNG, then JPG)
+      const best = new Map(); all.forEach((g) => { if (g.bad || g.fmt == null) return; const k = g.name.trim().toLowerCase(), b = best.get(k); if (!b || g.fmt < b.fmt) best.set(k, g); });
+      { const seen = new Set(R.map((r) => r.def.name.trim().toLowerCase())); for (let i = all.length - 1; i >= 0; i--) { const g = all[i]; if (g.bad || g.fmt == null) continue; const k = g.name.trim().toLowerCase(); if (best.get(k) !== g || seen.has(k)) { all.splice(i, 1); dup++; } } }
+      {
+        for (const g of all) { if (g.bad) { bad.push(`${g.name}: ${g.bad}`); continue; } say.textContent = `Reading ${g.name}… (${++n})`;
+          try { for (const it of await prepAll(g)) { R.push(it); list.append(card(it)); } } catch (e) { bad.push(`${g.name}: ${e.message}`); } }
       }
-      count(); if (bad.length) say.textContent += `  ✗ ${bad.length} not read: ${bad.slice(0, 3).join('; ')}${bad.length > 3 ? '…' : ''}`;
+      // the same art under another name (a PNG and an SVG of one border, a PDF page of it…): the best one stays, the others are skipped (tick them back in if wanted)
+      let twins = 0; const keep = R.filter((x) => !x.skip && !x.twin);
+      for (const x of keep) { if (x.skip) continue; for (const y of keep) { if (y === x || y.skip || !same(x.fp, y.fp) || x.def.kind !== y.def.kind) continue; const [b, w] = x.rank <= y.rank ? [x, y] : [y, x]; if (w.skip) continue; w.skip = true; w.twin = b.def.name; twins++; redraw(w); } }
+      count(); if (twins) say.textContent += `  (${twins} skipped: the same art as another one here, in a lesser form)`; if (dup) say.textContent += `  (${dup} left out: the same art in another format, or already here)`; if (bad.length) say.textContent += `  ✗ ${bad.length} not read: ${bad.slice(0, 3).join('; ')}${bad.length > 3 ? '…' : ''}`;
     }
     const pick = () => { const i = E('input', { type: 'file', multiple: true, accept: '.svg,.png,.jpg,.jpeg,.gif,.webp,.avif,.bmp,.pdf,.ai,.eps,.ps,.zip,.cdr,.cdt,.ccx,image/*' }); i.id = 'abdImportArt'; i.style.display = 'none'; document.getElementById('abdImportArt')?.remove(); document.body.append(i); i.onchange = () => { const f = [...i.files]; i.remove(); if (f.length) add(f); }; i.click(); };
     // pictures of this design: My pictures (and any built-in one by name)
@@ -174,12 +278,16 @@
     win.ondragover = (e) => { e.preventDefault(); win.classList.add('imdrop'); }; win.ondragleave = () => win.classList.remove('imdrop');
     win.ondrop = (e) => { e.preventDefault(); win.classList.remove('imdrop'); const f = [...(e.dataTransfer.files || [])]; if (f.length) add(f); };
     bg.append(st, win); bg.onclick = (e) => { if (e.target === bg) close(); }; addEventListener('keydown', key, true); document.body.append(bg);
-    W = { add, R, close }; if (seed) add(seed);
+    async function swapIn(oldL, newL) { const at = R.indexOf(oldL[0]); oldL.forEach((x) => { const i = R.indexOf(x); if (i >= 0) { list.children[i].remove(); R.splice(i, 1); } }); const ref = list.children[at] || null; newL.forEach((x, k) => { R.splice(at + k, 0, x); list.insertBefore(card(x), ref); }); count(); }
+    const unsplit = async (sh) => { say.textContent = 'Putting it back as one…'; swapIn(R.filter((x) => x.sheet === sh), await prepAll(sh.it, { split: false })); };
+    const resplit = async (it) => { say.textContent = 'Looking for pieces…'; const L = await prepAll(it.src, { split: true }); if (L.length < 2) { say.textContent = 'No separate pieces found in it.'; return; } swapIn([it], L); };
+    const retrace = async (it) => { say.textContent = 'Tracing…'; swapIn([it], [await prepOne({ name: it.def.name, note: it.note, fmt: it.src && it.src.fmt }, it.raw, { force: true, sheet: it.sheet, i: it.piece })]); };
+    W = { add, R, close, unsplit, resplit, retrace }; if (seed) add(seed);
   }
   if (window.ABD && ABD.addCmd) {
     ABD.addCmd('art.import', { l: 'Import art', i: 'dopen', tip: 'Bring in many arts at once (files, ZIP packs, Corel, your pictures, ClipArtCraft): each gets its kind, anchors, margins and a check; save them as one set', run: () => open() });
     if (ABD.addMenuItem) ABD.addMenuItem('Insert', 'art.import');
     if (ABD.addGroup) try { ABD.addGroup('pieces', 'Import', ['art.import']); } catch (e) { /* no Segments ribbon */ }
   }
-  window.ABD_import = { open, add: (f) => open(f), fromPicture };
+  window.ABD_import = { open, add: (f) => open(f), fromPicture, get items() { return W ? W.R : []; }, same };
 })();
