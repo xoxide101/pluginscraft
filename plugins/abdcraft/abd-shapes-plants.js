@@ -222,10 +222,28 @@
   function leafGeo(o, r) { const Lf = o.len * 1.75, W = Lf * o.wide / 100 * 0.5, k = o.type, teeth = o.teeth / 100, lobes = o.lobes, out = { Lf, holes: '', stemTo: 0, veins: '' };
     const sides = (hw, yOf, N) => { const L = [], R = []; for (let i = 0; i <= N; i++) { const t = i / N, cut = teeth > 0 && i % 2 ? 1 - teeth * 0.14 : 1, h = hw(t) * cut, y = yOf(t); L.push([-h, y]); R.push([h, y]); } return [...L, ...R.reverse().slice(1)]; };
     const sideVeins = (hw, n, yOf) => { let v = `M0 ${r2(yOf(0))}L0 ${r2(yOf(0.95))}`; for (let i = 1; i <= n; i++) { const t = 0.08 + 0.82 * i / (n + 1), y = yOf(t), y2 = yOf(Math.min(1, t + 0.1)), h = hw(Math.min(1, t + 0.1)) * 0.85; v += `M0 ${r2(y)}Q${r2(-h * 0.5)} ${r2((y + y2) / 2)} ${r2(-h)} ${r2(y2)}M0 ${r2(y)}Q${r2(h * 0.5)} ${r2((y + y2) / 2)} ${r2(h)} ${r2(y2)}`; } return v; };
-    if (k === 1) {   // maple: lobes round a centre, toothed
-      const C = -Lf * 0.45, Rm = Lf * 0.5, pts = [], N = 150; for (let i = 0; i < N; i++) { const ph = i * TAU / N, rr = Rm * (0.42 + 0.58 * Math.pow(Math.abs(Math.cos(lobes * (ph + Math.PI / 2) / 2)), 3)) * (i % 2 ? 1 - 0.05 - teeth * 0.1 : 1); pts.push([rr * Math.cos(ph), C + rr * Math.sin(ph)]); }
-      let v = ''; for (let j = 0; j < lobes; j++) { const ph = -Math.PI / 2 + j * TAU / lobes; if (Math.sin(ph) > 0.95) continue; v += `M0 ${r2(C + Rm * 0.42)}L${P(Rm * 0.92 * Math.cos(ph), C + Rm * 0.92 * Math.sin(ph))}`; }
-      return { ...out, d: poly(pts, true), stemTo: C + Rm * 0.42, veins: v }; }
+    if (k === 1) {   // maple: 3 big pointed lobes + 2 small lower ones, each with a few teeth; U-shaped notches between (the seed varies each)
+      const C = -Lf * 0.42, Rm = Lf * 0.5, nl = Math.max(3, Math.min(7, lobes)), side = (nl - 1) / 2, J = (a) => (r() * 2 - 1) * a, pts = [], vein = [];
+      // lobe angles: the top one straight up, the others fanning down to about 100° each side; the lower ones shorter
+      const lob = Array.from({ length: nl }, (_, q) => { const f = (q - side) / side, ang = -90 + f * (side >= 2 ? 112 : 70) + J(6), len = Rm * (1 - 0.42 * Math.pow(Math.abs(f), 1.6)) * (0.92 + J(0.08)); return { ang: ang * RAD, len, half: (Math.PI / nl) * (0.55 + J(0.06)) }; });
+      const sinus = Rm * (0.3 + 0.1 * r()), nt = 1 + (teeth > 0.4 ? 2 : 1) + (r() < 0.5 ? 1 : 0), pol = (rr, a) => [rr * Math.cos(a), C + rr * Math.sin(a)];
+      pts.push([0, C + sinus * 0.55]);   // the stem notch at the bottom
+      lob.forEach((L, q) => { const a0 = L.ang - L.half, a1 = L.ang + L.half, prev = q ? lob[q - 1] : null;
+        if (prev) { const am = (prev.ang + L.ang) / 2; pts.push(pol(sinus * 0.92, am - 0.05), pol(sinus, am), pol(sinus * 0.92, am + 0.05)); }   // the round bottom of the notch
+        // a broad lobe: its width swells from the notch, then narrows to a sharp tip; teeth stick out along both sides
+        const u = [Math.cos(L.ang), Math.sin(L.ang)], nv = [-u[1], u[0]], hw = (f) => L.len * 0.25 * Math.sin(Math.PI * Math.min(1, 0.16 + 0.84 * f)), at = (f, w) => [u[0] * (sinus + (L.len - sinus) * f) + nv[0] * w, C + u[1] * (sinus + (L.len - sinus) * f) + nv[1] * w];
+        for (let t = 0; t < nt; t++) { const f0 = (t + 0.35) / (nt + 1), f1 = (t + 0.9) / (nt + 1); pts.push(at(f0, -hw(f0) * 0.84), at(f1, -hw(f1) * 1.12)); }
+        pts.push(at(1, 0));
+        for (let t = nt - 1; t >= 0; t--) { const f0 = (t + 0.35) / (nt + 1), f1 = (t + 0.9) / (nt + 1); pts.push(at(f1, hw(f1) * 1.12), at(f0, hw(f0) * 0.84)); }
+        vein.push(`M0 ${r2(C + sinus * 0.55)}L${P(...pol(L.len * 0.9, L.ang))}`); });
+      return { ...out, d: poly(pts, true), stemTo: C + sinus * 0.55, veins: vein.join('') }; }
+    if (k === 2) {   // oak: long, widest past the middle, rounded lobes with deep narrow notches; the two sides offset; a round tip
+      const n = Math.max(3, Math.min(9, lobes + (r() < 0.45 ? (r() < 0.5 ? -1 : 1) : 0))), depth = 0.42 + 0.2 * r(), sc = [0, 1].map(() => Array.from({ length: n + 1 }, () => 0.82 + 0.3 * r())), off = 0.25 + 0.25 * r();
+      const env = (t) => W * 1.15 * Math.pow(Math.sin(Math.PI * Math.min(t, 0.985)), 0.5) * (0.55 + 0.6 * t) * (t > 0.85 ? 1 - Math.pow((t - 0.85) / 0.15, 2) * 0.55 : 1);
+      const edge = (side, t) => { const u = t * n + (side ? off : 0), i = Math.floor(u), bump = Math.pow(Math.abs(Math.sin(Math.PI * u)), 0.45), lift = t < 0.12 ? t / 0.12 : 1; return env(t) * (1 - depth + depth * bump) * sc[side][Math.min(n, i)] * lift; };
+      const N = 160, Lp = [], Rp = []; for (let q = 0; q <= N; q++) { const t = q / N, y = -Lf * t; Lp.push([-edge(0, t), y]); Rp.push([edge(1, t), y]); }
+      let v = `M0 0L0 ${r2(-Lf * 0.97)}`; [0, 1].forEach((side) => { for (let i = 0; i < n; i++) { const t = (i + 0.5 - (side ? off : 0)) / n; if (t < 0.12 || t > 0.93) continue; const w = edge(side, t) * 0.85, sg = side ? 1 : -1; v += `M0 ${r2(-Lf * (t - 0.06))}Q${r2(sg * w * 0.45)} ${r2(-Lf * (t - 0.02))} ${r2(sg * w)} ${r2(-Lf * t)}`; } });
+      return { ...out, d: smoothLoop([...Lp, ...Rp.reverse().slice(1, -1)]), veins: v }; }
     if (k === 4) {   // fern frond: pinnae along the rachis, each made of little leaflets (two levels: a fractal)
       let d = ''; const n = 10 + lobes * 2; for (let i = 0; i < n; i++) { const t = 0.06 + 0.92 * i / n, y = -Lf * t, len = W * 1.6 * Math.sin(Math.PI * (0.1 + 0.9 * t)) * (1 - 0.35 * t);
         [-1, 1].forEach((s) => { const a = (s < 0 ? Math.PI : 0) - s * 0.55, m = Math.max(3, Math.round(len / 4)); for (let q = 0; q < m; q++) { const f = q / m, p = [s * len * f * Math.cos(0.55) * 1, y - len * f * Math.sin(0.55)], sz = (len / m) * 0.95 * (1 - f * 0.6); d += ellR(p[0], p[1], sz * 0.7, sz * 0.42, a / RAD); } }); }

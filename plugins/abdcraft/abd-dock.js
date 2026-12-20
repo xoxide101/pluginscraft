@@ -199,19 +199,19 @@
     hd.append(mk('span', 'grip', '⠿'), mk('b', '', c.title), p.flip, p.pin, minB);
     const bd = mk('div', 'fp-bd');
     // fit: the panel's contents scale down together (in proportion) to the height it has, never up
-    // (Anchor points: the words stay their size; the spot map is a square that takes the room there is, up to the panel's width)
+    // (Anchor points: the words stay their size; the spot map takes the panel's whole width and the height there is)
     if (c.fit) { const fitB = () => { const map = body.querySelector('#map'); if (!map || !map.offsetParent) return;
         const hint = map.parentNode.querySelector('.tiny'); if (hint) { hint.style.display = ''; if (!map.title) map.title = hint.textContent; }
         const B = map.querySelector('.band') ? '19px ' : '', E2 = B ? ' 19px' : '';   // the map has an outer row of flowing pictures all round (7 rows): keep the bottom one
         Object.assign(map.style, { width: '60px', height: '60px', gridTemplateRows: `${B}repeat(5, minmax(0, 1fr))${E2}`, marginLeft: 'auto', marginRight: 'auto' });
         const full = map.parentNode.clientWidth, room = () => bd.clientHeight - (body.scrollHeight - map.offsetHeight) - 4;
         let sz = room(); if (sz < 150 && hint) { hint.style.display = 'none'; sz = room(); }   // short of room: the hint goes to the map's tooltip
-        sz = Math.max(110, Math.min(full, sz)); map.style.width = map.style.height = sz + 'px';
+        const mh = Math.max(110, Math.min(full * 1.5, sz)); map.style.width = full + 'px'; map.style.height = mh + 'px'; sz = Math.min(full, mh);   // the whole width, and the height there is (up to 1½ × the width)
         map.querySelectorAll('.spot').forEach((t) => { t.style.minHeight = '0'; t.style.aspectRatio = 'auto'; t.style.padding = sz < 160 ? '1px' : ''; });
         const mid = map.querySelector('.mapmid'); if (mid) { mid.style.overflow = 'hidden'; mid.style.fontSize = Math.max(7, Math.min(9, sz / 28)) + 'px'; } };
-      let mq = 0; new MutationObserver(() => { if (!mq) mq = requestAnimationFrame(() => { mq = 0; fitB(); }); }).observe(body, { childList: true, subtree: true });   // the map is drawn again: fit it again
-      body.addEventListener('click', () => requestAnimationFrame(fitB));
-      let fq = 0; new ResizeObserver(() => { if (!fq) fq = requestAnimationFrame(() => { fq = 0; fitB(); }); }).observe(bd); bd.style.overflow = 'auto'; }
+      let mq = 0; new MutationObserver(() => { if (!mq) mq = setTimeout(() => { mq = 0; fitB(); }, 16); }).observe(body, { childList: true, subtree: true });   // the map is drawn again: fit it again
+      body.addEventListener('click', () => setTimeout(fitB, 16));
+      let fq = 0; new ResizeObserver(() => { if (!fq) fq = setTimeout(() => { fq = 0; fitB(); }, 16); }).observe(bd); bd.style.overflow = 'auto'; }
     body.parentNode.insertBefore(f, body); bd.append(body); f.append(hd, bd);
     f.classList.add('float'); document.body.append(f);
     // the width grip: the whole side takes the width, in steps of 10 px
