@@ -252,7 +252,7 @@
       + `<feComposite in="o" in2="SourceAlpha" operator="in"/></filter>`
       + (real ? `<filter id="${u}S" filterUnits="userSpaceOnUse" x="-30" y="-30" width="260" height="260"><feDropShadow dx="2.5" dy="3.5" stdDeviation="3" flood-color="#000" flood-opacity=".32"/></filter>` : '') + '</defs>'; };
   function deco(g) {
-    const o = vals('deco', g.fam, g.v), pal = DECO_PAL[g.fam] || { main: '#1d2330' }, mode = g.mode || 'colour', w = o.w, eg = o.edge, ink = g.col || '#1d2330', main = g.colSet ? g.col : pal.main, look = mode === 'colour' ? g.look || 'shaded' : 'flat', uid = 'dk' + hh(g.fam + JSON.stringify(g.v || {}) + mode + main + look);
+    const o = vals('deco', g.fam, g.v), pal = DECO_PAL[g.fam] || { main: '#1d2330' }, mode = g.mode || 'colour', w = o.w, eg = o.edge, ink = g.col || '#1d2330', main = g.colSet ? g.col : pal.main, look = mode === 'colour' ? g.look || 'shaded' : 'flat', so = (x) => JSON.stringify(Object.entries(x || {}).sort()), uid = 'dk' + hh(g.fam + so(g.v) + (g.seed || '') + mode + main + look + so(g.pc) + so(g.off));   // sorted: the same recipe, the same drawing byte for byte
     const inkW = r2(Math.max(0.6, w * (look === 'shaded' ? 0.5 : 0.6))), inked = look === 'inked' || look === 'shaded';
     const F = (d, c, x = '') => (mode === 'bw' ? `<path d="${d}" fill="#fff" stroke="#111" stroke-width="${r2(w)}" stroke-linejoin="round"${x}/>` : mode === 'one' ? `<path d="${d}" fill="${ink}" stroke="#fff" stroke-width="${r2(Math.max(1, w * 0.7))}" stroke-linejoin="round"${x}/>`
       : `<path d="${d}" fill="${c}"${inked && c !== 'none' ? ` stroke="${dk(dk(dk(c)))}" stroke-width="${inkW}" stroke-linejoin="round"` : eg > 0.05 ? ` stroke="${dk(c)}" stroke-width="${r2(eg)}" stroke-linejoin="round"` : ''}${x}/>`);
@@ -262,7 +262,8 @@
     const D = (x, y, r, c) => F(circ(x, y, r), c), shine = (d) => (mode === 'colour' ? `<path d="${d}" fill="#fff" fill-opacity=".5"/>` : '');
     let b = '';
     const SH = SHAPES[g.fam];
-    if (SH) { const seed = (o.seed || 1) * 7919, x = { o, w, mode, F, L, L2, F2, D, shine, colOf: (id) => colFor(SH, g, id), lib: LIB };
+    if (SH) { const seed = ((g.seed || 0) * 100 + (o.seed || 1)) * 7919,   // g.seed: a batch’s seed number (any size), o.seed: the Mix slider on top of it
+       x = { o, w, mode, F, L, L2, F2, D, shine, colOf: (id) => colFor(SH, g, id), lib: LIB };
       x.r = rnd(seed); x.j = (k = 1) => (x.r() * 2 - 1) * (o.wild || 0) / 100 * k; x.uid = uid; x.geo = SH.base ? SH.base(o, x) : {};
       const lit = look === 'shaded' || look === 'real' ? ` filter="url(#${uid}L)"` : '';
       SH.parts.forEach((p, i) => { if (partOff(g, p) || (p.colourOnly && mode !== 'colour')) return; x.r = rnd(seed + 101 * (i + 1)); x.uid = uid + p.id; const s = p.draw(x, x.colOf(p.id)); if (s) b += `<g data-part="${p.id}"${p.colourOnly ? '' : lit}>${s}</g>`; });
@@ -529,5 +530,5 @@
     if (ABD.addGroup) try { ABD.addGroup('pieces', 'Make', ['shape.make']); } catch (e) { /* no Segments ribbon */ }
   }
   const LIB = { r2, P, poly, circ, roundPoly, starPts, hollyLeaf, dk, rnd, smoothLoop };
-  window.ABD_geo = { open, close, make, frameSvg, addShape, lib: LIB, shapes: SHAPES, get W() { return W; } };
+  window.ABD_geo = { open, close, make, frameSvg, addShape, settingsOf: (kind, fam) => { try { return settingsOf(kind, fam); } catch (e) { return []; } }, lib: LIB, shapes: SHAPES, get W() { return W; } };
 })();

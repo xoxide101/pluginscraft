@@ -13,7 +13,7 @@
   ];
   const KEY = 'abdcraft-gen-look';
   let look = (() => { try { return localStorage.getItem(KEY) || 'colour'; } catch (e) { return 'colour'; } })();
-  const OPT = Object.assign({ style: 'shaded', n: 1, lab: 'names' }, (() => { try { return JSON.parse(localStorage.getItem(KEY + '-opt')) || {}; } catch (e) { return {}; } })());
+  const OPT = Object.assign({ style: 'shaded', n: 1, lab: 'names', start: '' }, (() => { try { return JSON.parse(localStorage.getItem(KEY + '-opt')) || {}; } catch (e) { return {}; } })());
   const keepOpt = () => { try { localStorage.setItem(KEY + '-opt', JSON.stringify(OPT)); } catch (e) { /* private mode */ } };
   const COUNTS = [1, 2, 5, 10, 15, 20, 25, 50, 100, 200, 500];
   const FAM = () => (window.ABD_geo && ABD_geo.shapes) || {};
@@ -29,7 +29,7 @@
     .abd-gen button:hover{border-color:#7c3aed;box-shadow:0 0 0 2px #ede9fe}.abd-gen button:focus-visible{outline:2px solid #7c3aed}
     .abd-gen button{position:relative}.abd-gen .x{position:absolute;top:-4px;right:-4px;width:14px;height:14px;border-radius:50%;background:#fff;border:1px solid #c9cedb;font:10px/12px system-ui;text-align:center;color:#555;display:none}.abd-gen button:hover .x{display:block}.abd-gen .x:hover{background:#fee2e2;color:#b91c1c}
     .abd-gen-none{grid-row:1/3;grid-column:span 3;width:108px;font:10.5px/1.3 system-ui;color:#7a8091;display:flex;align-items:center;text-align:center;cursor:help}
-    .abd-genlook{display:flex;flex-direction:column;gap:3px;font:11.5px system-ui;color:#3b4150;padding:2px 4px}.abd-genlook label{display:flex;gap:4px;align-items:center;cursor:pointer}`);
+    .abd-genlook{display:flex;flex-direction:column;gap:3px;font:11.5px system-ui;color:#3b4150;padding:2px 4px}.abd-genopt{display:grid;grid-template-columns:auto auto;gap:6px 10px;align-items:center;font:11.5px system-ui;color:#3b4150;padding:4px 4px 0}.abd-genopt label{display:flex;gap:5px;align-items:center}.abd-genopt select,.abd-genopt input{height:21px;padding:0 2px;box-sizing:border-box;font-size:11.5px}.abd-genlook label{display:flex;gap:4px;align-items:center;cursor:pointer}`);
   if (!document.getElementById('abd-gen-css')) document.head.append(css);
 
   const boxes = [];
@@ -42,19 +42,26 @@
     [['colour', 'Colour', 'Each shape in its own colours'], ['bw', 'Black and white', 'White fills and black lines: prints well and can be coloured in'], ['one', 'One ink', 'One colour with white gaps']].forEach(([v, l, t]) => {
       box.append(E('label', { title: t }, E('input', { type: 'radio', name: 'abd-genlook', value: v, checked: look === v, style: 'margin:0', onchange: () => { look = v; try { localStorage.setItem(KEY, v); } catch (e) { /* private mode */ } boxes.forEach((f) => f()); } }), l)); });
     return box; });
-  ABD.addCtl('@gen.count', () => E('div', { class: 'abd-genlook' },
+  ABD.addCtl('@gen.count', () => E('div', { class: 'abd-genopt' },
     E('label', { title: 'How many to make at once with Generate similar and Surprise me. All are kept (under Kept); remove the ones you don’t want' }, 'How many',
       E('select', { 'aria-label': 'How many to make', style: 'font:12px system-ui', onchange: (e) => { OPT.n = +e.target.value; keepOpt(); } }, ...COUNTS.map((n) => E('option', { value: n, selected: OPT.n === n }, String(n))))),
+    E('label', { title: 'The seed number a batch starts from (each next one counts up: 1234, 1235…). Empty: a new random start each time. The start is written on every item and on the sheet, so a batch can be made again' }, 'Seed',
+      E('input', { type: 'text', inputmode: 'numeric', 'aria-label': 'Start seed', placeholder: '🎲 random', value: OPT.start, style: 'width:78px;font:12px system-ui', onchange: (e) => { OPT.start = e.target.value.replace(/\D/g, ''); e.target.value = OPT.start; keepOpt(); } })),
     E('label', { title: 'The style in colour' }, 'Style', E('select', { title: 'Style in colour. Flat: plain colours. Inked: the black and white line art, coloured in. Shaded: inked, with light, shading and highlights. Realistic: light, highlights and a shadow, no ink lines', 'aria-label': 'Style', style: 'font:11.5px system-ui;margin-top:1px', onchange: (e) => { OPT.style = e.target.value; keepOpt(); boxes.forEach((f) => f()); } },
       ...[['flat', 'Flat'], ['inked', 'Inked'], ['shaded', 'Shaded'], ['real', 'Realistic']].map(([v, l]) => E('option', { value: v, selected: OPT.style === v }, l))))));
 
   // ---------------------------------------------------------------- kept: what you generate is kept by itself (set “Generated”) until you remove it
   const SET = 'generated', MAXK = 2000;
   let kept = [];
-  const sig = (g) => JSON.stringify([g.fam, g.v || {}, g.mode || 'colour', g.col || '', g.pc || {}, g.off || {}, !!g.colSet, g.look || 'shaded']);
+  const sig = (g) => JSON.stringify([g.fam, g.seed || 0, g.v || {}, g.mode || 'colour', g.col || '', g.pc || {}, g.off || {}, !!g.colSet, g.look || 'shaded']);
   const touched = (g) => Object.keys(g.v || {}).length || Object.keys(g.pc || {}).length || Object.keys(g.off || {}).length || g.colSet || (g.mode && g.mode !== 'colour') || (g.look && g.look !== OPT.style);
   async function loadKept() { try { if (window.ABD_packs && ABD_packs.isLocal(SET)) { const p = await ABD_packs.load(SET); kept = (p && p.items) || []; } } catch (e) { kept = []; } boxes.forEach((f) => f()); }
-  async function saveKept() { if (!window.ABD_packs) return; await ABD_packs.saveSet({ id: SET, name: 'Generated', src: 'Generate (kept by itself; remove what you don’t want)', made: new Date().toISOString(), items: kept }); boxes.forEach((f) => f()); if (typeof refresh === 'function') try { refresh(); } catch (e) { /* not ready */ } }
+  // the recipe book: every recipe ever made, by its Recipe ID (kept even when the item is removed), so an ID makes it again exactly
+  const BOOK = 'abdcraft-recipe-book', book = (() => { try { return JSON.parse(localStorage.getItem(BOOK)) || {}; } catch (e) { return {}; } })();
+  const toBook = (list) => { let ch = false; list.forEach((k) => { if (k.rid && k.gen && !book[k.rid]) { book[k.rid] = { n: k.n, g: k.gen.src ? { ...k.gen, src: { name: k.gen.src.name, vb: k.gen.src.vb, box: k.gen.src.box, css: k.gen.src.css, body: k.gen.src.body } } : k.gen, t: k.t }; ch = true; } });
+    if (ch) { const ks = Object.keys(book); if (ks.length > 20000) ks.sort((a, b) => book[a].t - book[b].t).slice(0, ks.length - 20000).forEach((x) => delete book[x]);
+      try { localStorage.setItem(BOOK, JSON.stringify(book)); } catch (e) { /* full: the sheets still carry every recipe */ } } };
+  async function saveKept() { kept.forEach((k) => idsOf(k)); toBook(kept); if (!window.ABD_packs) return; await ABD_packs.saveSet({ id: SET, name: 'Generated', src: 'Generate (kept by itself; remove what you don’t want)', made: new Date().toISOString(), items: kept }); boxes.forEach((f) => f()); if (typeof refresh === 'function') try { refresh(); } catch (e) { /* not ready */ } }
   async function keep(g) {   // untouched shapes are not kept: the gallery makes them again any time
     if (!g || !FAM()[g.fam] || !touched(g)) return; const s = sig(g), i = kept.findIndex((x) => x.sig === s);
     if (i >= 0) { kept.unshift(kept.splice(i, 1)[0]); return saveKept(); }
@@ -98,28 +105,81 @@
     return [{ sep: 1 }, ...like.map((f) => ({ label: `✨ Generate similar: ${label(f)}${OPT.n > 1 ? ` (${OPT.n})` : ''}`, act: () => similar(f) })),
       { label: like.length ? '✨ Generate from this picture itself…' : '✨ Generate similar (from this picture)…', act: () => fromPic(id) }]; };
   // ---------------------------------------------------------------- many at once
-  const rndSeed = () => Math.round(Math.random() * 200 - 100);
+  const rndSeed = () => Math.round(Math.random() * 200 - 100), rndAt = (s) => { const x = Math.sin(s * 12.9898) * 43758.5453; return x - Math.floor(x); };   // the shape picked for seed s (Surprise me), the same every time
   let toast = null; const say = (txt, ms = 4000) => { if (!toast) { toast = E('div', { role: 'status', style: 'position:fixed;left:50%;bottom:34px;transform:translateX(-50%);z-index:9600;background:#1f2937;color:#fff;border-radius:8px;padding:8px 14px;font:13px system-ui;box-shadow:0 8px 24px rgba(0,0,0,.3)' }); document.body.append(toast); } toast.textContent = txt; clearTimeout(say.t); if (ms) say.t = setTimeout(() => { if (toast) { toast.remove(); toast = null; } }, ms); };
+  // a seed's own take on a shape: each slider moved by up to ±30 (of ±100), the same for the same seed; kinds and styles (small whole-number pickers) stay as they are
+  const FIXED = ['w', 'edge', 'seed', 'wild'];
+  const varyFor = (fam, seed) => { const v = {}; (ABD_geo.settingsOf ? ABD_geo.settingsOf('deco', fam) : []).forEach((s, j) => { const [k, , mn, , mx, , int] = s;
+      if (FIXED.includes(k) || (int && mx - mn <= 6)) return; const d = Math.round((rndAt(seed * 31 + j * 7 + 3) * 2 - 1) * 30); if (d) v[k] = d; }); return v; };
   async function makeMany(fam, n) {   // fam null: any shape (Surprise me)
-    const ids = Object.keys(FAM()), made = [];
-    for (let i = 0; i < n; i++) { const f = fam || ids[Math.floor(Math.random() * ids.length)], g = { kind: 'deco', fam: f, v: { seed: rndSeed(), wild: 30 }, col: '#1d2330', mode: look, look: OPT.style };
+    const ids = Object.keys(FAM()), made = [], start = OPT.start ? +OPT.start : 1 + Math.floor(Math.random() * 999999), batch = { start, n, fam: fam || 'any', look: OPT.style, mode: look, made: new Date().toISOString() };
+    for (let i = 0; i < n; i++) { const f = fam || ids[Math.floor(rndAt(start + i) * ids.length)], g = { kind: 'deco', fam: f, seed: start + i, v: { ...varyFor(f, start + i), wild: 30 }, col: '#1d2330', mode: look, look: OPT.style };
       let a; try { a = ABD_geo.make(g); } catch (e) { continue; }
-      const k = { id: 'k' + Date.now().toString(36) + i.toString(36), n: '', cat: 'design', vb: a.vb, box: a.vb, css: a.css || '', body: a.body, gen: g, sig: sig(g), t: Date.now() }; made.push(k);
+      const k = { id: 'k' + Date.now().toString(36) + i.toString(36), n: '', cat: 'design', vb: a.vb, box: a.vb, css: a.css || '', body: a.body, gen: g, sig: sig(g), t: Date.now(), batch }; made.push(k);
       if (i % 10 === 9) { say(`Making ${i + 1} of ${n}…`, 0); await new Promise((r) => setTimeout(r)); } }
     const cnt = {}; kept.forEach((x) => { const f = x.gen && x.gen.fam; if (f) cnt[f] = (cnt[f] || 0) + 1; });
     made.forEach((k) => { const f = k.gen.fam; cnt[f] = (cnt[f] || 0) + 1; k.n = `${label(f).replace(/ \(.*/, '')} ${cnt[f]}`; });
-    kept = [...made.reverse(), ...kept]; if (kept.length > MAXK) kept.length = MAXK; await saveKept(); say(`✓ ${made.length} made and kept`); keptWin(made.map((k) => k.id)); }
+    kept = [...made, ...kept]; /* the batch in seed order, at the front */ if (kept.length > MAXK) kept.length = MAXK; await saveKept(); say(`✓ ${made.length} made and kept`); keptWin(made.map((k) => k.id)); }
   const similar = (f) => (OPT.n > 1 ? makeMany(f, OPT.n) : openOn(f, { v: { seed: rndSeed(), wild: 30 } }));
 
   // ---------------------------------------------------------------- the Kept window: all of them, a sheet of SVG, ClipArtCraft
   const svgOfK = (k) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${k.vb.join(' ')}" width="100%" height="100%">${k.css ? `<style>${k.css}</style>` : ''}${k.body}</svg>`;
   const escX = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-  function sheet(list, lab) {   // one SVG: a grid, each cell its art and (if asked) its name or number underneath
-    const n = list.length, cols = Math.max(1, Math.ceil(Math.sqrt(n * 1.3))), C = 240, P = 20, TH = lab === 'none' ? 0 : 30, rows = Math.ceil(n / cols), W = cols * C, H = rows * (C + TH);
-    const cells = list.map((k, i) => { const x = (i % cols) * C, y = Math.floor(i / cols) * (C + TH);
-      return `<svg x="${x + P}" y="${y + P}" width="${C - 2 * P}" height="${C - 2 * P}" viewBox="${k.vb.join(' ')}">${k.css ? `<style>${k.css}</style>` : ''}${k.body}</svg>`
-        + (TH ? `<text x="${x + C / 2}" y="${y + C + 8}" text-anchor="middle" font-family="Arial, sans-serif" font-size="17" fill="#222">${escX(lab === 'numbers' ? String(i + 1) : lab === 'both' ? `${i + 1}. ${k.n}` : k.n)}</text>` : ''); }).join('\n');
-    return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>\n${cells}\n</svg>`; }
+  // ---------------------------------------------------------------- fingerprints: where each piece came from and how
+  // Recipe ID = SHA-256 of the recipe (shape, settings, seed, randomness, style, colours, layers, source picture): how it is made.
+  // Art ID = SHA-256 of the drawing itself: exactly this picture (the same recipe can draw a little differently when the formulas improve).
+  // Our own SHA-256: the browser’s crypto.subtle only works on https pages, and the server is plain http.
+  const sha256 = (() => { const K = new Uint32Array([0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]);
+    return (str) => { const m = new TextEncoder().encode(str), l = m.length, n = ((l + 9 + 63) >> 6) << 6, b = new Uint8Array(n); b.set(m); b[l] = 0x80; const dv = new DataView(b.buffer); dv.setUint32(n - 4, l * 8 >>> 0); dv.setUint32(n - 8, Math.floor(l / 0x20000000));
+      const H = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]), w = new Uint32Array(64), ro = (x, r) => (x >>> r) | (x << (32 - r));
+      for (let o = 0; o < n; o += 64) { for (let i = 0; i < 16; i++) w[i] = dv.getUint32(o + i * 4); for (let i = 16; i < 64; i++) { const a = w[i - 15], c = w[i - 2]; w[i] = (w[i - 16] + (ro(a, 7) ^ ro(a, 18) ^ (a >>> 3)) + w[i - 7] + (ro(c, 17) ^ ro(c, 19) ^ (c >>> 10))) >>> 0; }
+        let [A, B, C, D, E2, F, G, Hh] = H; for (let i = 0; i < 64; i++) { const t1 = (Hh + (ro(E2, 6) ^ ro(E2, 11) ^ ro(E2, 25)) + ((E2 & F) ^ (~E2 & G)) + K[i] + w[i]) >>> 0, t2 = ((ro(A, 2) ^ ro(A, 13) ^ ro(A, 22)) + ((A & B) ^ (A & C) ^ (B & C))) >>> 0; Hh = G; G = F; F = E2; E2 = (D + t1) >>> 0; D = C; C = B; B = A; A = (t1 + t2) >>> 0; }
+        H[0] += A; H[1] += B; H[2] += C; H[3] += D; H[4] += E2; H[5] += F; H[6] += G; H[7] += Hh; }
+      return [...H].map((x) => x.toString(16).padStart(8, '0')).join(''); }; })();
+  const canon = (o) => (Array.isArray(o) ? '[' + o.map(canon).join(',') + ']' : o && typeof o === 'object' ? '{' + Object.keys(o).sort().filter((k) => o[k] !== undefined).map((k) => JSON.stringify(k) + ':' + canon(o[k])).join(',') + '}' : JSON.stringify(o));
+  const recipeOf = (k) => { const g = { ...(k.gen || {}) }; if (g.src) g.src = { name: g.src.name, art: sha256(g.src.body || '').slice(0, 16) }; delete g.edited; return { app: 'ABDCraft', kind: g.kind || 'deco', ...g }; };
+  const idsOf = (k) => { if (!k.rid) { k.rid = sha256(canon(recipeOf(k))); k.aid = sha256((k.css || '') + k.body); } return k; };   // stored with the item once made
+  const short = (h) => h.slice(0, 10);
+  // the recipe code: short, readable, and it IS the recipe (a printed sheet alone is enough to make the piece again)
+  //   ABD1:rose:1234:l=shaded;wild=30;petals=20;pc=outer.c0392b~core.f1c40f;off=leaves
+  const LOOKS = ['flat', 'inked', 'shaded', 'real'], MODES = { bw: 'bw', one: 'one' };
+  function codeOf(g) { if (!g || g.src || (g.kind && g.kind !== 'deco')) return ''; const p = [];
+    p.push('l=' + (MODES[g.mode] || g.look || 'shaded')); Object.entries(g.v || {}).sort().forEach(([k, v]) => p.push(`${k}=${v}`));
+    if (g.colSet && g.col) p.push('c=' + g.col.replace('#', '')); const pc = Object.entries(g.pc || {}); if (pc.length) p.push('pc=' + pc.map(([k, v]) => k + '.' + String(v).replace('#', '')).join('~'));
+    const off = Object.entries(g.off || {}).filter(([, v]) => v != null); if (off.length) p.push('off=' + off.map(([k, v]) => (v ? '' : '!') + k).join('~'));
+    return `ABD1:${g.fam}:${g.seed || 0}:${p.join(';')}`; }
+  function fromCode(s) { const m = String(s).trim().match(/^ABD1:([a-z0-9]+):(\d+):(.*)$/i); if (!m) return null; const g = { kind: 'deco', fam: m[1], v: {}, col: '#1d2330', mode: 'colour', look: 'shaded' }; if (+m[2]) g.seed = +m[2];
+    m[3].split(';').filter(Boolean).forEach((kv) => { const [k, v] = kv.split('='); if (k === 'l') { if (MODES[v]) g.mode = v; else g.look = v; } else if (k === 'c') { g.col = '#' + v; g.colSet = true; }
+      else if (k === 'pc') g.pc = Object.fromEntries(v.split('~').map((x) => { const [a, b] = x.split('.'); return [a, '#' + b]; }));
+      else if (k === 'off') g.off = Object.fromEntries(v.split('~').map((x) => (x[0] === '!' ? [x.slice(1), false] : [x, true])));
+      else g.v[k] = +v; }); return g; }
+  const settings = (g) => Object.entries(g.v || {}).filter(([n]) => n !== 'seed' && n !== 'wild').map(([n, v]) => `${n} ${v > 0 ? '+' : ''}${v}`).join(', ');
+  const refLines = (k, i) => { idsOf(k); const g = k.gen || {}, c = codeOf(g); return [`${i + 1}. ${k.n}`, `ID ${short(k.rid)}`, c || `${g.kind || ''} ${g.fam || ''}${g.src ? ' · from ' + g.src.name : ''} (recipe in the file)`]; };
+  function sheet(list, lab) {   // one SVG: a grid, each cell its art and its label; the full recipes ride inside (metadata), so a sheet brings its items back
+    list.forEach(idsOf); const ref = lab === 'ref', n = list.length, FT = 46, cols = Math.max(1, Math.ceil(Math.sqrt(n * (ref ? 1.6 : 1.3)))), C = 240, P = 20, RL = ref ? list.map((k, i) => wrapRef(refLines(k, i))) : null, TH = lab === 'none' ? 0 : ref ? 14 + 15 * Math.max(...RL.map((L) => L.length)) : 30, rows = Math.ceil(n / cols), W = cols * C, H = rows * (C + TH) + FT;
+    const cells = list.map((k, i) => { const x = (i % cols) * C, y = Math.floor(i / cols) * (C + TH), L = ref ? RL[i] : [lab === 'numbers' ? String(i + 1) : lab === 'both' ? `${i + 1}. ${k.n}` : k.n];
+      return `<g id="abd-${short(k.rid)}" data-recipe-id="${k.rid}" data-art-id="${k.aid}"><svg x="${x + P}" y="${y + P}" width="${C - 2 * P}" height="${C - 2 * P}" viewBox="${k.vb.join(' ')}">${k.css ? `<style>${k.css}</style>` : ''}${k.body}</svg>`
+        + (TH ? L.map((s, j) => `<text x="${x + C / 2}" y="${y + C + 6 + j * (ref ? 15 : 0)}" text-anchor="middle" font-family="${ref && j ? 'Consolas, monospace' : 'Arial, sans-serif'}" font-size="${ref ? (j ? 10.5 : 15) : 17}" fill="${j ? '#555' : '#222'}">${escX(ref ? s : s.length > 38 ? s.slice(0, 37) + '…' : s)}</text>`).join('') : '') + '</g>'; }).join('\n');
+    const layout = { lab, cols, cell: C }, sid = sheetIdOf(list.map((k) => k.rid), layout), batches = [...new Map(list.filter((k) => k.batch).map((k) => [k.batch.start + ':' + k.batch.made, k.batch])).values()];
+    const foot = `Sheet ID ${short(sid)} · ${n} item${n === 1 ? '' : 's'} · ${new Date().toISOString().slice(0, 10)}${batches.length ? ' · ' + batches.slice(0, 3).map((b) => `${b.fam === 'any' ? 'any shape' : b.fam} ×${b.n} from seed ${b.start} (${b.mode !== 'colour' ? b.mode : b.look})`).join('; ') : ''} · ABDCraft`;
+    const meta = { format: 'abdcraft-sheet', v: 1, sheetId: sid, layout, batches, engine: 'abd-geo 2026-12-20', made: new Date().toISOString(), items: list.map((k, i) => ({ no: i + 1, name: k.n, recipeId: k.rid, artId: k.aid, code: codeOf(k.gen) || undefined, cat: k.cat, unit: k.unit, for: k.for, batch: k.batch, recipe: k.gen })) };
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><metadata id="abd-recipes"><![CDATA[${JSON.stringify(meta).replace(/]]>/g, ']]]]><![CDATA[>')}]]></metadata><rect width="${W}" height="${H}" fill="#fff"/>\n${cells}\n<text x="14" y="${H - 16}" font-family="Consolas, monospace" font-size="13" fill="#444" data-sheet-id="${sid}">${escX(foot)}</text>\n</svg>`; }
+  const sheetIdOf = (rids, layout) => sha256(canon({ items: rids, layout }));   // the whole sheet: which recipes, in which order, laid out how
+  const wrapRef = (L) => L.flatMap((s, j) => (j < 2 || s.length <= 36 ? [s] : (s.match(/.{1,40}(;|$)|.{1,40}/g) || [s])));
+  async function fromSheet(file) {   // a sheet made here: every item back into Kept, drawn again from its recipe (or as drawn, if its shape is gone)
+    const txt = await file.text(), m = txt.match(/<metadata id="abd-recipes"><!\[CDATA\[([\s\S]*?)\]\]><\/metadata>/); if (!m) return 'That SVG has no ABDCraft recipes in it.';
+    let meta; try { meta = JSON.parse(m[1].replace(/]]]]><!\[CDATA\[>/g, ']]>')); } catch (e) { return 'The recipes in that sheet could not be read.'; }
+    const check = meta.sheetId && meta.layout ? sheetIdOf((meta.items || []).map((x) => x.recipeId), meta.layout) === meta.sheetId : null;
+    const doc = new DOMParser().parseFromString(txt.replace(/^<\?xml[^>]*>\s*/, ''), 'image/svg+xml'); let back = 0, same = 0; const got = [];
+    for (const it of meta.items || []) { if (kept.some((k) => k.rid === it.recipeId)) { same++; continue; } const g = it.recipe || {}; let a = null;
+      if ((g.kind === 'deco' || !g.kind) && FAM()[g.fam]) try { a = ABD_geo.make({ kind: 'deco', ...g }); } catch (e) { a = null; }
+      if (!a) { const cell = doc.getElementById('abd-' + short(it.recipeId || '')), sv = cell && cell.querySelector('svg'); if (!sv) continue; a = { vb: (sv.getAttribute('viewBox') || '0 0 200 200').split(/[\s,]+/).map(Number), body: sv.innerHTML, css: '' }; }
+      const k = { id: 'k' + Date.now().toString(36) + back.toString(36), n: it.name, cat: it.cat || 'design', vb: a.vb, box: a.vb, css: a.css || '', body: a.body, unit: it.unit, for: it.for, gen: g, sig: sig(g), t: Date.now(), batch: it.batch };
+      idsOf(k); k.drift = it.artId && k.aid !== it.artId; got.push(k); back++; }
+    kept = [...got, ...kept]; /* in the sheet’s order, at the front */
+    if (kept.length > MAXK) kept.length = MAXK; await saveKept();
+    const dr = kept.slice(0, back).filter((k) => k.drift).length;
+    return `${check === true ? `Sheet ID ${short(meta.sheetId)} ✓ matches. ` : check === false ? 'Sheet ID does NOT match its contents (changed by hand?). ' : ''}✓ ${back} brought back from the sheet${same ? `, ${same} were here already` : ''}${dr ? `; ${dr} draw a little differently now (newer formulas): same recipe, new Art ID` : ''}.`; }
   const download = (txt, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'image/svg+xml' })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
   async function sync(list, out) {   // to the shared clip-art library, each with its record; sent ones are not sent twice
     if (!window.ABD_repo) { out('ClipArtCraft link is missing.'); return; } const todo = list.filter((k) => !k.sent); let done = 0;
@@ -130,25 +190,38 @@
   function keptWin(only) {
     document.querySelector('.abd-kw-bg')?.remove(); let show = only && only.length ? 'batch' : 'all'; const bg = E('div', { class: 'abd-kw-bg', style: 'position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:9000;display:flex;align-items:center;justify-content:center' });
     const win = E('div', { role: 'dialog', 'aria-label': 'Kept', style: 'background:#fff;border-radius:10px;width:min(1100px,96vw);height:min(760px,94vh);display:flex;flex-direction:column;font:13px system-ui;box-shadow:0 18px 50px rgba(0,0,0,.35)' });
-    const grid = E('div', { style: 'flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;padding:12px;align-content:start;background:#f6f7fb' }), info = E('span', { style: 'flex:1;color:#555' });
+    const grid = E('div', { class: 'abd-kw-grid', style: 'flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;padding:12px;align-content:start;background:#f6f7fb' }), info = E('span', { style: 'flex:1 1 100%;order:9;color:#555;font-size:12px' });
     const list = () => (show === 'batch' ? kept.filter((k) => only.includes(k.id)) : kept);
     const paint = () => { const L = list(); info.textContent = `${L.length} ${show === 'batch' ? 'just made' : 'kept'}${L.filter((k) => k.sent).length ? ` · ${L.filter((k) => k.sent).length} on ClipArtCraft` : ''}`;
       grid.replaceChildren(...L.map((k, i) => { const c = E('div', { title: `${k.n}: click to open it in the Shape maker (every layer still changeable)`, style: 'position:relative;background:#fff;border:1px solid #d9dde7;border-radius:8px;padding:6px;cursor:pointer;text-align:center', onclick: (e) => { if (e.target.closest('.x')) return; close(); reopen(k); } });
         const pic = E('div', { style: 'aspect-ratio:1' }); pic.innerHTML = svgOfK(k);
-        c.append(pic, E('div', { style: 'font-size:11px;color:#444;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' }, `${i + 1}. ${k.n}${k.sent ? ' ☁' : ''}`),
+        idsOf(k); c.append(pic, E('div', { style: 'font-size:11px;color:#444;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' }, `${i + 1}. ${k.n}${k.sent ? ' ☁' : ''}`),
+          E('div', { class: 'kid', title: `Recipe ID (how it is made): ${k.rid}\nArt ID (this exact picture): ${k.aid}\nClick: copy both`, style: 'font:10px Consolas,monospace;color:#7c3aed', onclick: (e) => { e.stopPropagation(); navigator.clipboard && navigator.clipboard.writeText(`Recipe ID ${k.rid}\nArt ID ${k.aid}`).then(() => { e.target.textContent = 'copied'; setTimeout(() => { e.target.textContent = short(k.rid); }, 1200); }, () => {}); } }, short(k.rid)),
           E('span', { class: 'x', title: 'Remove it (no asking)', style: 'position:absolute;top:3px;right:5px;color:#999;font-size:15px', onclick: async (e) => { e.stopPropagation(); await unkeep(k.id); paint(); } }, '×')); return c; })); };
     const close = () => { bg.remove(); removeEventListener('keydown', key, true); }, key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
     const btn = (l, t, f, pri) => E('button', { class: 'btn' + (pri ? ' pri' : ''), type: 'button', title: t, onclick: f }, l);
-    const labSel = E('select', { title: 'Under each picture on the sheet: its name, its number, both or nothing', onchange: (e) => { OPT.lab = e.target.value; keepOpt(); } }, ...[['names', 'Names'], ['numbers', 'Numbers'], ['both', 'Numbers and names'], ['none', 'No labels']].map(([v, l]) => E('option', { value: v, selected: OPT.lab === v }, l)));
+    const labSel = E('select', { title: 'Under each picture on the sheet: its name, its number, both, nothing, or Reference (number, name, Recipe ID, shape, seed, randomness, style and settings). Every sheet also carries the full recipes inside it, so Open a sheet brings the items back', onchange: (e) => { OPT.lab = e.target.value; keepOpt(); } }, ...[['names', 'Names'], ['numbers', 'Numbers'], ['both', 'Numbers and names'], ['ref', 'Reference (ID, seed, recipe)'], ['none', 'No labels']].map(([v, l]) => E('option', { value: v, selected: OPT.lab === v }, l)));
     const which = E('select', { title: 'Show what was just made, or everything kept', onchange: (e) => { show = e.target.value; paint(); } }, ...(only && only.length ? [E('option', { value: 'batch' }, 'Just made')] : []), E('option', { value: 'all', selected: show === 'all' }, 'Everything kept'));
     win.append(E('div', { style: 'display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid #e3e6ee;flex-wrap:wrap' }, E('b', {}, 'Kept'), which, info,
-        labSel, btn('Save as SVG sheet', 'One SVG with all of these in a grid, labelled as chosen', () => { const L = list(); if (L.length) download(sheet(L, OPT.lab), `generated-${L.length}.svg`); }),
+        labSel, btn('Save as SVG sheet', 'One SVG with all of these in a grid, labelled as chosen; the full recipes ride inside it', async () => { const L = list(); if (!L.length) return; const s = sheet(L, OPT.lab); await saveKept(); download(s, `abd-sheet-${L.length}-${sha256(L.map((k) => k.rid).join()).slice(0, 8)}.svg`); }),
+        btn('Make again…', 'Make a piece again exactly: paste its Recipe ID (from the recipe book) or its recipe code (ABD1:…, printed on Reference sheets)', async () => { const q = prompt('Recipe ID or recipe code (ABD1:…):', ''); if (q) { info.textContent = await again(q); show = 'all'; which.value = 'all'; paint(); } }),
+        btn('Open a sheet…', 'Bring the items of a sheet made here back into Kept (drawn again from the recipes inside it)', () => { const f = E('input', { type: 'file', accept: '.svg,image/svg+xml' }); f.onchange = async () => { if (!f.files[0]) return; info.textContent = await fromSheet(f.files[0]); show = 'all'; which.value = 'all'; paint(); }; f.click(); }),
         btn('☁ Send to ClipArtCraft', 'Send these to the shared clip-art library (each with its recipe, so it opens here again with its layers); ones already sent are skipped', () => sync(list(), (s) => { info.textContent = s; })),
         btn('Remove these', 'Remove all of these from Kept (no asking)', async () => { const ids = new Set(list().map((k) => k.id)); kept = kept.filter((k) => !ids.has(k.id)); await saveKept(); paint(); }),
         btn('Close', 'Close (Esc)', () => close())), grid);
     bg.append(win); bg.onclick = (e) => { if (e.target === bg) close(); }; addEventListener('keydown', key, true); document.body.append(bg); paint(); }
 
-  window.ABD_gen = { keepWin: keptWin, sheet, makeMany, keep, keepDef, unkeep, menu: menuFor, get kept() { return kept.slice(); }, like: likeOf };
+  async function again(q) {   // a Recipe ID (or its first 6+ characters) from the recipe book, or a recipe code
+    q = String(q || '').trim(); if (!q) return ''; let g = fromCode(q), name = '';
+    if (!g) { const h = q.replace(/^(recipe )?id\s*/i, '').toLowerCase(); if (h.length < 6) return 'Give at least 6 characters of the ID.'; const hit = Object.keys(book).filter((r) => r.startsWith(h));
+      if (!hit.length) return `No recipe with ID ${h} in this browser’s recipe book (open the sheet it is on instead).`; if (hit.length > 1) return `${hit.length} recipes start with ${h}: give more of the ID.`; g = JSON.parse(JSON.stringify(book[hit[0]].g)); name = book[hit[0]].n; }
+    if (!FAM()[g.fam] && (g.kind === 'deco' || !g.kind)) return `This browser has no shape “${g.fam}”.`;
+    if (g.kind && g.kind !== 'deco') { ABD_geo.open(g.kind, g); return 'Opened in the Shape maker.'; }
+    let a; try { a = ABD_geo.make({ kind: 'deco', ...g }); } catch (e) { return 'It could not be drawn: ' + e.message; }
+    const k = { id: 'k' + Date.now().toString(36), n: name || `${label(g.fam).replace(/ \(.*/, '')} (again)`, cat: 'design', vb: a.vb, box: a.vb, css: a.css || '', body: a.body, gen: g, sig: sig(g), t: Date.now() }; idsOf(k);
+    const had = kept.find((x) => x.rid === k.rid); if (had) return `Already kept: ${had.n} (ID ${short(k.rid)}).`;
+    kept.unshift(k); await saveKept(); return `✓ Made again: ${k.n} · ID ${short(k.rid)}`; }
+  window.ABD_gen = { again, codeOf, fromCode, keepWin: keptWin, sheet, fromSheet, sha256, idsOf, makeMany, keep, keepDef, unkeep, menu: menuFor, get kept() { return kept.slice(); }, like: likeOf };
   loadKept();
 
   ABD.addCmd('gen.maker', { l: 'Shape maker', i: 'shape', tip: 'Open the Shape maker: border strips, corners, centre pieces and decorations from formulas', run: () => ABD_geo.open() });
