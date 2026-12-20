@@ -285,7 +285,7 @@
     return { ...def, id: def.id + '~' + hashS(JSON.stringify([nbr, band || 0])), art: { ...def.art, body } }; }
   const mtx = (m) => `matrix(${m.map((v) => Math.round(v * 1e5) / 1e5).join(' ')})`;
   const tint = (def) => (S.bw ? '#000' : (def.col || '#1d2330'));
-  function artSeg(def, G, x0, x1, jn, pid) { const a = def.art, u = a.u, len = x1 - x0; if (!u || len <= 1) return '';
+  function artSeg(def, G, x0, x1, jn, pid) { if (window.ABD_tx) def = ABD_tx.def(def); const a = def.art, u = a.u, len = x1 - x0; if (!u || len <= 1) return '';
     // Fit: 'keep' (HOME) = the art keeps its shape (1:1): a whole number of units, never stretched along, only made smaller (centred
     // on the band) when a segment is shorter: 1×4, 2×8 and 4×16 segments all look like the art. 'stretch' = the band's full width, the units stretched to fit
     // 'cut' = Original size: the art at its size (× Size), shape kept, repeats run through; the part repeats at both ends are cut evenly
@@ -303,7 +303,7 @@
       if (ca > 1e-6 || cb < 1 - 1e-6) { cp = id + '-c' + Math.round(ca * 1e4) + '-' + Math.round(cb * 1e4); if (!used[cp]) { used[cp] = 1; defs += `<clipPath id="${cp}" clipPathUnits="userSpaceOnUse"><rect x="${(u[0] + ca * u[2]).toFixed(3)}" y="${u[1]}" width="${((cb - ca) * u[2]).toFixed(3)}" height="${u[3]}"/></clipPath>`; } }
       o += `<g transform="${mtx([ex[0], ex[1], ey[0], ey[1], O[0] - u[0] * ex[0] - u[1] * ey[0], O[1] - u[0] * ex[1] - u[1] * ey[1]])}"><g clip-path="url(#${cp})"><use href="#${id}"/></g></g>`; }
     return defs + `<g fill="${tint(def)}">${o}</g>`; }
-  function artCorner(def0, pc) { const def = JN[pc.id] ? liveDef(def0, JN[pc.id], cornerBand(def0, pc)) : def0, a = def.art, b = a.box, id = 'ab-' + def.id, hb = Math.abs(pc.B.mo[0] - pc.B.mi[0]) / 2, ox = pc.id[1] === 'l' ? -1 : 1, oy = pc.id[0] === 't' ? -1 : 1;
+  function artCorner(def0, pc) { if (window.ABD_tx) def0 = ABD_tx.def(def0); const def = JN[pc.id] ? liveDef(def0, JN[pc.id], cornerBand(def0, pc)) : def0, a = def.art, b = a.box, id = 'ab-' + def.id, hb = Math.abs(pc.B.mo[0] - pc.B.mi[0]) / 2, ox = pc.id[1] === 'l' ? -1 : 1, oy = pc.id[0] === 't' ? -1 : 1;
     const M = [pc.B.c[0] + ox * hb, pc.B.c[1] + oy * hb], d = (p) => Math.hypot(p[0] - pc.B.mo[0], p[1] - pc.B.mo[1]);   // its outer corner: half a band out from the bend's centre (so it follows the centre)
     const ext = Math.max(d(pc.A.mo), d(pc.C.mo)) * artK(), s = ext / Math.max(b[2], b[3]), f = a.for || 'tl', t = pc.id;
     // the corner it was drawn for → this corner: flip left/right and top/bottom as needed (by where the page's middle is, so it works for any corner)
