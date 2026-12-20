@@ -13,6 +13,7 @@
   const ext = (n) => (String(n).match(/\.([a-z0-9]+)$/i) || [, ''])[1].toLowerCase();
   const RASTER = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'ico'];
   const svgOf = (a) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${a.vb.join(' ')}">${a.css ? `<style>${a.css}</style>` : ''}${a.body}</svg>`;
+  const DEF = (d) => F().defaults(d.kind === 'clip' ? { ...d, kind: 'design' } : d);   // clip art is measured like a design
   const urlOf = (a) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgOf(a));
   const dataUrl = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); });
   async function rasterArt(blob) { const u = await dataUrl(blob), im = new Image(); im.src = u; await im.decode(); const w = im.naturalWidth, h = im.naturalHeight; return { vb: [0, 0, w, h], css: '', body: `<image x="0" y="0" width="${w}" height="${h}" href="${u}"/>`, photo: true }; }
@@ -64,7 +65,7 @@
       if (q[opp[f]] / all < 0.035 && L[f] / all > 0.6) return { kind: 'corner', for: f, why: 'its ink runs along two edges and leaves the opposite corner empty: a corner (drawn for the ' + NMF[f] + ')' };
       if (Math.min(q.tl, q.tr, q.bl, q.br) / all > 0.04 && inner / all < 0.06) return { kind: 'design', frame: true, why: 'a whole frame (ink in all four corners, empty middle): keep it as a design, or ✎ Edit › right-click › Crop to this, to cut out its corner and a strip' };
     } catch (e) { /* a design */ }
-    return { kind: 'design', why: 'about square, ink all over: a design (a centre piece or a picture)' };
+    return { kind: 'clip', why: 'not a strip, corner or frame: plain clip art (a picture to place). Pick Design if it is a centre piece for a border' };
   }
   const turnTall = (art) => { const [x, y, w, h] = art.vb; return { ...art, vb: [0, 0, h, w], body: `<g transform="translate(0 ${w}) rotate(-90) translate(${-x} ${-y})">${art.body}</g>` }; };
   // ---------------------------------------------------------------- MASTER FORMAT = SVG: pictures are traced (kept only when the trace matches)
@@ -164,7 +165,7 @@
     const raw = art, g = await guess(art); let a = g.tall ? turnTall(art) : art, from = g.kind === 'corner' ? g.for || 'tl' : null;
     if (from && from !== 'tl') a = turnTo(a, from);
     const def = { id: uid(), kind: g.kind, name: it.name, imported: true, art: { vb: a.vb, css: a.css || '', body: a.body } };
-    Object.assign(def.art, await F().defaults(def)); if (def.kind === 'corner') def.art.for = 'tl';
+    Object.assign(def.art, await DEF(def)); if (def.kind === 'corner') def.art.for = 'tl';
     const rank = art.photo ? 9 : traced ? 5 : it.fmt != null ? it.fmt : 1;   // vector from SVG first, then PDF/AI, then a trace, a picture last
     return { def, raw, from, why: g.why, photo: !!art.photo, traced, kept, lowres, note: it.note || '', skip: false, sheet: x.sheet, piece: x.i, pieces: x.n || 0, src: it, rank, fp: await printOf(def) };
   }
@@ -181,9 +182,10 @@
     if (R.photo) L.push(['warn', `kept as a picture at full resolution, not SVG: ${R.kept || 'it could not be traced'}. Its lines can’t merge or be edited as shapes`]);
     if (R.from && R.from !== 'tl') L.push(['ok', `turned to a top-left corner (it was drawn for the ${NMF[R.from]})`]);
     let rec = null; try { rec = window.ABD_repo ? ABD_repo.record(d) : null; } catch (e) { rec = null; }
-    if (rec) { L.push(['ok', `${rec.anchors.length} anchors, ${d.kind === 'seg' ? 'repeat unit' : 'margin box'} set`]);
+    if (d.kind === 'clip') L.push(['ok', 'clip art: saved to My pictures (to place on the page or flow along the border), not into the border set' + (window.CraftClipartPicker ? '; with “also to ClipArtCraft” it goes to the clip-art library too' : '')]);
+    if (rec && d.kind !== 'clip') { L.push(['ok', `${rec.anchors.length} anchors, ${d.kind === 'seg' ? 'repeat unit' : 'margin box'} set`]);
       if (!R.photo && d.kind === 'corner' && (d.art.for || 'tl') !== 'tl') L.push(['warn', 'drawn for another corner than top-left: it is mirrored into place fine, but its lines don’t merge at the joins yet (that works for top-left corners)']);
-      else if (!R.photo && d.kind !== 'design') { const n = rec.ends ? Math.min(rec.ends.a.length, rec.ends.b.length) : 0; L.push(n ? ['ok', `${rec.ends.a.length} line${rec.ends.a.length === 1 ? '' : 's'} reach the start, ${rec.ends.b.length} the end: ready to merge at the joins`] : ['warn', 'no lines reach its ends: it will sit side by side, not merge (✎ Margins can move the ends onto the lines)']); }
+      else if (!R.photo && d.kind !== 'design' && d.kind !== 'clip') { const n = rec.ends ? Math.min(rec.ends.a.length, rec.ends.b.length) : 0; L.push(n ? ['ok', `${rec.ends.a.length} line${rec.ends.a.length === 1 ? '' : 's'} reach the start, ${rec.ends.b.length} the end: ready to merge at the joins`] : ['warn', 'no lines reach its ends: it will sit side by side, not merge (✎ Margins can move the ends onto the lines)']); }
       L.push(['ok', R.photo ? `a picture, ${(rec.stats.bytes / 1024).toFixed(1)} KB` : `${rec.stats.paths} shapes, ${(rec.stats.bytes / 1024).toFixed(1)} KB`]); }
     if (d.kind === 'seg') { const u = d.art.u, ar = u ? u[2] / u[3] : 0; if (ar && ar < 1.2) L.push(['warn', 'its repeat unit is short for a strip: each repeat is nearly square']); }
     return L;
@@ -194,7 +196,7 @@
     if (W) { if (seed) W.add(seed); return; }
     const bg = E('div', { style: 'position:fixed;inset:0;z-index:9000;background:rgba(20,24,34,.45);display:flex;align-items:center;justify-content:center' });
     const st = E('style', {}, `.imw{background:#fff;border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.35);width:min(1200px,97vw);height:min(800px,95vh);display:flex;flex-direction:column;font:13px system-ui;color:#1d2330}
-      .imb{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid #e3e6ee}.iml{flex:1;overflow:auto;padding:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;align-content:start}
+      .imb{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid #e3e6ee}.iml .imc.wide{grid-column:span 2}.iml{flex:1;overflow:auto;padding:10px;display:grid;grid-auto-flow:row dense;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;align-content:start}
       .imc{border:1px solid #e3e6ee;border-radius:8px;padding:6px;display:flex;flex-direction:column;gap:4px}.imc.skip{opacity:.45}.imc .th{height:110px;background:#fafbfc;border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden}
       .imc .th svg{max-width:100%;max-height:100%}.imc input[type=text]{font:12px system-ui;padding:2px 4px;border:1px solid #cfd5e1;border-radius:4px}.imr{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.imq{font-size:11px;color:#6b7385}
       .imk li{font-size:11px;list-style:none;margin:0}.imk{margin:0;padding:0}.imk .ok::before{content:'✓ ';color:#16a34a}.imk .warn::before{content:'! ';color:#d97706;font-weight:700}.imdrop{outline:3px dashed #7c3aed;outline-offset:-8px}`);
@@ -207,15 +209,15 @@
       const vb = n > 1 ? [r[0] - r[2], a.vb[1], r[2] * 3, a.vb[3]] : a.vb;
       return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.join(' ')}">${a.css ? `<style>${a.css}</style>` : ''}${body}${r ? `<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" fill="none" stroke="${d.kind === 'seg' ? '#0d9488' : '#c2410c'}" stroke-width="${u * 1.2}" stroke-dasharray="${u * 4} ${u * 3}"/>` : ''}</svg>`; }
     function card(it) {
-      const d = it.def, c = E('div', { class: 'imc' + (it.skip ? ' skip' : '') }), th = E('div', { class: 'th', title: d.kind === 'seg' ? 'Three repeats; the dashed box is the repeat unit (its top and bottom are the band’s outer and inner edge)' : 'The dashed box is the margin box' });
+      const d = it.def, c = E('div', { class: 'imc' + (it.skip ? ' skip' : '') + (d.kind === 'seg' ? ' wide' : '') }), th = E('div', { class: 'th', title: d.kind === 'seg' ? 'Three repeats; the dashed box is the repeat unit (its top and bottom are the band’s outer and inner edge)' : 'The dashed box is the margin box' });
       th.innerHTML = thumb(d);
       const nm = E('input', { type: 'text', value: d.name, title: 'Its name', style: 'flex:1', oninput: () => { d.name = nm.value.slice(0, 40); } });
-      const kd = E('select', { title: 'What it is: guessed (' + it.why + ')' }, ...[['seg', 'Segment strip'], ['corner', 'Corner'], ['design', 'Design'], ['skip', 'Skip (leave out)']].map(([v, l]) => E('option', { value: v }, l)));
+      const kd = E('select', { title: 'What it is: guessed (' + it.why + ')' }, ...[['seg', 'Segment strip'], ['corner', 'Corner'], ['design', 'Design (centre piece)'], ['clip', 'Clip art (not border art)'], ['skip', 'Skip (leave out)']].map(([v, l]) => E('option', { value: v }, l)));
       kd.value = it.skip ? 'skip' : d.kind;
       const fr = E('select', { title: 'The corner it was drawn for: it is turned to a top-left corner (all corners one way round, for symmetry and scanning)' }, ...[['tl', 'drawn top-left'], ['tr', 'drawn top-right'], ['bl', 'drawn bottom-left'], ['br', 'drawn bottom-right']].map(([v, l]) => E('option', { value: v }, l)));
       fr.value = it.from || 'tl'; fr.style.display = d.kind === 'corner' && !it.skip ? '' : 'none';
-      kd.onchange = async () => { if (kd.value === 'skip') { it.skip = true; } else { it.skip = false; if (kd.value !== d.kind) { d.kind = kd.value; delete d.art.u; delete d.art.box; delete d.art.for; Object.assign(d.art, await F().defaults(d)); } } redraw(it); };
-      fr.onchange = async () => { it.from = fr.value; const a = turnTo(it.raw, it.from); d.art = { vb: a.vb, css: a.css || '', body: a.body }; Object.assign(d.art, await F().defaults(d)); d.art.for = 'tl'; redraw(it); };
+      kd.onchange = async () => { if (kd.value === 'skip') { it.skip = true; } else { it.skip = false; if (kd.value !== d.kind) { d.kind = kd.value; delete d.art.u; delete d.art.box; delete d.art.for; Object.assign(d.art, await DEF(d)); } } redraw(it); };
+      fr.onchange = async () => { it.from = fr.value; const a = turnTo(it.raw, it.from); d.art = { vb: a.vb, css: a.css || '', body: a.body }; Object.assign(d.art, await DEF(d)); d.art.for = 'tl'; redraw(it); };
       const ed = E('button', { class: 'btn', title: 'Edit its shapes in the editor (right-click there for more)', disabled: it.photo || null, onclick: () => ABD_vector.open(d, (art, margins) => { Object.assign(d.art, art); redraw(it); if (margins) mg.onclick(); }) }, '✎ Edit');
       const mg = E('button', { class: 'btn', title: 'Set its margins, repeat unit and anchors (the fitter)', onclick: () => F().open(d, (fit) => { Object.assign(d.art, fit); redraw(it); }) }, '⊞ Margins');
       const ck = E('ul', { class: 'imk' }, ...check(it).map(([k, t]) => E('li', { class: k }, t)));
@@ -227,10 +229,10 @@
     }
     function redraw(it) { const i = R.indexOf(it), old = list.children[i]; if (old) old.replaceWith(card(it)); count(); }
     // Show: pick out the ones to review (small sources, pictures, traces, turned, skipped)
-    const SHOW = { all: ['Everything', () => true], small: ['Small sources (under 1000 px)', (x) => x.lowres], pic: ['Kept as pictures (no good trace)', (x) => x.photo], traced: ['Traced to SVG', (x) => x.traced], turned: ['Turned to top-left', (x) => x.from && x.from !== 'tl'], skip: ['Skipped (twins)', (x) => x.skip] };
+    const SHOW = { all: ['Everything', () => true], small: ['Small sources (under 1000 px)', (x) => x.lowres], pic: ['Kept as pictures (no good trace)', (x) => x.photo], traced: ['Traced to SVG', (x) => x.traced], clip: ['Clip art (not border art)', (x) => !x.skip && x.def.kind === 'clip'], turned: ['Turned to top-left', (x) => x.from && x.from !== 'tl'], skip: ['Skipped (twins)', (x) => x.skip] };
     const show = E('select', { title: 'Show only some of the cards, to review them', onchange: () => shown() }, ...Object.entries(SHOW).map(([v, [l]]) => E('option', { value: v }, l)));
     function shown() { const f = SHOW[show.value][1]; let n = 0; R.forEach((x, i) => { const c = list.children[i]; if (!c) return; const on = !!f(x); c.style.display = on ? '' : 'none'; n += on; }); show.title = `Show only some of the cards, to review them (${n} shown)`; [...show.options].forEach((o) => { const g = SHOW[o.value]; o.textContent = g[0] + (o.value === 'all' ? '' : ` (${R.filter((x) => g[1](x)).length})`); }); }
-    function count() { queueMicrotask(shown); const n = R.filter((x) => !x.skip).length, k = (q) => R.filter((x) => !x.skip && x.def.kind === q).length; say.textContent = R.length ? `${n} to keep: ${k('seg')} strip${k('seg') === 1 ? '' : 's'}, ${k('corner')} corner${k('corner') === 1 ? '' : 's'}, ${k('design')} design${k('design') === 1 ? '' : 's'}${R.length > n ? `, ${R.length - n} skipped` : ''}.` : say.textContent; }
+    function count() { queueMicrotask(shown); const n = R.filter((x) => !x.skip).length, k = (q) => R.filter((x) => !x.skip && x.def.kind === q).length; say.textContent = R.length ? `${n} to keep: ${k('seg')} strip${k('seg') === 1 ? '' : 's'}, ${k('corner')} corner${k('corner') === 1 ? '' : 's'}, ${k('design')} design${k('design') === 1 ? '' : 's'}, ${k('clip')} clip art${R.length > n ? `, ${R.length - n} skipped` : ''}.` : say.textContent; }
     async function add(items) {   // [{name, art|url}] or File[]
       const bad = []; let n = 0;
       const all = []; let dup = 0;
@@ -280,12 +282,17 @@
     const pop = (b, f) => { const old = win.querySelector('.impop'); if (old) { old.remove(); if (old.dataset.k === b.textContent) return; } const p = f(); p.classList.add('impop'); p.dataset.k = b.textContent; const r = b.getBoundingClientRect(), wr = win.getBoundingClientRect(); p.style.left = (r.left - wr.left) + 'px'; p.style.top = (r.bottom - wr.top + 4) + 'px'; win.append(p); };
     const save = E('button', { class: 'btn', style: 'background:#7c3aed;color:#fff;border-color:#7c3aed', title: 'Save every kept one as one set of your own (★ in the art packs)', onclick: async () => {
       const keep = R.filter((x) => !x.skip); if (!keep.length) { say.textContent = 'Nothing to save: add some art first.'; return; }
-      const items = keep.map((x, i) => { const a = x.def.art; return { id: 'p' + (i + 1), n: x.def.name || 'Art ' + (i + 1), cat: x.def.kind, vb: a.vb, box: a.box || a.vb, css: a.css, body: a.body, unit: a.u, for: a.for, ...(a.mz ? { mz: a.mz } : {}) }; });
+      const clips = keep.filter((x) => x.def.kind === 'clip'), border = keep.filter((x) => x.def.kind !== 'clip');
+      let kept = 0, lib = 0; if (clips.length) { snap(); const own = { ...(S.own || {}) }; for (const x of clips) { own['my-' + newId()] = [x.def.name || 'Clip art', x.photo ? hrefOf(x.def.art) : urlOf(x.def.art)]; kept++;
+          if (toCC.checked && window.CraftClipartPicker) { try { say.textContent = `Keeping ${x.def.name} in the clip-art library…`; const svg = svgOf(x.def.art); await CraftClipartPicker.keep({ name: x.def.name, file: new File([svg], (x.def.name || 'clip art') + '.svg', { type: 'image/svg+xml' }), from: 'ABDCraft' }); lib++; } catch (e) { /* stays in My pictures */ } } }
+        S.own = own; }
+      if (!border.length) { if (typeof refresh === 'function') refresh(); say.textContent = `Saved ${kept} clip art to My pictures${lib ? ` (${lib} also in the clip-art library)` : ''}.`; setTimeout(close, 1600); return; }
+      const items = border.map((x, i) => { const a = x.def.art; return { id: 'p' + (i + 1), n: x.def.name || 'Art ' + (i + 1), cat: x.def.kind, vb: a.vb, box: a.box || a.vb, css: a.css, body: a.body, unit: a.u, for: a.for, ...(a.mz ? { mz: a.mz } : {}) }; });
       const p = await ABD_packs.saveSet({ id: 'set' + Date.now().toString(36), name: setName.value.trim() || 'Imported', src: 'Import', made: new Date().toISOString(), items });
       let sent = 0, why = '';
       if (toCC.checked && window.ABD_repo) { const P = await ABD_packs.load(p.id); for (const d of P.defs || []) { try { say.textContent = `Sending ${d.name} to ClipArtCraft…`; await ABD_repo.send(d); sent++; } catch (e) { why = e.message; break; } } }
       if (typeof refresh === 'function') refresh();
-      say.textContent = `Saved ${items.length} as the set “${p.name}” (★ in the art packs)${toCC.checked ? `; ${sent} sent to ClipArtCraft${why ? ' (stopped: ' + why + ')' : ''}` : ''}.`;
+      say.textContent = (kept ? `${kept} clip art to My pictures${lib ? ` (${lib} also in the clip-art library)` : ''}; ` : '') + `Saved ${items.length} as the set “${p.name}” (★ in the art packs)${toCC.checked ? `; ${sent} sent to ClipArtCraft${why ? ' (stopped: ' + why + ')' : ''}` : ''}.`;
       if (!why) setTimeout(close, 1600); } }, '✓ Save as a set');
     const b1 = E('button', { class: 'btn', title: 'Files: SVG, PNG, JPG…, PDF, Illustrator (.ai), EPS, ZIP packs (every art inside), CorelDRAW X4 and newer (their page pictures)', onclick: pick }, '📂 Files or ZIP…');
     const b2 = E('button', { class: 'btn', title: 'Pictures of this design (My pictures) or built-in ones', onclick: (e) => pop(e.currentTarget, pics) }, '🖼 Pictures…');
