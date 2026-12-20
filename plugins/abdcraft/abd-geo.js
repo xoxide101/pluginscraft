@@ -1,0 +1,303 @@
+/* ABDCraft – SHAPE MAKER: border art made from formulas (geometry), ready to join.
+   Three kinds, every one built so it fits the rest of ABDCraft:
+   · Strips (one repeat unit, 200 × 100; top = the band’s outer edge): rules, wave, zigzag, steps, scallop, beads, chain, rope.
+     Every line leaves the unit at the same height and slope it came in with, so repeats join smoothly and merge at the joins.
+     Rails (the outer and inner lines) run end to end.
+   · Corners (100 × 100, drawn for the top-left): the strip’s own rails turned round the corner (square, round, cut or
+     stepped), with a centre-piece ornament at the bend: the matching corner for a strip.
+   · Centre pieces (200 × 200): star, rosette, rose curve, spirograph, snowflake, medallion.
+   Every setting is a zero-centred slider (0 = normal). The settings travel with the art (art.gen), so a made piece can be
+   opened again and changed. Saved into the set “Made shapes” (★ in the art packs); centre pieces can also go to My pictures.
+   A small whole frame (strip + corner + centre piece) shows the pieces together while you make them.
+   window.ABD_geo = { open(kind, gen), make(gen) } */
+'use strict';
+(function () {
+  const E = (t, a, ...c) => { const e = document.createElement(t); Object.entries(a || {}).forEach(([x, v]) => { if (v == null || v === false) return; x.startsWith('on') ? (e[x] = v) : e.setAttribute(x, v === true ? '' : v); }); c.flat().forEach((k) => k != null && e.append(k)); return e; };
+  const r2 = (n) => Math.round(n * 100) / 100, P = (x, y) => r2(x) + ' ' + r2(y);
+  const F = () => window.ABD_fit;
+
+  // ------------------------------------------------------------------ drawing helpers
+  // a smooth line through samples of y = f(x): Catmull-Rom turned into cubic curves. One sample is taken past each end, so the
+  // slope at x0 and x1 is the true slope: two repeats meet with the same direction (no kink at the join).
+  function smoothFn(f, x0, x1, n) {
+    const h = (x1 - x0) / n, p = []; for (let i = -1; i <= n + 1; i++) { const x = x0 + i * h; p.push([x, f(x)]); }
+    let d = 'M' + P(p[1][0], p[1][1]);
+    for (let i = 1; i <= n; i++) { const a = p[i - 1], b = p[i], c = p[i + 1], e = p[i + 2];
+      d += 'C' + P(b[0] + (c[0] - a[0]) / 6, b[1] + (c[1] - a[1]) / 6) + ' ' + P(c[0] - (e[0] - b[0]) / 6, c[1] - (e[1] - b[1]) / 6) + ' ' + P(c[0], c[1]); }
+    return d;
+  }
+  // the same for a closed loop of points (polar shapes)
+  function smoothLoop(pts) {
+    const n = pts.length, q = (i) => pts[(i + n) % n]; let d = 'M' + P(q(0)[0], q(0)[1]);
+    for (let i = 0; i < n; i++) { const a = q(i - 1), b = q(i), c = q(i + 1), e = q(i + 2);
+      d += 'C' + P(b[0] + (c[0] - a[0]) / 6, b[1] + (c[1] - a[1]) / 6) + ' ' + P(c[0] - (e[0] - b[0]) / 6, c[1] - (e[1] - b[1]) / 6) + ' ' + P(c[0], c[1]); }
+    return d + 'Z';
+  }
+  const poly = (pts, close) => 'M' + pts.map((p) => P(p[0], p[1])).join('L') + (close ? 'Z' : '');
+  const line = (d, w, c) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${r2(w)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const solid = (d, c) => `<path d="${d}" fill="${c}"/>`;
+  const shape = (d, g, fill) => fill ? solid(d, g.col) : line(d, g.w, g.col);
+  // a small seeded random (Park–Miller): the same seed always makes the same shape
+  const rnd = (seed) => { let s = (Math.abs(Math.round(seed)) % 2147483646) + 1; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+
+  // ------------------------------------------------------------------ the families and their settings
+  // each setting: [key, label, min, normal, max, tip, whole number?]
+  const COMMON_STRIP = [['w', 'Line', 1.5, 6, 16, 'Line weight'], ['rails', 'Rails', 0, 1, 2, 'Rails along the band: 0 none, 1 an outer and an inner line, 2 double lines', 1], ['ri', 'Rail inset', 2, 8, 20, 'How far the rails sit in from the band’s edges']];
+  const FAM = {
+    seg: {
+      rules: { l: 'Rules (plain lines)', tip: 'Straight lines along the band: a thick-and-thin or a multi-line rule', s: [['n', 'Lines', 1, 3, 7, 'How many lines', 1], ['spread', 'Spread', 10, 60, 90, 'How much of the band the lines use'], ['thick', 'Thick middle', 0, 1, 3, 'How much heavier the middle line is']] },
+      wave: { l: 'Wave', tip: 'A smooth wave; several strands give a cable or guilloche', s: [['n', 'Waves', 1, 2, 6, 'Waves in one repeat', 1], ['amp', 'Height', 5, 22, 40, 'How high the wave swings'], ['strands', 'Strands', 1, 2, 4, 'Strands, each shifted along: 2 = a cable', 1]] },
+      zigzag: { l: 'Zigzag', tip: 'Sharp teeth; filled it makes a sawtooth band', s: [['n', 'Teeth', 1, 4, 12, 'Teeth in one repeat', 1], ['amp', 'Depth', 5, 22, 40, 'How deep the teeth go'], ['strands', 'Rows', 1, 1, 3, 'Rows of zigzag, each a bit lower', 1]] },
+      steps: { l: 'Steps (battlement)', tip: 'A square wave, like castle walls or a key pattern', s: [['n', 'Steps', 1, 3, 10, 'Steps in one repeat', 1], ['amp', 'Height', 5, 20, 40, 'How high the steps rise'], ['duty', 'Top width', 20, 50, 80, 'How wide the raised part is, in % of a step']] },
+      scallop: { l: 'Scallop (lace)', tip: 'Round arches along a line; two rows make lace', s: [['n', 'Arches', 1, 4, 10, 'Arches in one repeat', 1], ['amp', 'Depth', 5, 20, 40, 'How deep each arch is'], ['rows', 'Rows', 1, 1, 2, 'One row of arches, or two facing rows (lace)', 1]] },
+      beads: { l: 'Beads (pearls)', tip: 'Round beads along the band, big and small in turn', s: [['n', 'Beads', 1, 4, 12, 'Big beads in one repeat', 1], ['size', 'Size', 4, 14, 30, 'Bead size'], ['small', 'Small beads', 0, 50, 90, 'Size of the small beads between, in % of the big ones (0 = none)']] },
+      chain: { l: 'Chain', tip: 'Oval links with edge-on links between, like a chain', s: [['n', 'Links', 1, 3, 8, 'Links in one repeat', 1], ['size', 'Link height', 8, 24, 40, 'How tall the links are'], ['gap', 'Gap', 4, 14, 30, 'Room for the edge-on link between']] },
+      rope: { l: 'Rope (twist)', tip: 'Twisted strands, like a rope or a cord', s: [['n', 'Twists', 1, 5, 14, 'Twists in one repeat', 1], ['amp', 'Thickness', 8, 24, 40, 'How thick the rope is'], ['slant', 'Slant', 10, 60, 95, 'How much each strand leans']] },
+    },
+    corner: {
+      match: { l: 'Matching corner', tip: 'The strip’s rails turned round the corner, with an ornament at the bend', s: [['bend', 'Bend', 0, 0, 3, 'How the rails turn: 0 square, 1 round, 2 cut, 3 stepped', 1], ['bsize', 'Bend size', 10, 55, 100, 'How much of the corner the bend takes, in %: all lines bend round one centre, so they stay evenly spaced'], ['orn', 'Ornament', 0, 1, 3, 'At the bend: 0 none, 1 the centre piece, 2 a dot, 3 a diamond', 1], ['osize', 'Ornament size', 20, 55, 90, 'How big the ornament is, in % of the corner']] },
+    },
+    design: {
+      star: { l: 'Star or polygon', tip: 'A star, or a polygon when the inner size is 100 %', s: [['n', 'Points', 3, 5, 24, 'Points', 1], ['inner', 'Inner size', 15, 45, 100, 'Inner corners, in % of the outer (100 = a polygon)'], ['round', 'Rounded', 0, 0, 100, 'How round the points are'], ['turn', 'Turn', -180, 0, 180, 'Turn it, in degrees']] },
+      rosette: { l: 'Rosette (flower)', tip: 'Petals round a centre, in one or more layers', s: [['n', 'Petals', 3, 8, 24, 'Petals', 1], ['layers', 'Layers', 1, 2, 3, 'Layers of petals', 1], ['wide', 'Petal width', 20, 55, 95, 'How wide the petals are'], ['point', 'Pointed', 0, 50, 100, 'Round petals (0) to pointed ones (100)']] },
+      rose: { l: 'Rose curve', tip: 'The rose curve r = cos(k θ) with k = top ÷ bottom: loops and petals in one line', s: [['n', 'Top', 1, 5, 11, 'The top number of k', 1], ['d', 'Bottom', 1, 3, 9, 'The bottom number of k', 1]] },
+      spiro: { l: 'Spirograph', tip: 'A wheel rolling inside a ring (hypotrochoid), traced in one line', s: [['big', 'Ring teeth', 20, 60, 96, 'Teeth of the outer ring', 1], ['small', 'Wheel teeth', 5, 24, 60, 'Teeth of the rolling wheel', 1], ['hole', 'Pen hole', 10, 70, 100, 'Where the pen sits on the wheel, in %']] },
+      snow: { l: 'Snowflake', tip: 'Arms with side branches; the seed makes each one different', s: [['n', 'Arms', 4, 6, 12, 'Arms', 1], ['br', 'Branches', 0, 3, 6, 'Side branches on each arm', 1], ['ang', 'Branch angle', 20, 50, 75, 'Angle of the branches, in degrees'], ['seed', 'Seed', 1, 7, 99, 'Change it for a different flake', 1]] },
+      medallion: { l: 'Medallion', tip: 'Rings with beads and a star in the middle', s: [['rings', 'Rings', 1, 2, 4, 'Rings', 1], ['beads', 'Beads', 0, 16, 40, 'Beads round the outer ring (0 = none)', 1], ['n', 'Star points', 0, 8, 16, 'Points of the middle star (0 = none)', 1]] },
+    },
+  };
+  const settingsOf = (kind, fam) => { const f = FAM[kind][fam]; return kind === 'seg' ? [...f.s, ...COMMON_STRIP] : kind === 'corner' ? f.s : [...f.s, ['w', 'Line', 1.5, 5, 14, 'Line weight']]; };
+
+  // a gen: { kind, fam, v:{key: slider −100…100}, col, fill, name, seg:{fam,v} (corner: its strip), dz:{fam,v} (corner: its ornament) }
+  const valOf = (spec, v) => { const [, , lo, mid, hi, , int] = spec; const t = Math.max(-100, Math.min(100, +v || 0)) / 100; const x = t < 0 ? mid + (mid - lo) * t : mid + (hi - mid) * t; return int ? Math.round(x) : x; };
+  const vals = (kind, fam, v) => { const o = {}; settingsOf(kind, fam).forEach((s) => { o[s[0]] = valOf(s, (v || {})[s[0]]); }); return o; };
+
+  // ------------------------------------------------------------------ strips (unit 200 × 100; y 0 = outer edge)
+  const UW = 200, UH = 100;
+  function railsSvg(g, o) { if (!o.rails) return ''; const out = []; const y1 = o.ri, y2 = UH - o.ri; out.push(y1, y2); if (o.rails >= 2) out.push(y1 + o.w * 1.8, y2 - o.w * 1.8); return out.map((y) => line(`M0 ${r2(y)}H${UW}`, o.w * 0.8, g.col)).join(''); }
+  function strip(g) {
+    const o = vals('seg', g.fam, g.v), c = g.col, w = o.w, room = UH / 2 - o.ri - (o.rails ? o.w * (o.rails >= 2 ? 3 : 1.4) : 0); let b = '';
+    const A = (a) => Math.max(2, Math.min(a, room - w / 2));
+    switch (g.fam) {
+      case 'rules': { const n = o.n, sp = (UH - 2 * o.ri) * o.spread / 100; for (let i = 0; i < n; i++) { const y = n === 1 ? UH / 2 : UH / 2 - sp / 2 + sp * i / (n - 1), mid = Math.abs(i - (n - 1) / 2) < 0.6; b += line(`M0 ${r2(y)}H${UW}`, w * (mid ? 1 + o.thick : 1) * 0.7, c); } return b + (o.rails ? railsSvg(g, o) : ''); }
+      case 'wave': { const a = A(o.amp); for (let s = 0; s < o.strands; s++) { const ph = s * 2 * Math.PI / o.strands; b += line(smoothFn((x) => UH / 2 + a * Math.sin(2 * Math.PI * o.n * x / UW + ph), 0, UW, o.n * 8), w, c); } break; }
+      case 'zigzag': { const a = A(o.amp), rows = o.strands; for (let r = 0; r < rows; r++) { const dy = (r - (rows - 1) / 2) * w * 2.4, pts = []; for (let i = 0; i <= 2 * o.n; i++) pts.push([i * UW / (2 * o.n), UH / 2 + dy + (i % 2 ? a : -a)]);
+          b += g.fill && rows === 1 ? solid(poly([[0, UH / 2 + a], ...pts, [UW, UH / 2 + a]], true), c) : line(poly(pts), w, c); } break; }
+      case 'steps': { const a = A(o.amp), st = UW / o.n, top = st * o.duty / 100, pts = [[0, UH / 2 + a]]; for (let i = 0; i < o.n; i++) { const x = i * st + (st - top) / 2; pts.push([x, UH / 2 + a], [x, UH / 2 - a], [x + top, UH / 2 - a], [x + top, UH / 2 + a]); } pts.push([UW, UH / 2 + a]);
+        b += g.fill ? solid(poly(pts, true), c) : line(poly(pts), w, c); break; }
+      case 'scallop': { const a = A(o.amp), st = UW / o.n; const row = (up) => { const yb = UH / 2 + (up ? a / 2 : -a / 2); let d = `M0 ${r2(yb)}`; for (let i = 0; i < o.n; i++) d += `A${r2(st / 2)} ${r2(a)} 0 0 ${up ? 1 : 0} ${r2((i + 1) * st)} ${r2(yb)}`; return d; };
+        b += g.fill && o.rows === 1 ? solid(row(true) + `V${UH / 2 + a / 2}H0Z`, c) : line(row(true), w, c); if (o.rows >= 2) b += line(row(false), w, c); break; }
+      case 'beads': { const st = UW / o.n, R = Math.min(o.size, room, st / 2 - 1); for (let i = 0; i < o.n; i++) { const x = (i + 0.25) * st, x2 = (i + 0.75) * st; b += shape(`M${P(x - R, UH / 2)}a${r2(R)} ${r2(R)} 0 1 0 ${r2(2 * R)} 0a${r2(R)} ${r2(R)} 0 1 0 ${r2(-2 * R)} 0Z`, g, true);
+          const r = R * o.small / 100; if (r > 0.8) b += shape(`M${P(x2 - r, UH / 2)}a${r2(r)} ${r2(r)} 0 1 0 ${r2(2 * r)} 0a${r2(r)} ${r2(r)} 0 1 0 ${r2(-2 * r)} 0Z`, g, true); } break; }
+      case 'chain': { const st = UW / o.n, ry = Math.min(o.size, room), rx = Math.max(4, st / 2 - o.gap / 2); for (let i = 0; i < o.n; i++) { const x = (i + 0.5) * st; b += line(`M${P(x - rx, UH / 2)}a${r2(rx)} ${r2(ry)} 0 1 0 ${r2(2 * rx)} 0a${r2(rx)} ${r2(ry)} 0 1 0 ${r2(-2 * rx)} 0Z`, w, c); }
+        const bar = (x0, x1) => solid(poly([[x0, UH / 2 - w * 0.9], [x1, UH / 2 - w * 0.9], [x1, UH / 2 + w * 0.9], [x0, UH / 2 + w * 0.9]], true), c);
+        const half = o.gap / 2 + rx * 0.15; for (let i = 1; i < o.n; i++) b += bar(i * st - half, i * st + half); b += bar(0, half) + bar(UW - half, UW); break; }
+      case 'rope': { const a = A(o.amp), st = UW / o.n, k = o.slant / 100; for (let i = 0; i < o.n; i++) { const x0 = i * st, x1 = x0 + st; b += line(`M${P(x0, UH / 2 - a)}C${P(x0 + st * k, UH / 2 - a)} ${P(x1 - st * k, UH / 2 + a)} ${P(x1, UH / 2 + a)}`, w, c); }
+        b += line(`M0 ${r2(UH / 2 - a)}H${UW}`, w * 0.6, c) + line(`M0 ${r2(UH / 2 + a)}H${UW}`, w * 0.6, c); break; }
+    }
+    return b + railsSvg(g, o);
+  }
+
+  // the heights where a strip’s pattern lines leave its repeat (the same sums as strip(), at x = 0)
+  function endsOf(fam, o) { const room = UH / 2 - o.ri - (o.rails ? o.w * (o.rails >= 2 ? 3 : 1.4) : 0), A = (a) => Math.max(2, Math.min(a, room - o.w / 2));
+    switch (fam) {
+      case 'rules': { const sp = (UH - 2 * o.ri) * o.spread / 100; return Array.from({ length: o.n }, (_, i) => (o.n === 1 ? UH / 2 : UH / 2 - sp / 2 + sp * i / (o.n - 1))); }
+      case 'wave': return Array.from({ length: o.strands }, (_, s) => UH / 2 + A(o.amp) * Math.sin(s * 2 * Math.PI / o.strands));
+      case 'zigzag': return Array.from({ length: o.strands }, (_, r) => UH / 2 + (r - (o.strands - 1) / 2) * o.w * 2.4 - A(o.amp));
+      case 'steps': return [UH / 2 + A(o.amp)];
+      case 'scallop': return [UH / 2 + A(o.amp) / 2].concat(o.rows >= 2 ? [UH / 2 - A(o.amp) / 2] : []);
+      case 'rope': return [UH / 2 - A(o.amp), UH / 2 + A(o.amp)];
+      default: return [];   // beads and chain: separate shapes, nothing runs through
+    } }
+
+  // ------------------------------------------------------------------ centre pieces (200 × 200, centre 100 100)
+  const C0 = 100, RR = 92;
+  function design(g, R = RR, cx = C0, cy = C0) {
+    const o = vals('design', g.fam, g.v), w = o.w * R / RR; let b = '';
+    const gw = { ...g, w };
+    switch (g.fam) {
+      case 'star': { const n = o.n, ri = R * o.inner / 100, t0 = (o.turn - 90) * Math.PI / 180, pts = [];
+        for (let i = 0; i < 2 * n; i++) { const r = i % 2 ? ri : R - w, a = t0 + i * Math.PI / n; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); }
+        const pp = o.inner >= 99 ? pts.filter((_, i) => i % 2 === 0) : pts;
+        const d = o.round > 0 ? roundPoly(pp, o.round / 100) : poly(pp, true); b += shape(d, gw, g.fill); break; }
+      case 'rosette': { for (let L = o.layers; L >= 1; L--) { const rr = R * L / o.layers - w, n = o.n, wd = Math.PI / n * o.wide / 100, off = (L % 2 ? 0 : Math.PI / n);
+          for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + off + i * 2 * Math.PI / n, tip = [cx + rr * Math.cos(a), cy + rr * Math.sin(a)], k = 0.55 + 0.4 * (1 - o.point / 100);
+            const s1 = [cx + rr * k * Math.cos(a - wd), cy + rr * k * Math.sin(a - wd)], s2 = [cx + rr * k * Math.cos(a + wd), cy + rr * k * Math.sin(a + wd)], bl = o.point / 100;
+            const t1 = [tip[0] + (s1[0] - tip[0]) * (1 - bl) * 0.5, tip[1] + (s1[1] - tip[1]) * (1 - bl) * 0.5], t2 = [tip[0] + (s2[0] - tip[0]) * (1 - bl) * 0.5, tip[1] + (s2[1] - tip[1]) * (1 - bl) * 0.5];
+            const d = `M${P(cx, cy)}C${P(s1[0], s1[1])} ${P(t1[0], t1[1])} ${P(tip[0], tip[1])}C${P(t2[0], t2[1])} ${P(s2[0], s2[1])} ${P(cx, cy)}Z`;
+            b += g.fill ? `<path d="${d}" fill="${g.col}" fill-opacity="${r2(0.45 + 0.55 * L / o.layers)}" stroke="#fff" stroke-width="${r2(w * 0.4)}"/>` : line(d, w, g.col); } }
+        b += shape(circ(cx, cy, R * 0.12), gw, true); break; }
+      case 'rose': { const n = o.n, d = o.d, k = n / d, turns = (n * d) % 2 ? d : 2 * d, N = Math.min(1600, 90 * turns), pts = [];
+        for (let i = 0; i < N; i++) { const t = i / N * Math.PI * turns, r = (R - w) * Math.cos(k * t); pts.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]); }
+        b += line(smoothLoop(pts), w, g.col); break; }
+      case 'spiro': { const Rb = o.big, rs = Math.min(o.small, Rb - 1), hole = rs * o.hole / 100, laps = rs / gcd(Rb, rs), N = Math.min(3000, Math.round(160 * laps)), sc = (R - w) / (Rb - rs + hole), pts = [];
+        for (let i = 0; i < N; i++) { const t = i / N * 2 * Math.PI * laps; pts.push([cx + sc * ((Rb - rs) * Math.cos(t) + hole * Math.cos((Rb - rs) / rs * t)), cy + sc * ((Rb - rs) * Math.sin(t) - hole * Math.sin((Rb - rs) / rs * t))]); }
+        b += line(smoothLoop(pts), w, g.col); break; }
+      case 'snow': { const r = rnd(o.seed * 7919), arm = []; const L = R - w, br = o.br, ang = o.ang * Math.PI / 180;
+        arm.push(`M0 0L${r2(L)} 0`); for (let j = 1; j <= br; j++) { const at = L * (0.25 + 0.65 * j / (br + 1)) * (0.92 + 0.16 * r()), len = (L - at) * (0.45 + 0.4 * r()); arm.push(`M${r2(at)} 0l${r2(len * Math.cos(ang))} ${r2(len * Math.sin(ang))}M${r2(at)} 0l${r2(len * Math.cos(ang))} ${r2(-len * Math.sin(ang))}`); }
+        const d = arm.join(''); for (let i = 0; i < o.n; i++) b += `<path transform="translate(${cx} ${cy}) rotate(${r2(-90 + i * 360 / o.n)})" d="${d}" fill="none" stroke="${g.col}" stroke-width="${r2(w)}" stroke-linecap="round"/>`;
+        b += shape(circ(cx, cy, w * 1.4), gw, true); break; }
+      case 'medallion': { for (let i = 0; i < o.rings; i++) b += line(circ(cx, cy, R - w - i * (R * 0.16)), w * (i ? 0.7 : 1), g.col);
+        const rb = R - w - o.rings * R * 0.16 + R * 0.06; if (o.beads) { const br = Math.min(R * 0.05, Math.PI * rb / o.beads * 0.6); for (let i = 0; i < o.beads; i++) { const a = i * 2 * Math.PI / o.beads; b += solid(circ(cx + rb * Math.cos(a), cy + rb * Math.sin(a), br), g.col); } }
+        if (o.n >= 3) { const rs = rb - R * 0.12, pts = []; for (let i = 0; i < 2 * o.n; i++) { const r = i % 2 ? rs * 0.45 : rs, a = -Math.PI / 2 + i * Math.PI / o.n; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } b += shape(poly(pts, true), gw, g.fill); } break; }
+    }
+    return b;
+  }
+  const circ = (x, y, r) => `M${P(x - r, y)}a${r2(r)} ${r2(r)} 0 1 0 ${r2(2 * r)} 0a${r2(r)} ${r2(r)} 0 1 0 ${r2(-2 * r)} 0Z`;
+  // a polygon with its corners rounded (k 0…1 of the shorter neighbouring side)
+  function roundPoly(pts, k) { const n = pts.length; let d = ''; for (let i = 0; i < n; i++) { const a = pts[(i - 1 + n) % n], b = pts[i], c = pts[(i + 1) % n];
+      const t = k * 0.5, p1 = [b[0] + (a[0] - b[0]) * t, b[1] + (a[1] - b[1]) * t], p2 = [b[0] + (c[0] - b[0]) * t, b[1] + (c[1] - b[1]) * t];
+      d += (i ? 'L' : 'M') + P(p1[0], p1[1]) + 'Q' + P(b[0], b[1]) + ' ' + P(p2[0], p2[1]); } return d + 'Z'; }
+
+  // ------------------------------------------------------------------ corners (100 × 100, top-left; legs leave at the right and the bottom)
+  function corner(g) {
+    const o = vals('corner', 'match', g.v), sg = g.seg || { fam: 'rules', v: {} }, so = vals('seg', sg.fam, sg.v), c = g.col, w = so.w;
+    // the rails of the strip it belongs to (same heights, so they meet the strip’s rails)
+    const ys = []; if (so.rails) { ys.push(so.ri, UH - so.ri); if (so.rails >= 2) ys.push(so.ri + so.w * 1.8, UH - so.ri - so.w * 1.8); }
+    ys.push(...endsOf(sg.fam, so));   // where the pattern’s own lines leave the strip: they turn the corner too
+    for (let i = ys.length - 1; i >= 0; i--) if (ys.findIndex((y) => Math.abs(y - ys[i]) < 0.5) < i) ys.splice(i, 1);
+    let b = ''; const S = UH;   // the corner square is one band wide
+    const d0 = ys.length ? Math.min(...ys) : 0, K = d0 + (S - d0) * o.bsize / 100;   // one centre (K, K) for every line: they stay parallel round the bend
+    ys.forEach((d) => { const r = Math.max(0, K - d);   // this line’s bend size (0: a square turn)
+      const wl = w * (sg.fam === 'rules' && Math.abs(d - UH / 2) < 1 ? 0.7 * (1 + so.thick) : 0.8);
+      let p; if (!r || !o.bend) p = `M${P(d, S)}V${r2(d)}H${S}`;
+      else if (o.bend === 1) p = `M${P(d, S)}V${r2(d + r)}A${r2(r)} ${r2(r)} 0 0 1 ${P(d + r, d)}H${S}`;
+      else if (o.bend === 2) p = `M${P(d, S)}V${r2(d + r)}L${P(d + r, d)}H${S}`;
+      else { const R = K - d0, t = d - d0;   // the outer line’s two steps, moved in by t (an offset staircase: every line parallel)
+        p = t < R * 0.45 && d0 + R + t <= S - w ? `M${P(d, S)}V${r2(d0 + R + t)}H${r2(d0 + R / 2 + t)}V${r2(d0 + R / 2 + t)}H${r2(d0 + R + t)}V${r2(d)}H${S}` : `M${P(d, S)}V${r2(d)}H${S}`; }
+      b += line(p, wl, c); });
+    // the strip’s middle pattern stops short of the bend: an ornament sits there
+    const os = S * o.osize / 100;
+    if (o.orn === 1 && g.dz) b += design({ ...g.dz, col: c, fill: g.dz.fill }, os / 2, S / 2, S / 2);
+    else if (o.orn === 2) b += solid(circ(S / 2, S / 2, os / 4), c);
+    else if (o.orn === 3 || !b) b += solid(poly([[S / 2, S / 2 - os / 2.4], [S / 2 + os / 2.4, S / 2], [S / 2, S / 2 + os / 2.4], [S / 2 - os / 2.4, S / 2]], true), c);
+    return b;
+  }
+
+  // ------------------------------------------------------------------ gen → art
+  function make(g) {
+    if (g.kind === 'seg') return { vb: [0, 0, UW, UH], css: '', body: strip(g) };
+    if (g.kind === 'corner') return { vb: [0, 0, UH, UH], css: '', body: corner(g) };
+    return { vb: [0, 0, 200, 200], css: '', body: design(g) };
+  }
+  const svgOf = (a, extra = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${a.vb.join(' ')}"${extra}>${a.body}</svg>`;
+
+  // a little whole frame: strip on four sides, the corner at each bend, the centre piece in the middle
+  function frameSvg(seg, cor, dz) {
+    const W = 520, H = 360, bw = 38, k = bw / UH, cs = bw;   // band width on screen
+    const tile = (len) => { const n = Math.max(1, Math.round(len / (UW * k))), ux = len / n; let s = ''; for (let i = 0; i < n; i++) s += `<g transform="translate(${r2(i * ux)} 0) scale(${r2(ux / UW)} ${r2(k)})">${seg.body}</g>`; return s; };
+    const side = (len, t) => `<g transform="${t}">${tile(len)}</g>`;
+    let s = side(W - 2 * cs, `translate(${cs} 0)`) + side(H - 2 * cs, `translate(${W} ${cs}) rotate(90)`) + side(W - 2 * cs, `translate(${W - cs} ${H}) rotate(180)`) + side(H - 2 * cs, `translate(0 ${H - cs}) rotate(270)`);
+    const cg = `<g transform="scale(${r2(cs / UH)})">${cor.body}</g>`;
+    s += `<g>${cg}</g><g transform="translate(${W} 0) rotate(90)">${cg}</g><g transform="translate(${W} ${H}) rotate(180)">${cg}</g><g transform="translate(0 ${H}) rotate(270)">${cg}</g>`;
+    if (dz) { const d = 110; s += `<g transform="translate(${W / 2 - d / 2} ${H / 2 - d / 2}) scale(${d / 200})">${dz.body}</g>`; }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 ${W + 12} ${H + 12}"><rect x="-6" y="-6" width="${W + 12}" height="${H + 12}" fill="#fff"/>${s}</svg>`;
+  }
+
+  // ------------------------------------------------------------------ remembered settings
+  const KEY = 'abdcraft-geo';
+  const mem = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } };
+  const keep = (m) => { try { localStorage.setItem(KEY, JSON.stringify(m)); } catch (e) { /* full */ } };
+  const NICE = { seg: 'Strip', corner: 'Corner', design: 'Centre piece' };
+
+  // ------------------------------------------------------------------ the window
+  let W = null;
+  function open(kind, gen) {
+    if (W) close();
+    const m = mem(), G = {   // the three pieces made together (they match: same colour, the corner uses the strip and the centre piece)
+      seg: m.seg || { kind: 'seg', fam: 'wave', v: {}, col: '#4c1d95', fill: false },
+      corner: m.corner || { kind: 'corner', fam: 'match', v: {}, col: '#4c1d95' },
+      design: m.design || { kind: 'design', fam: 'rosette', v: {}, col: '#4c1d95', fill: true },
+    };
+    if (gen && G[gen.kind]) G[gen.kind] = JSON.parse(JSON.stringify(gen));
+    let cur = (gen && gen.kind) || kind || m.at || 'seg', edited = null;   // edited: art changed by hand in the editor (the sliders start from the formula again)
+    const st = E('style', {}, `.geo-bg{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:9000;display:flex;align-items:center;justify-content:center}
+      .geo{background:#fff;border-radius:10px;box-shadow:0 18px 50px rgba(0,0,0,.35);width:min(1080px,96vw);height:min(720px,94vh);display:flex;flex-direction:column;font:13px system-ui,sans-serif;color:#1f2937}
+      .geo-h{display:flex;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid #e3e6ee;flex-wrap:wrap}.geo-b{flex:1;min-height:0;display:flex}
+      .geo-l{width:320px;flex-shrink:0;overflow:auto;padding:10px 12px;border-right:1px solid #e3e6ee;display:flex;flex-direction:column;gap:7px}
+      .geo-r{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;padding:10px;overflow:auto;background:#f6f7fb}
+      .geo-tabs{display:flex;gap:2px;background:#eef0f6;border-radius:7px;padding:2px}.geo-tabs button{flex:1;border:0;background:none;padding:6px;border-radius:5px;cursor:pointer;font:600 12px system-ui}.geo-tabs button.on{background:#7c3aed;color:#fff}
+      .geo-s{display:grid;grid-template-columns:96px 1fr 44px;gap:6px;align-items:center}.geo-s input{width:100%}.geo-s b{font-weight:500;color:#6b7280;text-align:right;font-size:12px}
+      .geo-pv{background:#fff;border:1px solid #e3e6ee;border-radius:8px;display:flex;align-items:center;justify-content:center;padding:8px}.geo-pv svg{max-width:100%;max-height:100%}
+      .geo-ck{font-size:12px;color:#374151;margin:0;padding-left:16px}.geo-ck .ok::marker{content:'✓ ';color:#059669}.geo-ck .warn::marker{content:'! ';color:#d97706}
+      .geo .btn{height:28px;padding:0 10px;border:1px solid #cbd2e1;border-radius:6px;background:#fff;cursor:pointer;font:13px system-ui}.geo .btn:hover{border-color:#7c3aed}.geo .pri{background:#7c3aed;color:#fff;border-color:#7c3aed}
+      .geo select,.geo input[type=text]{height:28px;border:1px solid #cbd2e1;border-radius:6px;padding:0 6px;font:13px system-ui}.geo-tip{font-size:12px;color:#6b7280}`);
+    const tabs = E('div', { class: 'geo-tabs', role: 'tablist' }), fam = E('select', { title: 'The kind of shape (each is made from a formula)' }), sliders = E('div', { style: 'display:flex;flex-direction:column;gap:5px' });
+    const col = E('input', { type: 'color', title: 'Colour (the three pieces share it, so they match)' }), fill = E('label', { title: 'Filled shapes instead of outlines (where the shape allows it)', style: 'display:flex;gap:4px;align-items:center' }, E('input', { type: 'checkbox' }), 'Filled');
+    const name = E('input', { type: 'text', title: 'Its name', style: 'flex:1' }), tip = E('div', { class: 'geo-tip' });
+    const big = E('div', { class: 'geo-pv', style: 'height:230px', title: 'The piece (a strip shows three repeats; the dashed lines are where one repeat ends)' }), small = E('div', { class: 'geo-pv', style: 'flex:1;min-height:200px', title: 'A whole little frame: the strip on four sides, the corner at each bend, the centre piece in the middle' });
+    const ck = E('ul', { class: 'geo-ck' }), say = E('span', { class: 'geo-tip', style: 'flex:1' });
+    const tabB = {}; ['seg', 'corner', 'design'].forEach((k) => { tabB[k] = E('button', { type: 'button', role: 'tab', title: { seg: 'A strip: one repeat unit, laid along the border', corner: 'The corner that matches the strip: its rails turned round the bend', design: 'A centre piece or accent (spots, the bend of a corner, the middle)' }[k], onclick: () => { cur = k; edited = null; build(); } }, NICE[k]); tabs.append(tabB[k]); });
+    const g = () => G[cur];
+    function build() {
+      Object.entries(tabB).forEach(([k, b]) => { b.classList.toggle('on', k === cur); b.setAttribute('aria-selected', k === cur); });
+      fam.replaceChildren(...Object.entries(FAM[cur]).map(([k, f]) => E('option', { value: k, title: f.tip }, f.l))); fam.value = g().fam; fam.disabled = cur === 'corner' || null;
+      col.value = g().col; fill.firstChild.checked = !!g().fill; fill.style.display = cur === 'corner' ? 'none' : 'flex';
+      name.value = g().name || autoName(); sliders.replaceChildren(...settingsOf(cur, g().fam).map(slider)); paint();
+    }
+    const autoName = () => (cur === 'corner' ? 'Corner for ' + FAM.seg[G.seg.fam].l.replace(/ \(.*/, '').toLowerCase() : FAM[cur][g().fam].l.replace(/ \(.*/, ''));
+    function slider(s) {
+      const [k, l, , , , t, int] = s, v = (g().v || {})[k] || 0, out = E('b', {}, fmt(valOf(s, v), int));
+      const r = E('input', { type: 'range', min: -100, max: 100, step: 1, value: v, title: `${t}: 0 (the middle) = normal (${fmt(valOf(s, 0), int)}), − less, + more. Double-click: back to 0`,
+        oninput: () => { g().v = { ...(g().v || {}), [k]: +r.value }; out.textContent = fmt(valOf(s, +r.value), int); edited = null; paint(); }, ondblclick: () => { r.value = 0; r.oninput(); } });
+      return E('label', { class: 'geo-s', title: t }, E('span', {}, l), r, out);
+    }
+    const fmt = (x, int) => (int ? String(x) : String(Math.round(x * 10) / 10));
+    fam.onchange = () => { g().fam = fam.value; g().v = {}; edited = null; build(); };
+    col.oninput = () => { ['seg', 'corner', 'design'].forEach((k) => { G[k].col = col.value; }); edited = null; paint(); };
+    fill.firstChild.onchange = () => { g().fill = fill.firstChild.checked; edited = null; paint(); };
+    name.oninput = () => { g().name = name.value.slice(0, 40); };
+    const surprise = E('button', { class: 'btn', type: 'button', title: 'A random shape of this kind (try again for another)', onclick: () => { const r = rnd(Date.now() % 100000); if (cur !== 'corner' && r() < 0.5) { const ks = Object.keys(FAM[cur]); g().fam = ks[Math.floor(r() * ks.length)]; }
+      g().v = {}; settingsOf(cur, g().fam).forEach((s) => { if (!['w', 'ri'].includes(s[0])) g().v[s[0]] = Math.round((r() * 2 - 1) * 80); }); edited = null; build(); } }, '🎲 Surprise');
+    const reset = E('button', { class: 'btn', type: 'button', title: 'Every slider back to 0 (normal)', onclick: () => { g().v = {}; edited = null; build(); } }, '↺ Normal');
+
+    function artNow() { const t = cur, gg = t === 'corner' ? { ...G.corner, seg: G.seg, dz: G.design } : g(); return edited || make(gg); }
+    function paint() {
+      const a = artNow(), cor = make({ ...G.corner, seg: G.seg, dz: G.design }), seg = cur === 'seg' && edited ? edited : make(G.seg), dz = cur === 'design' && edited ? edited : make(G.design);
+      if (cur === 'seg') { big.innerHTML = `<svg viewBox="-4 -4 ${UW * 3 + 8} ${UH + 8}" style="width:100%;height:100%"><rect x="-4" y="-4" width="${UW * 3 + 8}" height="${UH + 8}" fill="#fff"/>${[0, 1, 2].map((i) => `<g transform="translate(${i * UW} 0)">${a.body}</g>`).join('')}<path d="M${UW} 0V${UH}M${UW * 2} 0V${UH}" stroke="#14b8a6" stroke-width="1" stroke-dasharray="4 4"/><rect width="${UW * 3}" height="${UH}" fill="none" stroke="#cbd2e1" stroke-dasharray="3 3"/></svg>`; }
+      else big.innerHTML = `<svg viewBox="${cur === 'corner' ? '-6 -6 112 112' : '-6 -6 212 212'}" style="height:100%"><rect x="-6" y="-6" width="${cur === 'corner' ? 112 : 212}" height="${cur === 'corner' ? 112 : 212}" fill="#fff"/>${a.body}<rect width="${a.vb[2]}" height="${a.vb[3]}" fill="none" stroke="#cbd2e1" stroke-dasharray="3 3"/></svg>`;
+      small.innerHTML = frameSvg(cur === 'corner' && edited ? make(G.seg) : seg, cur === 'corner' && edited ? edited : cor, dz);
+      tip.textContent = FAM[cur][g().fam].tip + (edited ? ' · edited by hand: moving a slider starts again from the formula' : '');
+      check(a);
+      keep({ ...G, at: cur });
+    }
+    async function defNow() { const a = artNow(), d = { id: 'geo-' + Date.now().toString(36), name: name.value.trim() || autoName(), kind: cur, art: { ...a } };
+      Object.assign(d.art, await F().defaults(d)); if (cur === 'corner') d.art.for = 'tl';
+      if (!edited && cur === 'seg') d.art.u = [0, 0, UW, UH]; if (!edited && cur === 'corner') d.art.box = [0, 0, UH, UH];   // made pieces keep their exact band (not the ink’s edges): strip and corner rails line up
+      d.art.gen = JSON.parse(JSON.stringify(cur === 'corner' ? { ...G.corner, seg: G.seg, dz: G.design } : g())); if (edited) d.art.gen.edited = true; return d; }
+    let ckT = 0; function check(a) { clearTimeout(ckT); ckT = setTimeout(async () => { const L = []; try { const d = await defNow(), rec = window.ABD_repo ? ABD_repo.record(d) : null;
+        const n = (a.body.match(/<path\b/g) || []).length; L.push(['ok', `vector (SVG), ${n} shape${n === 1 ? '' : 's'}, ${(svgOf(a).length / 1024).toFixed(1)} KB`]);
+        if (rec && cur !== 'design') { const A = rec.ends ? rec.ends.a.length : 0, B = rec.ends ? rec.ends.b.length : 0; L.push(A && B ? ['ok', cur === 'seg' ? `${A} line${A === 1 ? '' : 's'} reach the start, ${B} the end: ready to merge at the joins (and the same slope both sides: smooth repeats)` : `${A} line${A === 1 ? '' : 's'} leave along one leg, ${B} along the other: they meet the strip’s rails`] : ['warn', cur === 'seg' ? 'no line runs end to end (separate shapes): it repeats fine, but nothing merges at the joins. Turn Rails on to link them' : 'no lines reach the legs: the corner won’t link to the strip (turn the strip’s Rails on)']); }
+        if (rec) L.push(['ok', `${rec.anchors.length} anchors, ${cur === 'seg' ? 'repeat unit' : 'margin box'} set`]);
+      } catch (e) { L.push(['warn', 'check failed: ' + e.message]); } ck.replaceChildren(...L.map(([k, t]) => E('li', { class: k }, t))); }, 120); }
+
+    // keep it
+    async function toSet() { const d = await defNow(), id = 'made-shapes'; let p = null;
+      try { if (ABD_packs.isLocal(id)) p = await ABD_packs.load(id); } catch (e) { p = null; }
+      const items = p ? p.items.slice() : [], a = d.art; items.push({ id: 'g' + Date.now().toString(36), n: d.name, cat: d.kind, vb: a.vb, box: a.box || a.vb, css: a.css, body: a.body, unit: a.u, for: a.for, gen: a.gen });
+      await ABD_packs.saveSet({ id, name: 'Made shapes', src: 'Shape maker', made: (p && p.made) || new Date().toISOString(), items }); if (typeof refresh === 'function') refresh();
+      say.textContent = `✓ “${d.name}” added to the set “Made shapes” (★ in the art packs; ${items.length} in it).`; }
+    async function toPics() { const a = artNow(); snap(); S.own = { ...(S.own || {}), ['my-' + Date.now().toString(36)]: [name.value.trim() || autoName(), 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgOf(a))] }; if (typeof refresh === 'function') refresh(); say.textContent = '✓ Added to My pictures (place it on the page or flow it along the border).'; }
+    async function toEditor() { const d = await defNow(); if (!window.ABD_vector) { say.textContent = 'The editor is missing.'; return; } ABD_vector.open(d, (art) => { edited = { vb: art.vb || d.art.vb, css: art.css || '', body: art.body }; paint(); }); }
+    const bSet = E('button', { class: 'btn pri', type: 'button', title: 'Add it to your set “Made shapes” (★ in the art packs): use it on any border like other art', onclick: toSet }, '＋ Add to my set');
+    const bPic = E('button', { class: 'btn', type: 'button', title: 'Add it to My pictures, to place on the page or flow along the border', onclick: toPics }, '＋ My pictures');
+    const bEd = E('button', { class: 'btn', type: 'button', title: 'Change it by hand in the editor (its points and shapes)', onclick: toEditor }, '✎ Edit');
+    const bg = E('div', { class: 'geo-bg' }), win = E('div', { class: 'geo', role: 'dialog', 'aria-label': 'Shape maker' });
+    win.append(E('div', { class: 'geo-h' }, E('b', {}, 'Shape maker'), E('span', { class: 'geo-tip' }, 'border art from formulas: a strip, its matching corner and a centre piece'), E('span', { style: 'flex:1' }),
+      E('button', { class: 'btn', type: 'button', title: 'Close (Esc); what you made is kept for next time', onclick: () => close() }, 'Close')),
+      E('div', { class: 'geo-b' }, E('div', { class: 'geo-l' }, tabs, E('div', { style: 'display:flex;gap:6px' }, fam, col, fill), tip, sliders, E('div', { style: 'display:flex;gap:6px' }, surprise, reset), E('div', { style: 'display:flex;gap:6px;align-items:center' }, 'Name', name)),
+        E('div', { class: 'geo-r' }, big, small, ck, E('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, say, bEd, bPic, bSet))));
+    const key = (e) => { if (e.key === 'Escape' && !document.querySelector('.vx-bg, .abd-vx')) { e.stopPropagation(); close(); } };
+    bg.append(st, win); bg.onclick = (e) => { if (e.target === bg) close(); }; addEventListener('keydown', key, true); document.body.append(bg);
+    W = { bg, key, get G() { return G; }, set cur(k) { cur = k; build(); } }; build();
+  }
+  function close() { if (!W) return; removeEventListener('keydown', W.key, true); W.bg.remove(); W = null; }
+
+  if (window.ABD && ABD.addCmd) {
+    ABD.addCmd('shape.make', { l: 'Shape maker', i: 'nodes', tip: 'Make border art from formulas: a strip (wave, zigzag, beads, chain, rope…), its matching corner and a centre piece (star, rosette, spirograph, snowflake…), ready to join', run: () => open() });
+    if (ABD.addMenuItem) ABD.addMenuItem('Insert', 'shape.make');
+    if (ABD.addGroup) try { ABD.addGroup('pieces', 'Make', ['shape.make']); } catch (e) { /* no Segments ribbon */ }
+  }
+  window.ABD_geo = { open, close, make, frameSvg, get W() { return W; } };
+})();
