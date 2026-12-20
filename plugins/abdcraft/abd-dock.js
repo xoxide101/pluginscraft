@@ -8,7 +8,7 @@
   const KEY = 'abdcraft-panels-2', SNAP = 80, GAP = 6;
   const PANELS = [
     { id: 'file', el: '#p-file', title: 'Design & save', tab: 'Design', side: 'left', accent: '#2453c7', grow: 0, w: 320, h: 250, tip: 'Your designs and the theme; save and print',
-      tabs: [['design', '#p-design', 'Design', 'Your designs and the theme'], ['save', '#p-save', 'Save & print', 'Save as SVG, PDF or a picture; use on the printout']] },
+      tabs: [['design', '#p-design', 'Design', 'Your designs and the theme'], ['save', '#p-save', 'Save & print', 'Save as SVG, PDF or a picture; use on the printout'], ['gen', '#p-gen', 'Generate', 'Make art from the generators: shapes, how many, seed, style, look; what you made is kept']] },
     { id: 'border', el: '#opts', title: 'Settings', tab: 'Settings', side: 'left', accent: '#12a594', grow: 1, w: 320, h: 0, tip: 'Page, lines, shape, text and fonts, spots and flow' },
     { id: 'layers', el: '#p-layers', title: 'Layers', tab: 'Layers', side: 'left', accent: '#d9480f', grow: 0, w: 320, h: 190, tip: 'Every text, picture and part of the border as a layer: show, hide, lock, fade, blend, reorder (F7)' },
     { id: 'info', el: '#p-info', title: 'Info', tab: 'Info', side: 'right', accent: '#0891b2', grow: 0, fit: true, w: 292, h: 380, tip: 'Pointer, anchor points and gaps of the picked object, margins and the border band (like Photoshop’s Info)' },

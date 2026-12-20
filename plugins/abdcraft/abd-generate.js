@@ -29,25 +29,29 @@
     .abd-gen button:hover{border-color:#7c3aed;box-shadow:0 0 0 2px #ede9fe}.abd-gen button:focus-visible{outline:2px solid #7c3aed}
     .abd-gen button{position:relative}.abd-gen .x{position:absolute;top:-4px;right:-4px;width:14px;height:14px;border-radius:50%;background:#fff;border:1px solid #c9cedb;font:10px/12px system-ui;text-align:center;color:#555;display:none}.abd-gen button:hover .x{display:block}.abd-gen .x:hover{background:#fee2e2;color:#b91c1c}
     .abd-gen-none{grid-row:1/3;grid-column:span 3;width:108px;font:10.5px/1.3 system-ui;color:#7a8091;display:flex;align-items:center;text-align:center;cursor:help}
-    .abd-genlook{display:flex;flex-direction:column;gap:3px;font:11.5px system-ui;color:#3b4150;padding:2px 4px}.abd-genopt{display:grid;grid-template-columns:auto auto;gap:6px 10px;align-items:center;font:11.5px system-ui;color:#3b4150;padding:4px 4px 0}.abd-genopt label{display:flex;gap:5px;align-items:center}.abd-genopt select,.abd-genopt input{height:21px;padding:0 2px;box-sizing:border-box;font-size:11.5px}.abd-genlook label{display:flex;gap:4px;align-items:center;cursor:pointer}`);
+    .abd-genlook{display:flex;flex-direction:column;gap:3px;font:11.5px system-ui;color:#3b4150;padding:2px 4px}.abd-genpanel{padding:6px 8px 10px;display:flex;flex-direction:column;gap:6px}.abd-genpanel .abd-gp-row{display:flex;flex-wrap:wrap;gap:4px}.abd-genpanel .abd-gp-h{font:600 10.5px system-ui;letter-spacing:.04em;text-transform:uppercase;color:#6b7280;margin-top:4px}
+    .abd-genpanel .abd-gen{grid-template-rows:none;grid-auto-flow:row;grid-template-columns:repeat(auto-fill,34px);grid-auto-columns:auto}.abd-genpanel .abd-gen-none{grid-row:auto;grid-column:1/-1;width:auto;justify-content:center}.abd-genpanel .abd-genopt{grid-template-columns:auto;padding:0}
+    .abd-genopt{display:grid;grid-template-columns:auto auto;gap:6px 10px;align-items:center;font:11.5px system-ui;color:#3b4150;padding:4px 4px 0}.abd-genopt label{display:flex;gap:5px;align-items:center}.abd-genopt select,.abd-genopt input{height:21px;padding:0 2px;box-sizing:border-box;font-size:11.5px}.abd-genlook label{display:flex;gap:4px;align-items:center;cursor:pointer}`);
   if (!document.getElementById('abd-gen-css')) document.head.append(css);
 
-  const boxes = [];
+  const boxes = [], CT = {}, CM = {}; let lookN = 0;
+  const syncOpt = () => document.querySelectorAll('[data-opt]').forEach((e) => { const k = e.dataset.opt; if (k === 'look') e.checked = e.value === look; else if (document.activeElement !== e) e.value = String(OPT[k] ?? ''); });   // ribbon and panel show the same
+  const ctl = (name, fn) => { CT[name] = fn; ABD.addCtl(name, fn); }, cmd = (id, c) => { CM[id] = c; ABD.addCmd(id, c); };   // the ribbon and the Design & save tab share them
   function grid(ids) { const box = E('div', { class: 'abd-gen', role: 'list' }); const fill = () => box.replaceChildren(...ids.filter((id) => FAM()[id] || ['bauble', 'cane', 'star', 'bell', 'holly', 'gift'].includes(id)).map((id) => {
       const b = E('button', { type: 'button', role: 'listitem', title: `${label(id)}: open it in the Shape maker (sliders, Mix, Ten ideas, layers)${FAM()[id] && FAM()[id].tip ? ' · ' + FAM()[id].tip : ''}`, 'aria-label': label(id), onclick: () => openOn(id) });
       b.innerHTML = thumb(id); return b; })); fill(); boxes.push(fill); return box; }
-  FAMS.forEach(([k, , ids]) => ABD.addCtl('@gen.' + k, () => grid(ids)));
-  ABD.addCtl('@gen.more', () => { const known = new Set(FAMS.flatMap((f) => f[2])); return grid(Object.keys(FAM()).filter((id) => !known.has(id))); });
-  ABD.addCtl('@gen.look', () => { const box = E('div', { class: 'abd-genlook', role: 'radiogroup', 'aria-label': 'Look' });
+  FAMS.forEach(([k, , ids]) => ctl('@gen.' + k, () => grid(ids)));
+  ctl('@gen.more', () => { const known = new Set(FAMS.flatMap((f) => f[2])); return grid(Object.keys(FAM()).filter((id) => !known.has(id))); });
+  ctl('@gen.look', () => { const box = E('div', { class: 'abd-genlook', role: 'radiogroup', 'aria-label': 'Look' });
     [['colour', 'Colour', 'Each shape in its own colours'], ['bw', 'Black and white', 'White fills and black lines: prints well and can be coloured in'], ['one', 'One ink', 'One colour with white gaps']].forEach(([v, l, t]) => {
-      box.append(E('label', { title: t }, E('input', { type: 'radio', name: 'abd-genlook', value: v, checked: look === v, style: 'margin:0', onchange: () => { look = v; try { localStorage.setItem(KEY, v); } catch (e) { /* private mode */ } boxes.forEach((f) => f()); } }), l)); });
+      box.append(E('label', { title: t }, E('input', { type: 'radio', name: 'abd-genlook' + (++lookN), value: v, 'data-opt': 'look', checked: look === v, style: 'margin:0', onchange: () => { look = v; try { localStorage.setItem(KEY, v); } catch (e) { /* private mode */ } syncOpt(); boxes.forEach((f) => f()); } }), l)); });
     return box; });
-  ABD.addCtl('@gen.count', () => E('div', { class: 'abd-genopt' },
+  ctl('@gen.count', () => E('div', { class: 'abd-genopt' },
     E('label', { title: 'How many to make at once with Generate similar and Surprise me. All are kept (under Kept); remove the ones you don’t want' }, 'How many',
-      E('select', { 'aria-label': 'How many to make', style: 'font:12px system-ui', onchange: (e) => { OPT.n = +e.target.value; keepOpt(); } }, ...COUNTS.map((n) => E('option', { value: n, selected: OPT.n === n }, String(n))))),
+      E('select', { 'aria-label': 'How many to make', 'data-opt': 'n', style: 'font:12px system-ui', onchange: (e) => { OPT.n = +e.target.value; keepOpt(); syncOpt(); } }, ...COUNTS.map((n) => E('option', { value: n, selected: OPT.n === n }, String(n))))),
     E('label', { title: 'The seed number a batch starts from (each next one counts up: 1234, 1235…). Empty: a new random start each time. The start is written on every item and on the sheet, so a batch can be made again' }, 'Seed',
-      E('input', { type: 'text', inputmode: 'numeric', 'aria-label': 'Start seed', placeholder: '🎲 random', value: OPT.start, style: 'width:78px;font:12px system-ui', onchange: (e) => { OPT.start = e.target.value.replace(/\D/g, ''); e.target.value = OPT.start; keepOpt(); } })),
-    E('label', { title: 'The style in colour' }, 'Style', E('select', { title: 'Style in colour. Flat: plain colours. Inked: the black and white line art, coloured in. Shaded: inked, with light, shading and highlights. Realistic: light, highlights and a shadow, no ink lines', 'aria-label': 'Style', style: 'font:11.5px system-ui;margin-top:1px', onchange: (e) => { OPT.style = e.target.value; keepOpt(); boxes.forEach((f) => f()); } },
+      E('input', { type: 'text', inputmode: 'numeric', 'aria-label': 'Start seed', 'data-opt': 'start', placeholder: '🎲 random', value: OPT.start, style: 'width:78px;font:12px system-ui', onchange: (e) => { OPT.start = e.target.value.replace(/\D/g, ''); e.target.value = OPT.start; keepOpt(); syncOpt(); } })),
+    E('label', { title: 'The style in colour' }, 'Style', E('select', { title: 'Style in colour. Flat: plain colours. Inked: the black and white line art, coloured in. Shaded: inked, with light, shading and highlights. Realistic: light, highlights and a shadow, no ink lines', 'aria-label': 'Style', 'data-opt': 'style', style: 'font:11.5px system-ui;margin-top:1px', onchange: (e) => { OPT.style = e.target.value; keepOpt(); syncOpt(); boxes.forEach((f) => f()); } },
       ...[['flat', 'Flat'], ['inked', 'Inked'], ['shaded', 'Shaded'], ['real', 'Realistic']].map(([v, l]) => E('option', { value: v, selected: OPT.style === v }, l))))));
 
   // ---------------------------------------------------------------- kept: what you generate is kept by itself (set “Generated”) until you remove it
@@ -80,7 +84,7 @@
     if (kept.length > MAXK) kept.length = MAXK; return saveKept(); }
   const reopen = (k) => (k.gen.kind === 'deco' || (!k.gen.kind && FAM()[k.gen.fam]) ? openOn(k.gen.fam, k.gen) : ABD_geo.open(k.gen.kind, k.gen));
   async function unkeep(id) { kept = kept.filter((x) => x.id !== id); return saveKept(); }   // no “are you sure”: removing it says you don’t want it
-  ABD.addCtl('@gen.kept', () => { const box = E('div', { class: 'abd-gen', role: 'list', 'aria-label': 'Kept' }); const fill = () => {
+  ctl('@gen.kept', () => { const box = E('div', { class: 'abd-gen', role: 'list', 'aria-label': 'Kept' }); const fill = () => {
       if (!kept.length) { box.replaceChildren(E('div', { class: 'abd-gen-none', title: 'Change a shape in the Shape maker (a slider, Mix, a layer, its colour or look): it is kept here by itself when you close it or pick another shape' }, 'What you make is kept here by itself')); return; }
       box.replaceChildren(...kept.slice(0, kept.length > 24 ? 23 : 24).map((k) => { const b = E('button', { type: 'button', role: 'listitem', title: `${k.n}: open it in the Shape maker (right-click or × to remove; kept in your set “Generated”)`, 'aria-label': k.n, onclick: (e) => { if (e.target.closest('.x')) return; reopen(k); },
           oncontextmenu: (e) => { e.preventDefault(); e.stopPropagation(); if (typeof menu === 'function') menu(e.clientX, e.clientY, [{ head: k.n }, { label: 'Open it in the Shape maker', act: () => reopen(k) }, ...(k.gen.kind === 'deco' ? [{ label: 'Make more like it…', act: () => openOn(k.gen.fam, { ...k.gen, v: { ...(k.gen.v || {}), seed: Math.round(Math.random() * 200 - 100) } }) }] : []), { sep: 1 }, { label: 'Remove it', act: () => unkeep(k.id) }]); } });
@@ -224,12 +228,23 @@
   window.ABD_gen = { again, codeOf, fromCode, keepWin: keptWin, sheet, fromSheet, sha256, idsOf, makeMany, keep, keepDef, unkeep, menu: menuFor, get kept() { return kept.slice(); }, like: likeOf };
   loadKept();
 
-  ABD.addCmd('gen.maker', { l: 'Shape maker', i: 'shape', tip: 'Open the Shape maker: border strips, corners, centre pieces and decorations from formulas', run: () => ABD_geo.open() });
-  ABD.addCmd('gen.surprise', { l: 'Surprise me', i: 'flow', tip: 'Random shapes with a random Mix (How many sets the number; more than one go straight into Kept)', run: () => { const ids = Object.keys(FAM()); if (!ids.length) return; if (OPT.n > 1) return makeMany(null, OPT.n); openOn(ids[Math.floor(Math.random() * ids.length)], { v: { seed: rndSeed(), wild: 30 } }); } });
-  ABD.addCmd('gen.kept', { l: 'All kept…', i: 'pics', tip: 'Everything you generated and kept: open, remove, save as one SVG sheet (names or numbers), send to ClipArtCraft', run: () => keptWin() });
-  ABD.addCmd('gen.strip', { l: 'Border strip', i: 'lines', tip: 'Make a border strip (wave, zigzag, beads, chain, rope…) in the Shape maker', run: () => ABD_geo.open('seg') });
-  ABD.addCmd('gen.corner', { l: 'Corner', i: 'shape', tip: 'Make the corner that matches the strip', run: () => ABD_geo.open('corner') });
-  ABD.addCmd('gen.centre', { l: 'Centre piece', i: 'spots', tip: 'Make a centre piece (star, rosette, rose curve, spirograph, medallion…)', run: () => ABD_geo.open('design') });
+  cmd('gen.maker', { l: 'Shape maker', i: 'shape', tip: 'Open the Shape maker: border strips, corners, centre pieces and decorations from formulas', run: () => ABD_geo.open() });
+  cmd('gen.surprise', { l: 'Surprise me', i: 'flow', tip: 'Random shapes with a random Mix (How many sets the number; more than one go straight into Kept)', run: () => { const ids = Object.keys(FAM()); if (!ids.length) return; if (OPT.n > 1) return makeMany(null, OPT.n); openOn(ids[Math.floor(Math.random() * ids.length)], { v: { seed: rndSeed(), wild: 30 } }); } });
+  cmd('gen.kept', { l: 'All kept…', i: 'pics', tip: 'Everything you generated and kept: open, remove, save as one SVG sheet (names or numbers), send to ClipArtCraft', run: () => keptWin() });
+  cmd('gen.strip', { l: 'Border strip', i: 'lines', tip: 'Make a border strip (wave, zigzag, beads, chain, rope…) in the Shape maker', run: () => ABD_geo.open('seg') });
+  cmd('gen.corner', { l: 'Corner', i: 'shape', tip: 'Make the corner that matches the strip', run: () => ABD_geo.open('corner') });
+  cmd('gen.centre', { l: 'Centre piece', i: 'spots', tip: 'Make a centre piece (star, rosette, rose curve, spirograph, medallion…)', run: () => ABD_geo.open('design') });
+  // ---------------------------------------------------------------- the same, as a tab of the Design & save panel
+  const pane = document.getElementById('p-gen');
+  if (pane) { const H = (s) => E('div', { class: 'abd-gp-h' }, s), B = (id, extra) => { const c = CM[id] || extra; return E('button', { class: 'btn', type: 'button', title: c.tip, onclick: () => c.run() }, c.l); };
+    pane.classList.add('abd-genpanel');
+    pane.append(E('div', { class: 'abd-gp-row' }, B('gen.maker'), B('', { l: 'Decoration', tip: 'Make decorations from geometry, in colour, black and white or one ink', run: () => ABD_geo.open('deco') }), B('gen.surprise'), B('gen.kept')),
+      E('div', { class: 'abd-gp-row' }, B('gen.strip'), B('gen.corner'), B('gen.centre')),
+      H('Look and options'), E('div', { class: 'abd-gp-row', style: 'align-items:flex-start;gap:14px' }, CT['@gen.look'](), CT['@gen.count']()),
+      H('Kept'), CT['@gen.kept'](),
+      ...FAMS.flatMap(([k, l]) => [H(l), CT['@gen.' + k]()]),
+      ...(Object.keys(FAM()).some((id) => !FAMS.some((f) => f[2].includes(id))) ? [H('More'), CT['@gen.more']()] : [])); }
+
   ABD.addTab('gen', 'Generate', [['Make', ['gen.maker:big', 'shape.deco:big', 'gen.surprise:big', 'gen.kept:big']], ['Border pieces', ['gen.strip', 'gen.corner', 'gen.centre']], ['Look', ['@gen.look']],
     ['Options', ['@gen.count']], ['Kept', ['@gen.kept']], ...FAMS.map(([k, l]) => [l, ['@gen.' + k]]), ...(Object.keys(FAM()).some((id) => !FAMS.some((f) => f[2].includes(id))) ? [['More', ['@gen.more']]] : [])], 'home');
 })();
