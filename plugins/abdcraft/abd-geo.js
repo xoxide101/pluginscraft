@@ -307,6 +307,39 @@
     const surprise = E('button', { class: 'btn', type: 'button', title: 'A random shape of this kind (try again for another)', onclick: () => { const r = rnd(Date.now() % 100000); if (cur !== 'corner' && r() < 0.5) { const ks = Object.keys(FAM[cur]); g().fam = ks[Math.floor(r() * ks.length)]; }
       g().v = {}; settingsOf(cur, g().fam).forEach((s) => { if (!['w', 'ri'].includes(s[0])) g().v[s[0]] = Math.round((r() * 2 - 1) * 80); }); edited = null; build(); } }, '🎲 Surprise');
     const reset = E('button', { class: 'btn', type: 'button', title: 'Every slider back to 0 (normal)', onclick: () => { g().v = {}; edited = null; build(); } }, '↺ Normal');
+    // TEN IDEAS: 10 shapes of this kind side by side to pick from. Click one to use it; ＋ Keep puts it in your set; ≈ More like this
+    // makes 10 close to that one (the same family, the sliders nudged). Ten more: 10 new ones; ‹ Back: the 10 before
+    let ideaHist = [];
+    const SKIPV = ['w', 'ri'];
+    function freshIdea(r, base) { const fam0 = base ? base.fam : cur !== 'corner' && r() < 0.85 ? Object.keys(FAM[cur])[Math.floor(r() * Object.keys(FAM[cur]).length)] : g().fam, v = {};
+      settingsOf(cur, fam0).forEach((s) => { const k = s[0], b = base ? (base.v || {})[k] || 0 : 0; if (SKIPV.includes(k)) { v[k] = base ? b : Math.round((r() * 2 - 1) * 35); return; } v[k] = Math.max(-100, Math.min(100, Math.round(base ? b + (r() * 2 - 1) * 32 : (r() * 2 - 1) * 85))); });
+      return { ...g(), fam: fam0, v, fill: cur === 'corner' ? g().fill : base ? (r() < 0.12 ? !base.fill : !!base.fill) : r() < 0.3, name: '' }; }
+    const ideaArt = (c) => make(cur === 'corner' ? { ...c, seg: G.seg, dz: G.design } : c);
+    const ideaSvg = (a) => (cur === 'seg' ? `<svg viewBox="-3 -3 ${UW * 2 + 6} ${UH + 6}" style="width:100%;height:100%"><rect x="-3" y="-3" width="${UW * 2 + 6}" height="${UH + 6}" fill="#fff"/>${[0, 1].map((i) => `<g transform="translate(${i * UW} 0)">${a.body}</g>`).join('')}</svg>`
+      : `<svg viewBox="${a.vb.map((x, i) => (i < 2 ? x - 4 : x + 8)).join(' ')}" style="width:100%;height:100%"><rect x="${a.vb[0] - 4}" y="${a.vb[1] - 4}" width="${a.vb[2] + 8}" height="${a.vb[3] + 8}" fill="#fff"/>${a.css ? `<style>${a.css}</style>` : ''}${a.body}</svg>`);
+    function ideas(base) {
+      const old = win.querySelector('.geo-ideas'); if (old) old.remove();
+      const r = rnd(Date.now() % 2147483646), list = Array.from({ length: 10 }, (_, i) => (i === 0 && base ? JSON.parse(JSON.stringify(base)) : freshIdea(r, base)));
+      if (base) list.base = true; ideaHist.push(list); show(list); }
+    function show(list) {
+      const old = win.querySelector('.geo-ideas'); if (old) old.remove();
+      const grid = E('div', { style: `display:grid;grid-template-columns:repeat(auto-fill,minmax(${cur === 'seg' ? 210 : 150}px,1fr));gap:8px;overflow:auto;flex:1;align-content:start;padding:2px` });
+      list.forEach((c, i) => { let a; try { a = ideaArt(c); } catch (e) { return; }
+        const nm = FAM[cur][c.fam] ? FAM[cur][c.fam].l.replace(/ \(.*/, '') : c.fam;
+        const use = () => { G[cur] = JSON.parse(JSON.stringify(c)); edited = null; pop.remove(); build(); say.textContent = `Using idea ${i + 1} (${nm}): change it with the sliders, then ＋ Add to my set.`; };
+        const keepIt = async (ev) => { ev.stopPropagation(); const was = G[cur], wn = name.value; G[cur] = JSON.parse(JSON.stringify(c)); name.value = ''; try { await toSet(); } finally { G[cur] = was; name.value = wn; } ev.target.textContent = '✓ Kept'; ev.target.disabled = true; };
+        grid.append(E('div', { class: 'geo-idea', title: `Idea ${i + 1}: ${nm}${i === 0 && list.base ? ' (the one you liked)' : ''}. Click: use it`, onclick: use, style: 'border:1px solid #e3e6ee;border-radius:8px;padding:5px;cursor:pointer;display:flex;flex-direction:column;gap:4px;background:#fff' },
+          E('div', { style: `height:${cur === 'seg' ? 70 : 120}px;background:#fafbfc;border-radius:4px;overflow:hidden` }), E('div', { style: 'display:flex;gap:4px;align-items:center;font-size:11px' }, E('span', { style: 'flex:1;color:#4b5366' }, `${i + 1}. ${nm}`),
+            E('button', { class: 'btn', type: 'button', title: 'Keep this one: into your set “Made shapes” (★ in the art packs), without changing what you have here', style: 'padding:1px 6px;font-size:11px', onclick: keepIt }, '＋ Keep'),
+            E('button', { class: 'btn', type: 'button', title: '10 more like this one: the same family, the settings nudged a little', style: 'padding:1px 6px;font-size:11px', onclick: (ev) => { ev.stopPropagation(); ideas(c); } }, '≈ More like this'))));
+        grid.lastChild.firstChild.innerHTML = ideaSvg(a); });
+      const pop = E('div', { class: 'geo-pop geo-ideas', role: 'dialog', 'aria-label': 'Ten ideas', style: 'position:absolute;left:12px;right:12px;top:52px;bottom:12px;background:#f6f7fb;border:1px solid #cbd2e1;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:10px;z-index:5;display:flex;flex-direction:column;gap:8px' },
+        E('div', { style: 'display:flex;gap:6px;align-items:center' }, E('b', {}, `Ten ideas: ${NICE[cur].toLowerCase()}`), E('span', { class: 'geo-tip', style: 'flex:1' }, 'Click one to use it · ＋ Keep puts it in your set · ≈ More like this makes 10 close to it'),
+          E('button', { class: 'btn', type: 'button', title: 'The 10 ideas before these', disabled: ideaHist.length < 2 || null, onclick: () => { ideaHist.pop(); show(ideaHist[ideaHist.length - 1]); } }, '‹ Back'),
+          E('button', { class: 'btn', type: 'button', title: '10 new ideas', onclick: () => ideas() }, '🎲 Ten more'),
+          E('button', { class: 'btn', type: 'button', title: 'Close the ideas (what you have stays as it is)', onclick: () => pop.remove() }, 'Close')), grid);
+      win.style.position = 'relative'; win.append(pop); }
+    const tenB = E('button', { class: 'btn', type: 'button', title: 'Ten ideas of this kind side by side: pick one, keep the ones you like, or ask for more like one', onclick: () => { ideaHist = []; ideas(); } }, '🎲 Ten ideas');
 
     function artNow() { const t = cur, gg = t === 'corner' ? { ...G.corner, seg: G.seg, dz: G.design } : g(); return edited || make(gg); }
     function paint() {
@@ -347,9 +380,9 @@
     const bg = E('div', { class: 'geo-bg' }), win = E('div', { class: 'geo', role: 'dialog', 'aria-label': 'Shape maker' });
     win.append(E('div', { class: 'geo-h' }, E('b', {}, 'Shape maker'), E('span', { class: 'geo-tip' }, 'border art from formulas: a strip, its matching corner and a centre piece'), E('span', { style: 'flex:1' }),
       E('button', { class: 'btn', type: 'button', title: 'Close (Esc); what you made is kept for next time', onclick: () => close() }, 'Close')),
-      E('div', { class: 'geo-b' }, E('div', { class: 'geo-l' }, tabs, srcRow, E('div', { style: 'display:flex;gap:6px' }, fam, col, fill), tip, sliders, E('div', { style: 'display:flex;gap:6px' }, surprise, reset), E('div', { style: 'display:flex;gap:6px;align-items:center' }, 'Name', name)),
+      E('div', { class: 'geo-b' }, E('div', { class: 'geo-l' }, tabs, srcRow, E('div', { style: 'display:flex;gap:6px' }, fam, col, fill), tip, sliders, E('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, tenB, surprise, reset), E('div', { style: 'display:flex;gap:6px;align-items:center' }, 'Name', name)),
         E('div', { class: 'geo-r' }, big, small, ck, E('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, say, bEd, bPic, bAll, bSet))));
-    const key = (e) => { if (e.key === 'Escape' && !document.querySelector('.vx-bg, .abd-vx')) { e.stopPropagation(); close(); } };
+    const key = (e) => { if (e.key === 'Escape' && !document.querySelector('.vx-bg, .abd-vx')) { e.stopPropagation(); const ip = win.querySelector('.geo-ideas'); if (ip) { ip.remove(); return; } close(); } };
     bg.append(st, win); bg.onclick = (e) => { if (e.target === bg) close(); }; addEventListener('keydown', key, true); document.body.append(bg);
     W = { bg, key, get G() { return G; }, set cur(k) { cur = k; build(); }, setSrc }; showSrc(); build();
   }
