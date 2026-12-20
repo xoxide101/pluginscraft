@@ -53,10 +53,11 @@
       scallop: { l: 'Scallop (lace)', tip: 'Round arches along a line; two rows make lace', s: [['n', 'Arches', 1, 4, 10, 'Arches in one repeat', 1], ['amp', 'Depth', 5, 20, 40, 'How deep each arch is'], ['rows', 'Rows', 1, 1, 2, 'One row of arches, or two facing rows (lace)', 1]] },
       beads: { l: 'Beads (pearls)', tip: 'Round beads along the band, big and small in turn', s: [['n', 'Beads', 1, 4, 12, 'Big beads in one repeat', 1], ['size', 'Size', 4, 14, 30, 'Bead size'], ['small', 'Small beads', 0, 50, 90, 'Size of the small beads between, in % of the big ones (0 = none)']] },
       chain: { l: 'Chain', tip: 'Oval links with edge-on links between, like a chain', s: [['n', 'Links', 1, 3, 8, 'Links in one repeat', 1], ['size', 'Link height', 8, 24, 40, 'How tall the links are'], ['gap', 'Gap', 4, 14, 30, 'Room for the edge-on link between']] },
+      motif: { l: 'From one art (repeat it)', tip: 'Your source art repeated along the band, linked by a connector line, wave, vine or beads', src: 1, s: [['n', 'Copies', 1, 2, 5, 'Copies in one repeat', 1], ['size', 'Size', 20, 70, 100, 'How big each copy is, in % of the band'], ['turn', 'Turn', -180, 0, 180, 'Turn each copy, in degrees'], ['alt', 'Every other', 0, 0, 3, 'Every other copy: 0 the same, 1 mirrored, 2 upside down, 3 turned round', 1], ['link', 'Connector', 0, 1, 4, 'What links the copies (and runs end to end, so repeats merge): 0 none, 1 a line, 2 a wave, 3 a vine with curls, 4 beads', 1]] },
       rope: { l: 'Rope (twist)', tip: 'Twisted strands, like a rope or a cord', s: [['n', 'Twists', 1, 5, 14, 'Twists in one repeat', 1], ['amp', 'Thickness', 8, 24, 40, 'How thick the rope is'], ['slant', 'Slant', 10, 60, 95, 'How much each strand leans']] },
     },
     corner: {
-      match: { l: 'Matching corner', tip: 'The strip’s rails turned round the corner, with an ornament at the bend', s: [['bend', 'Bend', 0, 0, 3, 'How the rails turn: 0 square, 1 round, 2 cut, 3 stepped', 1], ['bsize', 'Bend size', 10, 55, 100, 'How much of the corner the bend takes, in %: all lines bend round one centre, so they stay evenly spaced'], ['orn', 'Ornament', 0, 1, 3, 'At the bend: 0 none, 1 the centre piece, 2 a dot, 3 a diamond', 1], ['osize', 'Ornament size', 20, 55, 90, 'How big the ornament is, in % of the corner']] },
+      match: { l: 'Matching corner', tip: 'The strip’s rails turned round the corner, with an ornament at the bend', s: [['bend', 'Bend', 0, 0, 3, 'How the rails turn: 0 square, 1 round, 2 cut, 3 stepped', 1], ['bsize', 'Bend size', 10, 55, 100, 'How much of the corner the bend takes, in %: all lines bend round one centre, so they stay evenly spaced'], ['orn', 'Ornament', 0, 1, 4, 'At the bend: 0 none, 1 the centre piece, 2 a dot, 3 a diamond, 4 your source art', 1], ['oturn', 'Ornament turn', -180, -45, 180, 'Turn the ornament, in degrees (−45: its top points out to the corner)'], ['osize', 'Ornament size', 20, 55, 90, 'How big the ornament is, in % of the corner']] },
     },
     design: {
       star: { l: 'Star or polygon', tip: 'A star, or a polygon when the inner size is 100 %', s: [['n', 'Points', 3, 5, 24, 'Points', 1], ['inner', 'Inner size', 15, 45, 100, 'Inner corners, in % of the outer (100 = a polygon)'], ['round', 'Rounded', 0, 0, 100, 'How round the points are'], ['turn', 'Turn', -180, 0, 180, 'Turn it, in degrees']] },
@@ -64,6 +65,7 @@
       rose: { l: 'Rose curve', tip: 'The rose curve r = cos(k θ) with k = top ÷ bottom: loops and petals in one line', s: [['n', 'Top', 1, 5, 11, 'The top number of k', 1], ['d', 'Bottom', 1, 3, 9, 'The bottom number of k', 1]] },
       spiro: { l: 'Spirograph', tip: 'A wheel rolling inside a ring (hypotrochoid), traced in one line', s: [['big', 'Ring teeth', 20, 60, 96, 'Teeth of the outer ring', 1], ['small', 'Wheel teeth', 5, 24, 60, 'Teeth of the rolling wheel', 1], ['hole', 'Pen hole', 10, 70, 100, 'Where the pen sits on the wheel, in %']] },
       snow: { l: 'Snowflake', tip: 'Arms with side branches; the seed makes each one different', s: [['n', 'Arms', 4, 6, 12, 'Arms', 1], ['br', 'Branches', 0, 3, 6, 'Side branches on each arm', 1], ['ang', 'Branch angle', 20, 50, 75, 'Angle of the branches, in degrees'], ['seed', 'Seed', 1, 7, 99, 'Change it for a different flake', 1]] },
+      radial: { l: 'From one art (round)', tip: 'Your source art turned round a centre: a wreath, a rosette or a kaleidoscope from one piece', src: 1, s: [['n', 'Copies', 2, 8, 24, 'Copies round the centre', 1], ['rad', 'Distance', 0, 55, 100, 'How far from the centre, in %'], ['size', 'Size', 10, 38, 90, 'How big each copy is, in %'], ['face', 'Facing', -180, 0, 180, 'Which way each copy faces: 0 its top points outwards'], ['alt', 'Every other', 0, 0, 1, 'Every other copy mirrored (0 no, 1 yes)', 1], ['mid', 'Middle', 0, 0, 2, 'In the middle: 0 nothing, 1 a copy, 2 a ring line', 1]] },
       medallion: { l: 'Medallion', tip: 'Rings with beads and a star in the middle', s: [['rings', 'Rings', 1, 2, 4, 'Rings', 1], ['beads', 'Beads', 0, 16, 40, 'Beads round the outer ring (0 = none)', 1], ['n', 'Star points', 0, 8, 16, 'Points of the middle star (0 = none)', 1]] },
     },
   };
@@ -72,6 +74,15 @@
   // a gen: { kind, fam, v:{key: slider −100…100}, col, fill, name, seg:{fam,v} (corner: its strip), dz:{fam,v} (corner: its ornament) }
   const valOf = (spec, v) => { const [, , lo, mid, hi, , int] = spec; const t = Math.max(-100, Math.min(100, +v || 0)) / 100; const x = t < 0 ? mid + (mid - lo) * t : mid + (hi - mid) * t; return int ? Math.round(x) : x; };
   const vals = (kind, fam, v) => { const o = {}; settingsOf(kind, fam).forEach((s) => { o[s[0]] = valOf(s, (v || {})[s[0]]); }); return o; };
+
+  // ------------------------------------------------------------------ the source art (one item: everything can be made from it)
+  // a small leaf of our own, so the “from one art” shapes work before anything is picked
+  const LEAF = { name: 'Leaf (built in)', vb: [0, 0, 100, 100], css: '', body: '<path d="M50 6C74 22 82 48 70 72 62 86 54 92 50 96 46 92 38 86 30 72 18 48 26 22 50 6Z" fill="#4c1d95"/><path d="M50 20V90M50 46 64 34M50 62 36 50M50 76 62 66" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>' };
+  let SRC = LEAF;
+  // the source art at (cx, cy), its longest side = size, turned by rot degrees, mirrored (fx) or upside down (fy)
+  function placeArt(src, cx, cy, size, rot = 0, fx = false, fy = false) { const b = src.box || src.vb, k = Array.isArray(size) ? Math.min(size[0] / b[2], size[1] / b[3]) : size / Math.max(b[2], b[3]);   // size: the longest side, or [room wide, room high]
+    return `<g transform="translate(${r2(cx)} ${r2(cy)})${rot ? ` rotate(${r2(rot)})` : ''} scale(${r2(k * (fx ? -1 : 1))} ${r2(k * (fy ? -1 : 1))}) translate(${r2(-(b[0] + b[2] / 2))} ${r2(-(b[1] + b[3] / 2))})">${src.body}</g>`; }
+  const srcOf = (g) => g.src || SRC;
 
   // ------------------------------------------------------------------ strips (unit 200 × 100; y 0 = outer edge)
   const UW = 200, UH = 100;
@@ -93,6 +104,14 @@
       case 'chain': { const st = UW / o.n, ry = Math.min(o.size, room), rx = Math.max(4, st / 2 - o.gap / 2); for (let i = 0; i < o.n; i++) { const x = (i + 0.5) * st; b += line(`M${P(x - rx, UH / 2)}a${r2(rx)} ${r2(ry)} 0 1 0 ${r2(2 * rx)} 0a${r2(rx)} ${r2(ry)} 0 1 0 ${r2(-2 * rx)} 0Z`, w, c); }
         const bar = (x0, x1) => solid(poly([[x0, UH / 2 - w * 0.9], [x1, UH / 2 - w * 0.9], [x1, UH / 2 + w * 0.9], [x0, UH / 2 + w * 0.9]], true), c);
         const half = o.gap / 2 + rx * 0.15; for (let i = 1; i < o.n; i++) b += bar(i * st - half, i * st + half); b += bar(0, half) + bar(UW - half, UW); break; }
+      case 'motif': { const src = srcOf(g), st = UW / o.n, bh = UH - 2 * (o.rails ? o.ri + o.w * 2 : 4), turned = Math.abs(Math.round(o.turn / 90)) % 2 === 1, sz = turned ? [bh * o.size / 100, st * 0.94] : [st * 0.94 * o.size / 100, bh * o.size / 100], a = Math.max(4, room * 0.55);
+        // the connector first (behind the copies): it runs end to end at the middle height, so the repeats join and merge
+        if (o.link === 1) b += line(`M0 ${UH / 2}H${UW}`, w * 0.7, c);
+        if (o.link === 2 || o.link === 3) { b += line(smoothFn((x) => UH / 2 + a * Math.sin(2 * Math.PI * o.n * x / UW), 0, UW, o.n * 8), w * 0.7, c);
+          if (o.link === 3) for (let i = 0; i < o.n; i++) { const xc = (i + 0.75) * st, yc = UH / 2 - a, r = a * 0.32; b += line(`M${P(xc, yc)}c${r2(r)} ${r2(-r * 0.2)} ${r2(r * 1.2)} ${r2(r * 1.3)} ${r2(r * 0.2)} ${r2(r * 1.4)}s${r2(-r * 0.6)} ${r2(-r * 0.9)} ${r2(0)} ${r2(-r * 0.9)}`, w * 0.5, c); } }
+        if (o.link === 4) { const m = o.n * 6; for (let i = 0; i < m; i++) b += solid(circ((i + 0.5) * UW / m, UH / 2, Math.max(1.2, w * 0.45)), c); }
+        for (let i = 0; i < o.n; i++) { const odd = i % 2 === 1; b += placeArt(src, (i + 0.5) * st, UH / 2, sz, o.turn + (odd && o.alt === 3 ? 180 : 0), odd && o.alt === 1, odd && o.alt === 2); }
+        break; }
       case 'rope': { const a = A(o.amp), st = UW / o.n, k = o.slant / 100; for (let i = 0; i < o.n; i++) { const x0 = i * st, x1 = x0 + st; b += line(`M${P(x0, UH / 2 - a)}C${P(x0 + st * k, UH / 2 - a)} ${P(x1 - st * k, UH / 2 + a)} ${P(x1, UH / 2 + a)}`, w, c); }
         b += line(`M0 ${r2(UH / 2 - a)}H${UW}`, w * 0.6, c) + line(`M0 ${r2(UH / 2 + a)}H${UW}`, w * 0.6, c); break; }
     }
@@ -108,6 +127,7 @@
       case 'steps': return [UH / 2 + A(o.amp)];
       case 'scallop': return [UH / 2 + A(o.amp) / 2].concat(o.rows >= 2 ? [UH / 2 - A(o.amp) / 2] : []);
       case 'rope': return [UH / 2 - A(o.amp), UH / 2 + A(o.amp)];
+      case 'motif': return o.link >= 1 && o.link <= 3 ? [UH / 2] : [];
       default: return [];   // beads and chain: separate shapes, nothing runs through
     } }
 
@@ -138,6 +158,10 @@
         arm.push(`M0 0L${r2(L)} 0`); for (let j = 1; j <= br; j++) { const at = L * (0.25 + 0.65 * j / (br + 1)) * (0.92 + 0.16 * r()), len = (L - at) * (0.45 + 0.4 * r()); arm.push(`M${r2(at)} 0l${r2(len * Math.cos(ang))} ${r2(len * Math.sin(ang))}M${r2(at)} 0l${r2(len * Math.cos(ang))} ${r2(-len * Math.sin(ang))}`); }
         const d = arm.join(''); for (let i = 0; i < o.n; i++) b += `<path transform="translate(${cx} ${cy}) rotate(${r2(-90 + i * 360 / o.n)})" d="${d}" fill="none" stroke="${g.col}" stroke-width="${r2(w)}" stroke-linecap="round"/>`;
         b += shape(circ(cx, cy, w * 1.4), gw, true); break; }
+      case 'radial': { const src = srcOf(g), n = o.n, rr = (R - w) * o.rad / 100, sz = R * o.size / 100;
+        if (o.mid === 2) b += line(circ(cx, cy, Math.max(w, rr)), w * 0.7, g.col);
+        for (let i = 0; i < n; i++) { const a = -90 + i * 360 / n, t = a * Math.PI / 180; b += placeArt(src, cx + rr * Math.cos(t), cy + rr * Math.sin(t), sz, a + 90 + o.face, o.alt === 1 && i % 2 === 1); }
+        if (o.mid === 1) b += placeArt(src, cx, cy, sz * 0.9, o.face); break; }
       case 'medallion': { for (let i = 0; i < o.rings; i++) b += line(circ(cx, cy, R - w - i * (R * 0.16)), w * (i ? 0.7 : 1), g.col);
         const rb = R - w - o.rings * R * 0.16 + R * 0.06; if (o.beads) { const br = Math.min(R * 0.05, Math.PI * rb / o.beads * 0.6); for (let i = 0; i < o.beads; i++) { const a = i * 2 * Math.PI / o.beads; b += solid(circ(cx + rb * Math.cos(a), cy + rb * Math.sin(a), br), g.col); } }
         if (o.n >= 3) { const rs = rb - R * 0.12, pts = []; for (let i = 0; i < 2 * o.n; i++) { const r = i % 2 ? rs * 0.45 : rs, a = -Math.PI / 2 + i * Math.PI / o.n; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } b += shape(poly(pts, true), gw, g.fill); } break; }
@@ -169,7 +193,8 @@
       b += line(p, wl, c); });
     // the strip’s middle pattern stops short of the bend: an ornament sits there
     const os = S * o.osize / 100;
-    if (o.orn === 1 && g.dz) b += design({ ...g.dz, col: c, fill: g.dz.fill }, os / 2, S / 2, S / 2);
+    if (o.orn === 4) b += placeArt(srcOf(g), S / 2, S / 2, os, o.oturn + 45 - 45);
+    else if (o.orn === 1 && g.dz) b += design({ ...g.dz, col: c, fill: g.dz.fill }, os / 2, S / 2, S / 2);
     else if (o.orn === 2) b += solid(circ(S / 2, S / 2, os / 4), c);
     else if (o.orn === 3 || !b) b += solid(poly([[S / 2, S / 2 - os / 2.4], [S / 2 + os / 2.4, S / 2], [S / 2, S / 2 + os / 2.4], [S / 2 - os / 2.4, S / 2]], true), c);
     return b;
@@ -177,9 +202,10 @@
 
   // ------------------------------------------------------------------ gen → art
   function make(g) {
-    if (g.kind === 'seg') return { vb: [0, 0, UW, UH], css: '', body: strip(g) };
-    if (g.kind === 'corner') return { vb: [0, 0, UH, UH], css: '', body: corner(g) };
-    return { vb: [0, 0, 200, 200], css: '', body: design(g) };
+    const a = g.kind === 'seg' ? { vb: [0, 0, UW, UH], body: strip(g) } : g.kind === 'corner' ? { vb: [0, 0, UH, UH], body: corner(g) } : { vb: [0, 0, 200, 200], body: design(g) };
+    const src = srcOf(g); a.css = ''; a.usesSrc = a.body.includes(src.body.slice(0, 60));
+    if (a.usesSrc && src.css) a.body = `<style>${src.css}</style>` + a.body;   // the source art’s own styles travel inside it (one place, shown everywhere)
+    return a;
   }
   const svgOf = (a, extra = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${a.vb.join(' ')}"${extra}>${a.body}</svg>`;
 
@@ -211,6 +237,7 @@
       design: m.design || { kind: 'design', fam: 'rosette', v: {}, col: '#4c1d95', fill: true },
     };
     if (gen && G[gen.kind]) G[gen.kind] = JSON.parse(JSON.stringify(gen));
+    SRC = (gen && gen.src) || m.src || LEAF;   // the one art the “from one art” shapes are made from
     let cur = (gen && gen.kind) || kind || m.at || 'seg', edited = null;   // edited: art changed by hand in the editor (the sliders start from the formula again)
     const st = E('style', {}, `.geo-bg{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:9000;display:flex;align-items:center;justify-content:center}
       .geo{background:#fff;border-radius:10px;box-shadow:0 18px 50px rgba(0,0,0,.35);width:min(1080px,96vw);height:min(720px,94vh);display:flex;flex-direction:column;font:13px system-ui,sans-serif;color:#1f2937}
@@ -226,6 +253,35 @@
     const tabs = E('div', { class: 'geo-tabs', role: 'tablist' }), fam = E('select', { title: 'The kind of shape (each is made from a formula)' }), sliders = E('div', { style: 'display:flex;flex-direction:column;gap:5px' });
     const col = E('input', { type: 'color', title: 'Colour (the three pieces share it, so they match)' }), fill = E('label', { title: 'Filled shapes instead of outlines (where the shape allows it)', style: 'display:flex;gap:4px;align-items:center' }, E('input', { type: 'checkbox' }), 'Filled');
     const name = E('input', { type: 'text', title: 'Its name', style: 'flex:1' }), tip = E('div', { class: 'geo-tip' });
+    // ONE ART: the item everything can be made from (strip: From one art; corner: Ornament 4; centre piece: From one art)
+    const srcImg = E('img', { alt: '', style: 'width:42px;height:42px;object-fit:contain;background:#fff;border:1px solid #e3e6ee;border-radius:6px' }), srcName = E('span', { style: 'flex:1;font-size:12px' });
+    const srcBtn = E('button', { class: 'btn', type: 'button', title: 'Pick the one art: a picture, a piece of one of your sets, or an SVG file', onclick: () => pickSrc() }, 'Change…');
+    const allBtn = E('button', { class: 'btn', type: 'button', title: 'Make all three from the one art: the strip repeats it (linked by a line, wave, vine or beads: Connector), the corner carries it at the bend, the centre piece turns it round', onclick: () => {
+      if (G.seg.fam !== 'motif') G.seg.v = { link: 34 }; G.seg.fam = 'motif'; if (G.design.fam !== 'radial') G.design.v = {}; G.corner.v = { ...(G.corner.v || {}), orn: 100 }; G.design.fam = 'radial'; edited = null; build(); say.textContent = 'All three are made from “' + (SRC.name || 'the art') + '” now: change any of them, then ＋ Add all three.'; } }, '✦ All from it');
+    const srcRow = E('div', { title: 'The one art: the strip “From one art”, the corner’s Ornament 4 and the centre piece “From one art” are all made from it', style: 'display:flex;gap:6px;align-items:center;background:#f6f7fb;border:1px solid #e3e6ee;border-radius:8px;padding:5px' }, srcImg, E('div', { style: 'display:flex;flex-direction:column;flex:1' }, E('b', { style: 'font-size:11px;color:#6b7280' }, 'ONE ART'), srcName), E('div', { style: 'display:flex;flex-direction:column;gap:3px' }, srcBtn, allBtn));
+    const showSrc = () => { srcImg.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${(SRC.box || SRC.vb).join(' ')}">${SRC.css ? `<style>${SRC.css}</style>` : ''}${SRC.body}</svg>`); srcName.textContent = SRC.name || 'Art'; };
+    async function setSrc(a) { let box = a.box && a.box.length === 4 ? a.box : null;
+      if (!box) try { box = (await F().defaults({ kind: 'design', art: { vb: a.vb, css: a.css || '', body: a.body } })).box; } catch (e) { box = null; }   // its ink, not its empty canvas
+      SRC = { name: String(a.name || 'Art').slice(0, 40), vb: a.vb, box: box || undefined, css: a.css || '', body: a.body }; edited = null; showSrc(); paint(); }
+    function pickSrc() {
+      const old = win.querySelector('.geo-pop'); if (old) { old.remove(); return; }
+      const q = E('input', { type: 'search', placeholder: 'Search pictures and pieces', style: 'width:100%;height:28px;border:1px solid #cbd2e1;border-radius:6px;padding:0 6px' });
+      const grid = E('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:5px;max-height:300px;overflow:auto;margin-top:6px' });
+      const file = E('input', { type: 'file', accept: '.svg,image/svg+xml', style: 'display:none', onchange: async () => { const f = file.files[0]; if (!f) return; try { const a = F().svgToArt(await f.text(), 'src'); setSrc({ ...a, name: f.name.replace(/\.svg$/i, '') }); pop.remove(); } catch (e) { say.textContent = '✗ ' + e.message; } } });
+      const pool = () => { const L = [];   // pieces of your sets first (drawn border art), then every drawing picture
+        (ABD_packs.list() || []).forEach((x) => { const P = ABD_packs.get(x.id); (P && P.defs || []).forEach((d) => { if (d.art && d.art.body && !/<image\b/.test(d.art.body)) L.push({ name: d.name, group: P.name, art: { ...d.art, box: d.kind === 'seg' ? d.art.u : d.art.box } }); }); });
+        Object.keys(ICONS).forEach((id) => { if (window.ABD_picEdit && ABD_picEdit.can(id)) L.push({ name: ICONS[id][0], group: 'Pictures', id }); }); return L; };
+      const all = pool();
+      const fill = () => { const t = q.value.trim().toLowerCase(), hits = all.filter((x) => !t || (x.name + ' ' + x.group).toLowerCase().includes(t)).slice(0, 120);
+        grid.replaceChildren(...hits.map((x) => { const art = x.art || (() => { try { return F().svgToArt(ABD_picEdit.svgText(x.id), 'src'); } catch (e) { return null; } })(); if (!art) return '';
+          const im = E('img', { alt: '', src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${(art.box || art.vb).join(' ')}">${art.css ? `<style>${art.css}</style>` : ''}${art.body}</svg>`), style: 'width:100%;height:52px;object-fit:contain' });
+          return E('button', { type: 'button', class: 'btn', title: `${x.name} (${x.group})`, style: 'height:auto;padding:4px;display:flex;flex-direction:column;align-items:center;gap:2px', onclick: () => { setSrc({ ...art, name: x.name }); pop.remove(); } }, im, E('span', { style: 'font-size:10px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, x.name)); })); };
+      q.oninput = fill;
+      const pop = E('div', { class: 'geo-pop', style: 'position:absolute;left:12px;top:120px;width:340px;background:#fff;border:1px solid #cbd2e1;border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:8px;z-index:5' },
+        E('div', { style: 'display:flex;gap:6px;align-items:center;margin-bottom:6px' }, E('b', {}, 'Pick the one art'), E('span', { style: 'flex:1' }), E('button', { class: 'btn', type: 'button', title: 'An SVG file from this computer (pictures: bring them in with Import art first, they become SVG there)', onclick: () => file.click() }, 'SVG file…'), E('button', { class: 'btn', type: 'button', title: 'Back to the built-in leaf', onclick: () => { setSrc(LEAF); pop.remove(); } }, 'Leaf'), E('button', { class: 'btn', type: 'button', title: 'Close', onclick: () => pop.remove() }, '✕')),
+        q, grid, file);
+      win.style.position = 'relative'; win.append(pop); fill(); q.focus();
+    }
     const big = E('div', { class: 'geo-pv', style: 'height:230px', title: 'The piece (a strip shows three repeats; the dashed lines are where one repeat ends)' }), small = E('div', { class: 'geo-pv', style: 'flex:1;min-height:200px', title: 'A whole little frame: the strip on four sides, the corner at each bend, the centre piece in the middle' });
     const ck = E('ul', { class: 'geo-ck' }), say = E('span', { class: 'geo-tip', style: 'flex:1' });
     const tabB = {}; ['seg', 'corner', 'design'].forEach((k) => { tabB[k] = E('button', { type: 'button', role: 'tab', title: { seg: 'A strip: one repeat unit, laid along the border', corner: 'The corner that matches the strip: its rails turned round the bend', design: 'A centre piece or accent (spots, the bend of a corner, the middle)' }[k], onclick: () => { cur = k; edited = null; build(); } }, NICE[k]); tabs.append(tabB[k]); });
@@ -260,12 +316,12 @@
       small.innerHTML = frameSvg(cur === 'corner' && edited ? make(G.seg) : seg, cur === 'corner' && edited ? edited : cor, dz);
       tip.textContent = FAM[cur][g().fam].tip + (edited ? ' · edited by hand: moving a slider starts again from the formula' : '');
       check(a);
-      keep({ ...G, at: cur });
+      keep({ ...G, at: cur, ...(SRC !== LEAF && SRC.body.length < 200000 ? { src: SRC } : {}) });
     }
     async function defNow() { const a = artNow(), d = { id: 'geo-' + Date.now().toString(36), name: name.value.trim() || autoName(), kind: cur, art: { ...a } };
       Object.assign(d.art, await F().defaults(d)); if (cur === 'corner') d.art.for = 'tl';
       if (!edited && cur === 'seg') d.art.u = [0, 0, UW, UH]; if (!edited && cur === 'corner') d.art.box = [0, 0, UH, UH];   // made pieces keep their exact band (not the ink’s edges): strip and corner rails line up
-      d.art.gen = JSON.parse(JSON.stringify(cur === 'corner' ? { ...G.corner, seg: G.seg, dz: G.design } : g())); if (edited) d.art.gen.edited = true; return d; }
+      d.art.gen = JSON.parse(JSON.stringify(cur === 'corner' ? { ...G.corner, seg: G.seg, dz: G.design } : g())); if (edited) d.art.gen.edited = true; if (a.usesSrc) d.art.gen.src = SRC; delete d.art.usesSrc; return d; }
     let ckT = 0; function check(a) { clearTimeout(ckT); ckT = setTimeout(async () => { const L = []; try { const d = await defNow(), rec = window.ABD_repo ? ABD_repo.record(d) : null;
         const n = (a.body.match(/<path\b/g) || []).length; L.push(['ok', `vector (SVG), ${n} shape${n === 1 ? '' : 's'}, ${(svgOf(a).length / 1024).toFixed(1)} KB`]);
         if (rec && cur !== 'design') { const A = rec.ends ? rec.ends.a.length : 0, B = rec.ends ? rec.ends.b.length : 0; L.push(A && B ? ['ok', cur === 'seg' ? `${A} line${A === 1 ? '' : 's'} reach the start, ${B} the end: ready to merge at the joins (and the same slope both sides: smooth repeats)` : `${A} line${A === 1 ? '' : 's'} leave along one leg, ${B} along the other: they meet the strip’s rails`] : ['warn', cur === 'seg' ? 'no line runs end to end (separate shapes): it repeats fine, but nothing merges at the joins. Turn Rails on to link them' : 'no lines reach the legs: the corner won’t link to the strip (turn the strip’s Rails on)']); }
@@ -273,24 +329,29 @@
       } catch (e) { L.push(['warn', 'check failed: ' + e.message]); } ck.replaceChildren(...L.map(([k, t]) => E('li', { class: k }, t))); }, 120); }
 
     // keep it
-    async function toSet() { const d = await defNow(), id = 'made-shapes'; let p = null;
+    async function toSet(defs) { defs = defs || [await defNow()]; const id = 'made-shapes'; let p = null;
       try { if (ABD_packs.isLocal(id)) p = await ABD_packs.load(id); } catch (e) { p = null; }
-      const items = p ? p.items.slice() : [], a = d.art; items.push({ id: 'g' + Date.now().toString(36), n: d.name, cat: d.kind, vb: a.vb, box: a.box || a.vb, css: a.css, body: a.body, unit: a.u, for: a.for, gen: a.gen });
+      const items = p ? p.items.slice() : []; defs.forEach((d, i) => { const a = d.art; items.push({ id: 'g' + Date.now().toString(36) + i, n: d.name, cat: d.kind, vb: a.vb, box: a.box || a.vb, css: a.css, body: a.body, unit: a.u, for: a.for, gen: a.gen }); });
       await ABD_packs.saveSet({ id, name: 'Made shapes', src: 'Shape maker', made: (p && p.made) || new Date().toISOString(), items }); if (typeof refresh === 'function') refresh();
-      say.textContent = `✓ “${d.name}” added to the set “Made shapes” (★ in the art packs; ${items.length} in it).`; }
+      say.textContent = `✓ ${defs.map((d) => '“' + d.name + '”').join(', ')} added to the set “Made shapes” (★ in the art packs; ${items.length} in it).`; }
+    async function toSetAll() { const was = cur, wasE = edited, out = [];   // the strip, its corner and the centre piece: one matching family
+      for (const k of ['seg', 'corner', 'design']) { cur = k; edited = k === was ? wasE : null; const d = await defNow(); const one = (k === 'seg' && G.seg.fam === 'motif') || (k === 'design' && G.design.fam === 'radial') || (k === 'corner' && (G.corner.v || {}).orn >= 100);
+        if (!G[k].name) d.name = one ? `${SRC.name || 'Art'} ${{ seg: 'strip', corner: 'corner', design: 'centre' }[k]}` : k === 'corner' ? 'Corner for ' + FAM.seg[G.seg.fam].l.replace(/ \(.*/, '').toLowerCase() : FAM[k][G[k].fam].l.replace(/ \(.*/, ''); out.push(d); }
+      cur = was; edited = wasE; await toSet(out); }
     async function toPics() { const a = artNow(); snap(); S.own = { ...(S.own || {}), ['my-' + Date.now().toString(36)]: [name.value.trim() || autoName(), 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgOf(a))] }; if (typeof refresh === 'function') refresh(); say.textContent = '✓ Added to My pictures (place it on the page or flow it along the border).'; }
     async function toEditor() { const d = await defNow(); if (!window.ABD_vector) { say.textContent = 'The editor is missing.'; return; } ABD_vector.open(d, (art) => { edited = { vb: art.vb || d.art.vb, css: art.css || '', body: art.body }; paint(); }); }
-    const bSet = E('button', { class: 'btn pri', type: 'button', title: 'Add it to your set “Made shapes” (★ in the art packs): use it on any border like other art', onclick: toSet }, '＋ Add to my set');
+    const bSet = E('button', { class: 'btn pri', type: 'button', title: 'Add it to your set “Made shapes” (★ in the art packs): use it on any border like other art', onclick: () => toSet() }, '＋ Add to my set');
+    const bAll = E('button', { class: 'btn', type: 'button', title: 'Add the strip, its corner and the centre piece together: a matching family in your set “Made shapes”', onclick: () => toSetAll() }, '＋ Add all three');
     const bPic = E('button', { class: 'btn', type: 'button', title: 'Add it to My pictures, to place on the page or flow along the border', onclick: toPics }, '＋ My pictures');
     const bEd = E('button', { class: 'btn', type: 'button', title: 'Change it by hand in the editor (its points and shapes)', onclick: toEditor }, '✎ Edit');
     const bg = E('div', { class: 'geo-bg' }), win = E('div', { class: 'geo', role: 'dialog', 'aria-label': 'Shape maker' });
     win.append(E('div', { class: 'geo-h' }, E('b', {}, 'Shape maker'), E('span', { class: 'geo-tip' }, 'border art from formulas: a strip, its matching corner and a centre piece'), E('span', { style: 'flex:1' }),
       E('button', { class: 'btn', type: 'button', title: 'Close (Esc); what you made is kept for next time', onclick: () => close() }, 'Close')),
-      E('div', { class: 'geo-b' }, E('div', { class: 'geo-l' }, tabs, E('div', { style: 'display:flex;gap:6px' }, fam, col, fill), tip, sliders, E('div', { style: 'display:flex;gap:6px' }, surprise, reset), E('div', { style: 'display:flex;gap:6px;align-items:center' }, 'Name', name)),
-        E('div', { class: 'geo-r' }, big, small, ck, E('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, say, bEd, bPic, bSet))));
+      E('div', { class: 'geo-b' }, E('div', { class: 'geo-l' }, tabs, srcRow, E('div', { style: 'display:flex;gap:6px' }, fam, col, fill), tip, sliders, E('div', { style: 'display:flex;gap:6px' }, surprise, reset), E('div', { style: 'display:flex;gap:6px;align-items:center' }, 'Name', name)),
+        E('div', { class: 'geo-r' }, big, small, ck, E('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, say, bEd, bPic, bAll, bSet))));
     const key = (e) => { if (e.key === 'Escape' && !document.querySelector('.vx-bg, .abd-vx')) { e.stopPropagation(); close(); } };
     bg.append(st, win); bg.onclick = (e) => { if (e.target === bg) close(); }; addEventListener('keydown', key, true); document.body.append(bg);
-    W = { bg, key, get G() { return G; }, set cur(k) { cur = k; build(); } }; build();
+    W = { bg, key, get G() { return G; }, set cur(k) { cur = k; build(); }, setSrc }; showSrc(); build();
   }
   function close() { if (!W) return; removeEventListener('keydown', W.key, true); W.bg.remove(); W = null; }
 
