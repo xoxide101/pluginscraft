@@ -24,7 +24,7 @@
   const NAMES = { mo: 'Max out', o: 'Outer', oc: 'Outer connector', c: 'Centre', ic: 'Inner connector', i: 'Inner', mi: 'Max in' };
 
   // ---------------------------------------------------------------- the model (distances from the page edge, design units)
-  function room() { const mo = S.margin * IN, mi = mo + Math.max(0.05, S.room) * IN; return { mo, mi }; }
+  function room() { const mo = S.margin * IN, mi = mo + Math.max(0.05, S.room * (typeof boxK === 'function' ? boxK() : 1)) * IN; return { mo, mi }; }   // a box: the band shrinks with it
   function levels(L, R) {   // L = { c, q, cn }: centre (−100…100), outer/inner at q % of the way to max, connectors at cn % of the way to outer/inner
     const mid = (R.mo + R.mi) / 2, half = (R.mi - R.mo) / 2, cd = mid - (L.c / 100) * half, q = L.q / 100, cn = L.cn / 100;
     const o = cd + (R.mo - cd) * q, i = cd + (R.mi - cd) * q;

@@ -142,6 +142,7 @@
       S.pcs = { style: 'none', replace: true, seg: l.seg || (keep.pcs && (keep.pcs.seg || keep.pcs.style)) || 'none', corner: 'none', by: l.by || {} }; S.pcx = l.pcx;
       return fn(); } finally { lyTag = ''; Object.assign(S, keep); if (keep.pc === undefined) delete S.pc; if (keep.pcs === undefined) delete S.pcs; if (keep.pcx === undefined) delete S.pcx; } }
   const layers = () => (Array.isArray(S.pcl) ? S.pcl : []);
+  let SEGMIN = 0;
   function layerSvg(l, W, H) { if (l.hide) return ''; return withLayer(l, () => { const o = frame(W, H, 'segs'); return o ? `<g data-layer="${l.id}">${o}</g>` : ''; }); }
   // part: 'segs' = every ring of segments (layers behind, the frame's, layers in front), 'corners' = the corners and welds,
   // none = both. The page draws them as two layers (Layers panel: Border corners over Border segments, the default a frame reads by)
@@ -153,7 +154,7 @@
     if (part !== 'segs' && anyStyle()) o += frame(W, H, 'corners');
     return o; }
   function frame(W, H, mode) {
-    const G = ABD_pieces.geo(W, H), J = ABD_pieces.set; JN = liveJoins(G);
+    const G = ABD_pieces.geo(W, H), J = ABD_pieces.set; JN = liveJoins(G); SEGMIN = Math.min(...G.filter((p) => p.kind !== 'corner' && p.legs && p.legs[0]).map((p) => p.legs[0].L), Infinity); if (!isFinite(SEGMIN)) SEGMIN = 0;
     const one = (pc) => { const sty = ST[styleOf(pc)]; if (!sty) return ''; const o = xf(pc, piece(sty, pc)); if (!o) return ''; return `<g data-pc="${lyTag}${pc.id}">${pc.fade && pc.kind === 'corner' ? fadeOver(pc, o) : o}</g>`; };   // tagged: a click on its ink finds it
     // segments first, corners on top (a fading corner lies over the segment it meets)
     // under: each side's segments are cut in a mitre at the page's corners, so the sides make a frame even with no corner design
@@ -289,7 +290,11 @@
     // on the band) when a segment is shorter: 1×4, 2×8 and 4×16 segments all look like the art. 'stretch' = the band's full width, the units stretched to fit
     // 'cut' = Original size: the art at its size (× Size), shape kept, repeats run through; the part repeats at both ends are cut evenly
     const at = ABD_pieces.at, bw = bwOf(G), fit = segFit(pid), sk = fit === 'stretch' ? 1 : segK(pid), L1 = u[2] * bw / u[3], Ls = L1 * sk;
-    const n = Math.max(1, fit === 'stretch' ? Math.round(len / L1) : Math.ceil(len / Ls - 1e-6)), w = fit === 'cut' ? Ls : len / n, kk = fit === 'stretch' ? 1 : fit === 'cut' ? sk : w / L1, st = fit === 'cut' ? x0 - (n * w - len) / 2 : x0; let o = '';
+    let n = Math.max(1, fit === 'stretch' ? Math.round(len / L1) : Math.ceil(len / Ls - 1e-6)), w = fit === 'cut' ? Ls : len / n, kk = fit === 'stretch' ? 1 : fit === 'cut' ? sk : w / L1; const st = fit === 'cut' ? x0 - (n * w - len) / 2 : x0; let o = '';
+    // keep: the band keeps ONE thickness on every side (so the sides meet true at the corners' mitres); the few % left over is taken
+    // up along the strip (at most ±20 %). Only a side too short for that still makes the art smaller across.
+    // SEGMIN: the frame's shortest segment: if even that can't hold a repeat, every side is made smaller by the same amount (one thickness all round)
+    if (fit !== 'stretch' && fit !== 'cut') { const kc = SEGMIN && SEGMIN < Ls * 0.65 ? SEGMIN / (Ls * 0.65) : 1, Lc = Ls * kc; n = Math.max(1, Math.round(len / Lc)); w = len / n; kk = sk * kc; }
     const ed = (x, side) => { const c = at(G, 'c', x); return [c[0] + G.vx * side * kk * bw / 2, c[1] + G.vy * side * kk * bw / 2]; };   // the band's outer (1) / inner (−1) edge around the centre line (× kk: the art made smaller keeps its shape)
     let defs = ''; const used = {}, unitDef = (k) => { if (!jn) return def; const nb = {}; if (k === 0 && jn.a) nb.a = jn.a; if (k === n - 1 && jn.b) nb.b = jn.b; return Object.keys(nb).length ? liveDef(def, nb) : def; };
     for (let k = 0; k < n; k++) { const ud = unitDef(k), id = 'ab-' + ud.id; if (!used[id]) { used[id] = 1; defs += artDefs(ud); } const xa = st + k * w, O = ed(xa, 1), X = ed(xa + w, 1), Y = ed(xa, -1), ex = [(X[0] - O[0]) / u[2], (X[1] - O[1]) / u[2]], ey = [(Y[0] - O[0]) / u[3], (Y[1] - O[1]) / u[3]];

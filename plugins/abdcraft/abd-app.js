@@ -195,7 +195,8 @@ function onPaperHover(e) {
   $('#paper').style.cursor = c;
 }
 
-function size() { const [a, b] = PAPERS[S.paper]; return S.orient === 'landscape' ? [b * IN, a * IN] : [a * IN, b * IN]; }
+function size() { const [a, b] = PAPERS[S.paper]; if (S.paper === 'box') return [a * IN, b * IN];   // a box is exactly W × H (no turning)
+  return S.orient === 'landscape' ? [b * IN, a * IN] : [a * IN, b * IN]; }
 function draw() {
   keepSoon();
   const [W, H] = size(), view = $('#view'), k = window.ABD_k ? ABD_k(W, H, view) : Math.min((view.clientWidth - 44) / W, (view.clientHeight - 44) / H);

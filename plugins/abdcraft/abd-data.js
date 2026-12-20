@@ -111,6 +111,13 @@ const TREATS = [['through', 'Through it (the line passes)'], ['round', 'Rounded 
 const FLOWS = [['none', 'None'], ['dips-in', 'In the dips, inside'], ['dips-out', 'In the dips, outside'], ['dips-alt', 'In every dip, both sides'], ['line', 'Threaded on the line']];
 const PAPERS = { letter: [8.5, 11], legal: [8.5, 14], tabloid: [11, 17], half: [5.5, 8.5], a3: [11.69, 16.54], a4: [8.27, 11.69], a5: [5.83, 8.27], p4x6: [4, 6], p5x7: [5, 7], p8x10: [8, 10] };
 const PAPER_NAMES = { letter: 'Letter 8.5 × 11 in', legal: 'Legal 8.5 × 14 in', tabloid: 'Tabloid 11 × 17 in', half: 'Half letter 5.5 × 8.5 in', a3: 'A3 297 × 420 mm', a4: 'A4 210 × 297 mm', a5: 'A5 148 × 210 mm', p4x6: 'Photo 4 × 6 in', p5x7: 'Photo 5 × 7 in', p8x10: 'Photo 8 × 10 in' };
+// BOX: any width × height (a table, a cell, a highlighted area or an accent box in a document), not only a paper size.
+// The border shrinks with the box (boxK: the box's short side against a letter page's 8.5 in), unless “Shrink with the box” is off.
+const curS = () => { try { return S; } catch (e) { return null; } };
+Object.defineProperty(PAPERS, 'box', { enumerable: true, get: () => { const s = curS(); return (s && Array.isArray(s.box) && s.box) || [4, 2.5]; } });
+Object.defineProperty(PAPER_NAMES, 'box', { enumerable: true, get: () => { const b = PAPERS.box; return `Box ${+(+b[0]).toFixed(2)} × ${+(+b[1]).toFixed(2)} in (table, cell, area)`; } });
+const BOX_SHAPES = [['3x1', 'Table cell 3 × 1 in'], ['6x1.25', 'Heading bar 6 × 1¼ in'], ['8x1.5', 'Banner 8 × 1½ in'], ['2.5x9', 'Sidebar 2½ × 9 in'], ['5x3', 'Callout box 5 × 3 in'], ['4x4', 'Square 4 × 4 in'], ['7x4', 'Table 7 × 4 in'], ['3.5x2', 'Card 3½ × 2 in']];
+const boxK = () => { const s = curS(); if (!s || s.paper !== 'box' || s.boxFit === false) return 1; const b = PAPERS.box; return Math.max(0.12, Math.min(1.3, Math.sqrt(Math.min(+b[0], +b[1]) / 8.5))); };   // the square root: a small box keeps a readable band (3 × 1 in ≈ a third of a page’s)
 // what the border is for: how much room that page leaves for it (inches in from the printer margin). The whole design is
 // drawn smaller, in proportion, to fit that room, so a border made here never eats into the printout.
 const USES = [['free', 'Any page (no limit)', 0], ['calendar', 'ShiftCraft month calendar', 0.5], ['week', 'ShiftCraft week schedule', 0.5], ['hourly', 'ShiftCraft timeline', 0.45], ['person', 'ShiftCraft person sheet', 0.6], ['notes', 'ShiftCraft notes page', 0.6], ['poster', 'Sign or certificate', 1]];

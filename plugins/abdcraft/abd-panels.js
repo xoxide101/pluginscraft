@@ -53,8 +53,16 @@ const tiny = (t) => el('div', { class: 'tiny' }, t);
 function setSlot(key, id) { S[key] = id; points(frame(1000, 1300, 0)).forEach((p, j) => { if (p.k === SLOT_KIND[key]) delete S.pt[j]; }); }
 
 const OTABS = [['page', 'Page'], ['lines', 'Lines'], ['shape', 'Shape'], ['spots', 'Spots'], ['flow', 'Flow']];
+// the box's size (Paper: Box): width × height in inches, ready shapes, and whether the border shrinks with it
+const boxRow = () => { const b = PAPERS.box;
+  const num = (i) => el('input', { type: 'number', class: 'lenbox', min: 0.5, max: 60, step: 0.25, value: +b[i], title: i ? 'The box’s height (inches)' : 'The box’s width (inches)', onfocus: snap,
+    onchange: (e) => { const nb = PAPERS.box.slice(); nb[i] = Math.max(0.5, Math.min(60, +e.target.value || nb[i])); S.box = nb; draw(); markChg(); if (window.ABD_chrome && ABD_chrome.sync) ABD_chrome.sync(); } });
+  const pre = el('select', { title: 'A ready shape for the box', onchange: () => { if (!pre.value) return; snap(); const [w, h] = pre.value.split('x').map(Number); S.box = [w, h]; S.margin = Math.min(S.margin, +(Math.min(w, h) * 0.05).toFixed(3)); build(); draw(); markChg(); } },
+    el('option', { value: '' }, 'Shapes…'), BOX_SHAPES.map(([v, l]) => el('option', { value: v }, l)));
+  return el('label', { class: 'boxrow', title: 'The box the border frames: a table, a cell, a highlighted area or an accent box', style: 'display:flex;gap:4px;align-items:center;flex-wrap:wrap' }, el('span', {}, 'Box W × H (in)'), num(0), '×', num(1), pre); };
 const PANES = {
-  page: () => [sel('paper', 'Paper', Object.keys(PAPERS).map((k) => [k, PAPER_NAMES[k] || k])), sel('orient', 'Turned', [['portrait', 'Portrait'], ['landscape', 'Landscape']]),
+  page: () => [sel('paper', 'Paper', Object.keys(PAPERS).map((k) => [k, PAPER_NAMES[k] || k]), false, () => { if (S.paper === 'box' && S.boxFit === undefined) S.boxFit = true; build(); }),
+    ...(S.paper === 'box' ? [boxRow(), tick('boxFit', 'Shrink the border with the box (small box: thinner band, smaller pictures)'), tiny('For a table, a cell, a heading or an accent area in a document: the border is its own object, apart from the text it frames. Tip: on small boxes try corners only or a light line (dim it a little).')] : []), sel('orient', 'Turned', [['portrait', 'Portrait'], ['landscape', 'Landscape']]),
     tick('bw', 'Black and white (line art)'), tick('showPts', 'Show the 16 spots (C1, M1, O1…)'),
     sub('Made for'), sel('use', 'Page', USES.map(([k, l]) => [k, l]), false, () => { const u = USES.find((x) => x[0] === S.use); if (u[2]) S.room = u[2]; build(); }),
     S.use === 'free' ? tiny('No limit. Pick a page to keep the border inside the room that page leaves.') : lenRng('room', 'Room', 0.1, 1.5, 0.05, 'in'),

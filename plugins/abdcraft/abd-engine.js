@@ -234,7 +234,7 @@ function fitScale() { if (S.use === 'free') return 1; const r = reach(), need = 
 // run fn with the sizes scaled to fit, and the lines moved in so nothing reaches past the printer margin
 // (first your own Whole border % and Lines %, then smaller still if it must fit the room; fn gets the total for pictures)
 function fitted(fn) {
-  const keep = {}, m = S.size / 100; SCALED.forEach((k) => { keep[k] = S[k]; S[k] *= m; }); S.weight *= S.slim / 100; S.gap *= S.slim / 100;
+  const keep = {}, m = S.size / 100 * boxK(); SCALED.forEach((k) => { keep[k] = S[k]; S[k] *= m; }); S.weight *= S.slim / 100; S.gap *= S.slim / 100;
   const f = fitScale(); SCALED.forEach((k) => { S[k] *= f; });
   SHIFT = S.use === 'free' ? 0 : reach().out;
   try { return fn(f * m, f); } finally { Object.assign(S, keep); SHIFT = 0; }
