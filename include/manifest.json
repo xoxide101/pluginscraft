@@ -96,13 +96,14 @@
       "bytes": 50597
     },
     "clipart-picker.js": {
-      "sha256": "d7a016b714e38c3e39bd3c3cf026da7434dcf092d65303787a8ab7eb5c27e804",
+      "sha256": "55ccfeccc8889da2f2ff0c65dc8529c79dd4f36ef6d7a100af7653f1e649d383",
       "history": [
-        "556414d14ac4c4e6c2926f1811bcafed3c93fe19ff4b26b57e4820cbdcf9ccb8"
+        "556414d14ac4c4e6c2926f1811bcafed3c93fe19ff4b26b57e4820cbdcf9ccb8",
+        "d7a016b714e38c3e39bd3c3cf026da7434dcf092d65303787a8ab7eb5c27e804"
       ],
-      "updated": "2026-12-12 18:50",
+      "updated": "2026-12-20 20:10",
       "about": "the clip-art picker every Craft app shares (the clip-art server, this browser, My pictures)",
-      "bytes": 32147
+      "bytes": 34508
     },
     "craft-color-tool.js": {
       "sha256": "06775d17835cf3bf55587f477f747eef81d6c23b0f737d4db768d322101fc1d1",

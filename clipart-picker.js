@@ -16,7 +16,9 @@
      (file) is kept with it for looking and for other apps
    CraftClipartPicker.keepAsk({ name, from, png: async () => Blob, svg?: async () => Blob, source?: async () => { name, type, text }, pick?, into? })   (into: an element to hold the window, e.g. a modal <dialog>)
      asks how to keep it: a picture (PNG), SVG (vector, every detail), or the working file (with a picture of it)
-   open({ …, onSource(source) }): a kept working file made by this app gets "Open it here" */
+   open({ …, onSource(source) }): a kept working file made by this app gets "Open it here"
+   ✨ Generate (tab: 'gen'): the Art generator (PluginsCraft › Generate content) inside this window: make shapes, flowers,
+   occasions, office and computer things or any picture in styles and colours, click one and it comes back like any clip art. */
 (function () {
   'use strict';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -116,9 +118,9 @@
   // modal dialog: the page is inert while a modal is open, so the window must sit
   // inside it. Without into, the window goes on the page as before.
   function open({ app = 'Craft', svg: takesSvg = true, onPick, onSource, tab, into } = {}) {
-    let source = tab === 'mine' || tab === 'local' ? tab : 'server', server = '', q = '', cat = '', items = [], total = 0, cats = [], chosen = null, localAll = null, timer = 0, minePics = null;
+    let source = tab === 'mine' || tab === 'local' || tab === 'gen' ? tab : 'server', server = '', q = '', cat = '', items = [], total = 0, cats = [], chosen = null, localAll = null, timer = 0, minePics = null;
     const back = document.createElement('div'); back.className = 'craft-clip'; back.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;box-sizing:border-box;z-index:2147483000;display:grid;place-items:center;grid-template-rows:100%;padding:16px;background:rgba(0,0,0,.5)';
-    const shut = () => back.remove();
+    const shut = () => { back.remove(); window.removeEventListener('message', genMsg); };
     back.innerHTML = `<div role="dialog" aria-modal="true" aria-label="Clip art" style="width:min(1100px,100%);height:min(760px,calc(100vh - 32px));min-height:0;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:10px;padding:16px;border-radius:12px;border:1px solid var(--line,#555);background:var(--panel,#222);color:var(--fg,#eee);font:14px system-ui,sans-serif">
       <div style="display:flex;align-items:center;gap:10px"><b style="font-size:16px">Clip art</b><span data-where style="opacity:.75;font-size:12.5px;flex:1"></span><button type="button" data-a="close" class="btn outline">Close</button></div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><div role="tablist" data-src style="display:flex;gap:4px"></div>
@@ -164,8 +166,8 @@
     async function drawTabs() {
       const nLocal = (await read('items').catch(() => [])).length;
       const nMine = (minePics || []).length;
-      $('[data-src]').innerHTML = [['server', `Clip-art server${server ? '' : ' (none)'}`], ['mine', `My pictures${minePics ? ` (${nMine})` : ''}`], ['local', `This browser (${nLocal})`]].map(([k, l]) => `<button type="button" role="tab" data-s="${k}" aria-selected="${source === k}" class="btn ${source === k ? 'primary' : 'outline'}">${l}</button>`).join('');
-      $('[data-where]').textContent = source === 'mine' ? (acct() ? 'Pictures you keep for every Craft app: in your account, on any computer.' : 'Pictures you keep for every Craft app (in this browser; log in to have them everywhere).') : source === 'server' ? (server ? `From ${server.replace(/^https?:\/\//, '').replace(/\/clipart-server\.php$/, '')}${loginFor(server) ? ` as ${loginFor(server).name || 'you'} (what your login may see)` : ''}: only the picture you insert is fetched.` : 'No server found.') : 'The library kept in this browser (ClipArtCraft).';
+      $('[data-src]').innerHTML = [['server', `Clip-art server${server ? '' : ' (none)'}`], ['mine', `My pictures${minePics ? ` (${nMine})` : ''}`], ['local', `This browser (${nLocal})`], ...(genUrl() ? [['gen', '✨ Generate']] : [])].map(([k, l]) => `<button type="button" role="tab" data-s="${k}" aria-selected="${source === k}" class="btn ${source === k ? 'primary' : 'outline'}">${l}</button>`).join('');
+      $('[data-where]').textContent = source === 'gen' ? 'Make art here (shapes, flowers, occasions, office and computer things, pictures) and click one in the gallery to insert it.' : source === 'mine' ? (acct() ? 'Pictures you keep for every Craft app: in your account, on any computer.' : 'Pictures you keep for every Craft app (in this browser; log in to have them everywhere).') : source === 'server' ? (server ? `From ${server.replace(/^https?:\/\//, '').replace(/\/clipart-server\.php$/, '')}${loginFor(server) ? ` as ${loginFor(server).name || 'you'} (what your login may see)` : ''}: only the picture you insert is fetched.` : 'No server found.') : 'The library kept in this browser (ClipArtCraft).';
       const cl = source === 'mine' ? [...new Set((minePics || []).map((p) => p.from).filter(Boolean))].sort().map((c) => [c, 'From ' + c]) : source === 'server' ? cats.map((c) => [c.category, `${c.category} (${c.n})`]) : [...new Set((localAll || []).map((it) => it.category).filter(Boolean))].sort().map((c) => [c, c]);
       $('[data-cat]').innerHTML = `<option value="">All categories</option>${cl.map(([v, l]) => `<option value="${esc(v)}" ${v === cat ? 'selected' : ''}>${esc(l)}</option>`).join('')}`;
     }
@@ -184,7 +186,7 @@
     }
     back.addEventListener('click', async (e) => {
       if (e.target === back || e.target.closest('[data-a=close]')) return shut();
-      const s = e.target.closest('[data-s]'); if (s) { source = s.dataset.s; cat = ''; chosen = null; await drawTabs(); await load(); return; }
+      const s = e.target.closest('[data-s]'); if (s) { source = s.dataset.s; cat = ''; chosen = null; await drawTabs(); genView(); if (source !== 'gen') await load(); return; }
       const t = e.target.closest('[data-i]'); if (t) { chosen = items[+t.dataset.i]; drawGrid(); drawSide(); return; }
       if (e.target.closest('[data-a=more]')) return load(true);
       if (e.target.closest('[data-a=addfile]')) { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true; i.onchange = async () => { for (const f of i.files) { try { await keep({ name: f.name, file: f, from: app }); } catch (x) { $('[data-count]').textContent = x.message; } } minePics = null; await load(); await drawTabs(); }; i.click(); return; }
@@ -196,13 +198,21 @@
         catch (x) { b.disabled = false; b.textContent = 'Keep in My pictures'; $('[data-count]').textContent = 'Could not keep it: ' + (x.message || x); } return; }
       if (e.target.closest('[data-a=insert]')) return insert();
     });
+    // ✨ Generate: the Art generator page in place of the pictures; a piece clicked there is sent here (postMessage) and inserted
+    function genView() { const on = source === 'gen', grid = $('[data-grid]'); $('[data-body]').style.gridTemplateColumns = on ? '1fr' : ''; $('[data-side]').hidden = on; $('[data-q]').hidden = on; $('[data-cat]').hidden = on;
+      grid.style.display = on ? 'block' : 'grid'; if (on) { grid.innerHTML = `<iframe data-gen src="${esc(genUrl())}" title="Art generator" style="width:100%;height:100%;min-height:420px;border:0;border-radius:8px;background:#fff"></iframe>`; $('[data-count]').textContent = 'Click a picture in the generator’s gallery to insert it.'; $('[data-a=insert]').hidden = true; } else $('[data-a=insert]').hidden = false; }
+    function genMsg(e) { const f = back.querySelector('[data-gen]'); if (!f || e.source !== f.contentWindow || !e.data || e.data.type !== 'artgen-pick' || typeof e.data.svg !== 'string') return;
+      chosen = { name: String(e.data.name || 'Generated art'), item: { svg: e.data.svg, png: null }, category: 'Generated', tags: e.data.code ? [e.data.code] : [] }; insert(); }
+    window.addEventListener('message', genMsg);
     back.addEventListener('dblclick', (e) => { const t = e.target.closest('[data-grid] [data-i]'); if (t) { chosen = items[+t.dataset.i]; insert(); } });
     back.addEventListener('input', (e) => { if (e.target.matches('[data-q]')) { q = e.target.value; clearTimeout(timer); timer = setTimeout(() => load(), 250); } });
     back.addEventListener('change', (e) => { if (e.target.matches('[data-cat]')) { cat = e.target.value; load(); } });
     back.addEventListener('keydown', (e) => { if (e.key === 'Escape') { shut(); e.preventDefault(); e.stopPropagation(); } if (e.key === 'Enter' && chosen && !e.target.matches('[data-q]')) insert(); });
     (into || document.body || document.documentElement).append(back); $('[data-q]').focus();
-    (async () => { $('[data-count]').textContent = 'Looking for the clip-art server…'; server = await findServer(); if (server) cats = await serverCats(server); else if (source === 'server') source = 'local'; await drawTabs(); await load(); })().catch((e) => { console.error(e); $('[data-count]').textContent = 'The clip art could not be read: ' + (e.message || e); });
+    (async () => { $('[data-count]').textContent = 'Looking for the clip-art server…'; server = await findServer(); if (server) cats = await serverCats(server); else if (source === 'server') source = 'local'; await drawTabs(); genView(); if (source !== 'gen') await load(); })().catch((e) => { console.error(e); $('[data-count]').textContent = 'The clip art could not be read: ' + (e.message || e); });
   }
+  // where the Art generator is: PluginsCraft on this website (not when the app runs as a file)
+  function genUrl() { if (location.protocol === 'file:') return ''; const b = window.CraftPlugins && CraftPlugins.base; try { return new URL('plugins/artgen/index.html?pick=1', b || new URL('/craft/pluginscraft/', location.href)).href; } catch (e) { return ''; } }
   // an SVG drawn as a PNG (for an app that takes pictures only)
   async function svgToPng(svg) { const u = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); try { const img = new Image(); img.src = u; await img.decode(); const w = img.naturalWidth || 512, h = img.naturalHeight || 512, k = Math.max(1, 1024 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return await new Promise((ok) => c.toBlob(ok, 'image/png')); } finally { URL.revokeObjectURL(u); } }
   window.CraftClipartPicker = { open, keep, keepAsk, mine, forget };
