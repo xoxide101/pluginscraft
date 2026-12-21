@@ -17,10 +17,20 @@
     box.append(body, E('div', { class: 'ag-gl' }, name)); bar.append(box); });
 
   // the gallery: everything kept (newest first); click one for its menu (open, again, the maths, remove…)
+  // pick mode (?pick=1, inside an app's Clip art › ✨ Generate): a click on a piece sends it to the app instead of the menu
+  const PICK = /[?&]pick=1/.test(location.search) && window.parent !== window;
+  const sized = (k) => { const v = String([].concat(k.vb).join(' ')).trim().split(/[\s,]+/).map(Number), w = v[2] || 200, h = v[3] || 200, sc = 1200 / Math.max(w, h);
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${v.join(' ')}" width="${Math.round(w * sc)}" height="${Math.round(h * sc)}">${k.css ? `<style>${k.css}</style>` : ''}${k.body}</svg>`; };
+  if (PICK) { document.body.classList.add('ag-pick');
+    // the Kept window’s cards too: a click on a card’s picture or name (not its tick box or buttons) sends it
+    document.addEventListener('click', (e) => { if (e.target.closest('input,select,.x,[data-a],a')) return; let el = e.target.closest('div');
+      while (el && !(el.querySelector(':scope > .kid'))) el = el.parentElement; if (!el) return; const id = el.querySelector(':scope > .kid').textContent.trim();
+      const k = id && (ABD_gen.kept || []).find((q) => [q.rid, q.aid, q.id].some((v) => v && String(v).startsWith(id))); if (!k) return;
+      e.preventDefault(); e.stopPropagation(); window.parent.postMessage({ type: 'artgen-pick', name: k.n, code: k.rid || k.id || '', svg: sized(k) }, location.origin); }, true); }
   let seen = -1;
-  function paint() { const K = (window.ABD_gen && ABD_gen.kept) || []; info.textContent = K.length ? `${K.length} kept in this browser · click one for its menu · Kept… for packs (SVG, PNG, JPG and the .md), sheets and ClipArtCraft` : 'Nothing kept yet: pick a section and subject, then ✨ Make.';
+  function paint() { const K = (window.ABD_gen && ABD_gen.kept) || []; info.textContent = K.length ? PICK ? `Click a picture to put it in your app · ${K.length} kept (✨ Make adds more; close the Kept window to see them here)` : `${K.length} kept in this browser · click one for its menu · Kept… for packs (SVG, PNG, JPG and the .md), sheets and ClipArtCraft` : 'Nothing kept yet: pick a section and subject, then ✨ Make.';
     seen = K.length; gal.replaceChildren(...K.slice(0, 400).map((k) => { const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${[].concat(k.vb).join(' ')}" width="100%" height="100%">${k.css ? `<style>${k.css}</style>` : ''}${k.body}</svg>`;
-      const b = E('button', { class: 'ag-tile', type: 'button', title: k.n, onclick: (e) => { if (ABD_gen.menu) { const m = ABD_gen.menu(k, e); if (m && m.nodeType && !m.isConnected) document.body.append(m); } } });
+      const b = E('button', { class: 'ag-tile', type: 'button', title: k.n, onclick: (e) => { if (PICK) { window.parent.postMessage({ type: 'artgen-pick', name: k.n, code: k.rid || k.id || '', svg: sized(k) }, location.origin); return; } if (ABD_gen.menu) { const m = ABD_gen.menu(k, e); if (m && m.nodeType && !m.isConnected) document.body.append(m); } } });
       b.innerHTML = svg; b.append(E('span', {}, k.n)); return b; })); }
   setInterval(() => { const K = (window.ABD_gen && ABD_gen.kept) || []; if (K.length !== seen) paint(); }, 800);
   paint();
