@@ -225,10 +225,16 @@
   const SHAPES = {};
   const colFor = (SH, g, id) => (g.pc || {})[id] || (id === SH.mainPart && g.colSet ? g.col : null) || SH.pal[id] || (g.colSet ? g.col : SH.pal[SH.mainPart]) || '#1d2330';
   const partOff = (g, p) => (g.off && p.id in g.off ? !!g.off[p.id] : !!p.off);   // a part can start hidden (off: true) until ticked
+  // your own slider ranges (the Maths window): { family or plugin key: { slider: [min, normal, max] } }, kept in this browser
+  const RANGES = (() => { try { return JSON.parse(localStorage.getItem('abdcraft-ranges')) || {}; } catch (e) { return {}; } })();
+  function setRange(fam, key, mmm) { const S = FAM.deco[fam], def = SHAPES[fam]; if (!S) return; const k = (def && def.rangesKey) || fam, q = S.s.find((x) => x[0] === key); if (!q) return;
+    if (mmm) { [q[2], q[3], q[4]] = mmm; (RANGES[k] = RANGES[k] || {})[key] = mmm; } else if (RANGES[k]) delete RANGES[k][key];
+    try { localStorage.setItem('abdcraft-ranges', JSON.stringify(RANGES)); } catch (e) { /* private mode */ } }
   function addShape(id, def) { SHAPES[id] = def; const s = [...def.s];
     if (!s.some((q) => q[0] === 'wild')) s.push(['wild', 'Randomness', 0, 15, 100, 'How much each part varies (size, angle, place): 0 = all even']);
     if (!s.some((q) => q[0] === 'seed')) s.push(['seed', 'Mix', 1, 7, 99, 'Another random variety (the same Mix always gives the same one)', 1]);
-    FAM.deco[id] = { l: def.l, tip: def.tip, s, grp: def.grp }; DECO_PAL[id] = { main: [].concat(def.pal[def.mainPart] || '#1d2330')[0] }; }
+    FAM.deco[id] = { l: def.l, tip: def.tip, s, grp: def.grp, pic: def.pic };
+    const ov = RANGES[id] || (def.rangesKey && RANGES[def.rangesKey]); if (ov) s.forEach((q) => { if (ov[q[0]]) [q[2], q[3], q[4]] = ov[q[0]]; }); DECO_PAL[id] = { main: [].concat(def.pal[def.mainPart] || '#1d2330')[0] }; }
   const dk = (c, k = 0.58) => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); if (!m) return '#333'; const n = parseInt(m[1], 16); return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((x) => Math.round(x * k).toString(16).padStart(2, '0')).join(''); };
   const hh = (t) => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
   const rp = (x, y, w, h) => `M${P(x, y)}h${r2(w)}v${r2(h)}h${r2(-w)}Z`;
@@ -264,9 +270,13 @@
     const SH = SHAPES[g.fam];
     if (SH) { const seed = ((g.seed || 0) * 100 + (o.seed || 1)) * 7919,   // g.seed: a batch’s seed number (any size), o.seed: the Mix slider on top of it
        x = { o, w, mode, F, L, L2, F2, D, shine, colOf: (id) => colFor(SH, g, id), lib: LIB };
-      x.r = rnd(seed); x.j = (k = 1) => (x.r() * 2 - 1) * (o.wild || 0) / 100 * k; x.uid = uid; x.geo = SH.base ? SH.base(o, x) : {};
+      // g.trace (an array): every random number drawn and every choice made is written into it (the Maths window shows them)
+      const T = Array.isArray(g.trace) ? g.trace : null, tr = (r, where) => (T ? () => { const v = r(); if (T.length < 4000) T.push({ t: 'r', where, v }); return v; } : r);
+      x.note = T ? (name, val, why) => T.push({ t: 'c', name, val, why }) : () => {};
+      if (T) T.push({ t: 'seed', batch: g.seed || 0, mix: o.seed || 1, seed, s0: (Math.abs(Math.round(seed)) % 2147483646) + 1 });
+      x.r = tr(rnd(seed), 'base'); x.j = (k = 1) => (x.r() * 2 - 1) * (o.wild || 0) / 100 * k; x.uid = uid; x.geo = SH.base ? SH.base(o, x) : {};
       const lit = look === 'shaded' || look === 'real' ? ` filter="url(#${uid}L)"` : '';
-      SH.parts.forEach((p, i) => { if (partOff(g, p) || (p.colourOnly && mode !== 'colour')) return; x.r = rnd(seed + 101 * (i + 1)); x.uid = uid + p.id; const s = p.draw(x, x.colOf(p.id)); if (s) b += `<g data-part="${p.id}"${p.colourOnly ? '' : lit}>${s}</g>`; });
+      SH.parts.forEach((p, i) => { if (partOff(g, p) || (p.colourOnly && mode !== 'colour')) { if (T) T.push({ t: 'part', id: p.id, l: p.l, off: true }); return; } x.r = tr(rnd(seed + 101 * (i + 1)), p.id); x.uid = uid + p.id; const s = p.draw(x, x.colOf(p.id)); if (T) T.push({ t: 'part', id: p.id, l: p.l, seed: seed + 101 * (i + 1), bytes: (s || '').length, colour: x.colOf(p.id) }); if (s) b += `<g data-part="${p.id}"${p.colourOnly ? '' : lit}>${s}</g>`; });
       return lit ? lightDefs(uid, look) + (look === 'real' ? `<g filter="url(#${uid}S)">${b}</g>` : b) : b; }
     switch (g.fam) {
       case 'bauble': { const R = o.size, cx = 100, cy = 112, ball = circ(cx, cy, R); let pat = '';
@@ -550,7 +560,7 @@
     win.append(E('div', { class: 'geo-h' }, E('b', {}, 'Shape maker'), E('span', { class: 'geo-tip' }, 'border art from formulas: a strip, its matching corner and a centre piece'), E('span', { style: 'flex:1' }),
       E('button', { class: 'btn', type: 'button', title: 'Close (Esc); what you made is kept for next time', onclick: () => close() }, 'Close')),
       E('div', { class: 'geo-b' }, E('div', { class: 'geo-l' }, tabs, srcRow, E('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, fam, col, fill, modeSel, lookSel), tip, sliders, partsBox, E('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, tenB, surprise, reset), E('div', { style: 'display:flex;gap:6px;align-items:center' }, 'Name', name)),
-        E('div', { class: 'geo-r' }, E('div', { class: 'geo-acts', style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end' }, say, bEd, bKept, bPic, bAll, ...(opts.update ? [E('button', { class: 'btn pri', type: 'button', title: 'Put the change back into the piece you opened (it keeps its name and place)', onclick: async () => { const d = await defNow(); opts.update(d); say.textContent = '✓ Updated.'; } }, '✓ Update it')] : []), bSet), big, pvTabs, small, ck)));   // the actions on top, where the eye starts
+        E('div', { class: 'geo-r' }, E('div', { class: 'geo-acts', style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end' }, say, bEd, bKept, bPic, bAll, E('button', { class: 'btn', type: 'button', title: 'The maths of this one, step by step: recipe → SHA-256 → seed number → random numbers → choices → layers → SVG → Art ID; change any number and see it, sweep a slider, edit the rules and ranges', onclick: () => { if (cur === 'deco' && window.ABD_maths) ABD_maths.open({ kind: 'deco', ...JSON.parse(JSON.stringify(g())) }); } }, '🔬 Maths'), ...(opts.update ? [E('button', { class: 'btn pri', type: 'button', title: 'Put the change back into the piece you opened (it keeps its name and place)', onclick: async () => { const d = await defNow(); opts.update(d); say.textContent = '✓ Updated.'; } }, '✓ Update it')] : []), bSet), big, pvTabs, small, ck)));   // the actions on top, where the eye starts
     const key = (e) => { if (e.key === 'Escape' && !document.querySelector('.vx-bg, .abd-vx')) { e.stopPropagation(); const ip = win.querySelector('.geo-ideas'); if (ip) { ip.remove(); return; } close(); } };
     bg.append(st, win); bg.onclick = (e) => { if (e.target === bg) close(); }; addEventListener('keydown', key, true); document.body.append(bg);
     W = { bg, key, get G() { return G; }, get cur() { return cur; }, set cur(k) { cur = k; build(); }, setSrc, made: () => defNow() }; showSrc(); build();
@@ -566,5 +576,5 @@
     if (ABD.addGroup) try { ABD.addGroup('pieces', 'Make', ['shape.make']); } catch (e) { /* no Segments ribbon */ }
   }
   const LIB = { r2, P, poly, circ, roundPoly, starPts, hollyLeaf, dk, rnd, smoothLoop };
-  window.ABD_geo = { open, close, make, frameSvg, addShape, settingsOf: (kind, fam) => { try { return settingsOf(kind, fam); } catch (e) { return []; } }, lib: LIB, shapes: SHAPES, get W() { return W; } };
+  window.ABD_geo = { open, close, make, frameSvg, addShape, setRange, ranges: RANGES, rnd, valOf, current: () => (W && W.cur === 'deco' ? { kind: 'deco', ...JSON.parse(JSON.stringify(W.G.deco)) } : null), settingsOf: (kind, fam) => { try { return settingsOf(kind, fam); } catch (e) { return []; } }, lib: LIB, shapes: SHAPES, get W() { return W; } };
 })();

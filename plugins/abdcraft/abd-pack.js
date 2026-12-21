@@ -8,7 +8,7 @@
   const G = window.ABD_gen;
   const E = (t, a = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(a)) { if (v == null || v === false) continue; if (n.startsWith('on')) e[n] = v; else if (n === 'style') e.style.cssText = v; else e.setAttribute(n, v === true ? '' : v); } k.flat(9).forEach((c) => c != null && c !== false && e.append(c.nodeType ? c : document.createTextNode(c))); return e; };
   const KEY = 'abdcraft-pack-opt';
-  const OPT = Object.assign({ name: '', svg: true, png: true, jpg: true, px: 3000, dpi: 300, sheet: true, lab: 'names', md: true, recipes: true, lic: '' }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })());
+  const OPT = Object.assign({ name: '', svg: true, png: true, jpg: true, px: 3000, dpi: 300, sheet: true, lab: 'names', md: true, maths: true, recipes: true, lic: '', out: 'zip' }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })());
   const keepOpt = () => { try { localStorage.setItem(KEY, JSON.stringify(OPT)); } catch (e) { /* private mode */ } };
   const enc = new TextEncoder();
   const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -49,7 +49,8 @@
       `| Recipe ID | \`${D.it.recipeId}\` |`, `| Art ID | \`${D.it.artId}\` |`, ...(D.it.code ? [`| Recipe code | \`${D.it.code}\` |`] : []), `| Size | ${W} × ${H} px (${OPT.dpi} DPI: ${(W / OPT.dpi).toFixed(2)} × ${(H / OPT.dpi).toFixed(2)} in) |`, `| Made | ${new Date().toISOString().slice(0, 10)} with ABDCraft |`, '',
       '## Files', '', ...files.map((f) => `- \`${f.name}\`${f.note ? ` — ${f.note}` : ''}`), '',
       'The Recipe ID says how the piece is made; the Art ID is this exact drawing (both SHA-256). The same details are inside each file: the SVG’s title, description and metadata, the PNG’s text fields and the JPG’s comment.', '',
-      '## Recipe', '', '```json', JSON.stringify(D.it.recipe || {}, null, 1), '```', ''].join('\n'); }
+      '## Recipe', '', '```json', JSON.stringify(D.it.recipe || {}, null, 1), '```', '',
+      ...(OPT.maths && window.ABD_maths && D.g && D.g.fam && (D.g.kind || 'deco') === 'deco' ? (() => { try { return [ABD_maths.mdOf(D.g, D.name).replace(/^## /gm, '### ').replace(/^# .*$/m, '## How it was made: the maths'), '']; } catch (e) { return []; } })() : [])].join('\n'); }
 
   // PNG: text fields (and 300 DPI) right after the header; JPG: the DPI in its JFIF header and a comment
   function pngWith(u8, fields, dpi) { const chunk = (type, data) => { const t = enc.encode(type), len = new DataView(new ArrayBuffer(4)); len.setUint32(0, data.length); const c = new DataView(new ArrayBuffer(4)); c.setUint32(0, crc32(t, data)); return [new Uint8Array(len.buffer), t, data, new Uint8Array(c.buffer)]; };
@@ -67,7 +68,7 @@
       const b = await new Promise((r) => c.toBlob(r, type, 0.93)); return new Uint8Array(await b.arrayBuffer()); } finally { URL.revokeObjectURL(url); } }
 
   // ---------------------------------------------------------------- make it
-  async function make(L, say) {
+  async function make(L, say, how = {}) {   // how.noSave: give the ZIP back without saving it (checks)
     const pack = OPT.name.trim() || 'ABDCraft pack', ps = slug(pack), n = L.length, files = [], w2 = String(n).length < 2 ? 2 : String(n).length, listId = G.recipesFile ? JSON.parse(G.recipesFile(L)).listId : '';
     for (let i = 0; i < n; i++) { const k = L[i], D = detailsOf(k, i, n, pack), pad = Math.max(k.vb[2], k.vb[3]) * 0.03, vb = [k.vb[0] - pad, k.vb[1] - pad, k.vb[2] + 2 * pad, k.vb[3] + 2 * pad];
       const W = vb[2] >= vb[3] ? OPT.px : Math.round(OPT.px * vb[2] / vb[3]), H = vb[3] >= vb[2] ? OPT.px : Math.round(OPT.px * vb[3] / vb[2]);
@@ -79,13 +80,24 @@
       if (OPT.md) mine.push({ name: `info/${base}.md`, data: enc.encode(mdOf(D, mine.slice(), W, H)), z: true, note: 'every detail of this piece' });
       files.push(...mine); say(`Making ${i + 1} of ${n}: ${k.n}…`); if (i % 4 === 3) await new Promise((r) => setTimeout(r, 0)); }
     if (OPT.sheet) { const s = G.sheet(L, OPT.lab), m = s.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/), sw = m ? +m[1] : 1000, sh = m ? +m[2] : 1000, k = Math.min(1, 2400 / Math.max(sw, sh)) * 2;
-      files.unshift({ name: `${ps}-preview-sheet.svg`, data: enc.encode(s), z: true }, { name: `${ps}-preview-sheet.png`, data: await raster(s, Math.round(sw * k), Math.round(sh * k), 'image/png', '#ffffff') }); }
+      files.unshift({ name: `${ps}-preview-sheet.svg`, data: enc.encode(s), z: true }, { name: `${ps}-preview-sheet.png`, data: await raster(s, Math.round(sw * k), Math.round(sh * k), 'image/png', '#ffffff') }, { name: `${ps}-preview-sheet.jpg`, data: await raster(s, Math.round(sw * k), Math.round(sh * k), 'image/jpeg', '#ffffff') }); }
     if (OPT.recipes && G.recipesFile) files.push({ name: `${ps}-recipes.json`, data: enc.encode(G.recipesFile(L)), z: true });
     const fmts = [OPT.svg && 'SVG (vector master, editable, parts as named layers)', OPT.png && `PNG (${OPT.px} px, transparent, ${OPT.dpi} DPI)`, OPT.jpg && `JPG (${OPT.px} px, white background, ${OPT.dpi} DPI)`].filter(Boolean);
     files.unshift({ name: 'README.md', z: true, data: enc.encode([`# ${pack}`, '', `${n} piece${n === 1 ? '' : 's'} · ${new Date().toISOString().slice(0, 10)} · List ID ${short(listId)}`, '', '## In this pack', '', ...fmts.map((f) => `- ${f}`),
-      ...(OPT.md ? ['- info/: one Markdown file per piece with every detail (shape, seed, look, settings, layers, IDs, recipe)'] : []), ...(OPT.sheet ? ['- the preview sheet (SVG and PNG): every piece with its name'] : []), ...(OPT.recipes ? ['- the recipe file (.json)'] : []), '',
+      ...(OPT.md ? [`- info/: one Markdown file per piece with every detail (shape, seed, look, settings, layers, IDs, recipe${OPT.maths ? ', and the maths step by step' : ''})`] : []), ...(OPT.sheet ? ['- the preview sheet (SVG, PNG and JPG): every piece with its name'] : []), ...(OPT.recipes ? ['- the recipe file (.json)'] : []), '',
       '## Pieces', '', '| # | Name | ID |', '|---|---|---|', ...L.map((k, i) => `| ${i + 1} | ${k.n} | \`${short(k.rid)}\` |`), '', ...(OPT.lic.trim() ? ['## Licence', '', OPT.lic.trim(), ''] : [])].join('\n')) });
-    say(`Packing ${files.length} files…`); const blob = await zip(files), nm = `${ps}-${n}-${short(listId) || Date.now().toString(36)}.zip`;
+    files.splice(1, 0, { name: 'HOW-IT-WORKS.md', z: true, data: enc.encode(['# How these pieces are made', '', 'Each piece comes from a recipe: a shape family, a batch seed, a look, and slider positions (−100 … 0 … +100; 0 = normal).', '',
+      '1. **Recipe ID** = SHA-256 of the recipe written canonically (keys sorted). Same recipe → same ID.', `2. **Seed number** = (batch seed × 100 + Mix) × 7919.`, '3. **Random numbers**: Park–Miller, s ← s × 16807 mod 2147483647, r = s ÷ 2147483647; each layer has its own stream (seed + 101 × layer).',
+      '4. **Choices**: every setting left at 0 is picked by the next random number and the rules; a set slider wins.', '5. **Slider values**: value = normal + (max − normal) × t (t = position ÷ 100; below 0 towards min).', '6. **Art ID** = SHA-256 of the SVG drawn. Made again from the recipe, it gives the same Art ID.', '',
+      'Every piece’s info file shows these steps with its own numbers. Recipe codes (ABD1:…) in the recipe file bring any piece back in ABDCraft.', ''].join('\n')) });
+    const nm0 = `${ps}-${n}-${short(listId) || Date.now().toString(36)}`;
+    if (OPT.out === 'folder' && window.showDirectoryPicker && !how.noSave) {   // straight into a folder you pick (a new folder inside it, with svg/, png/, jpg/, info/)
+      say('Pick where the pack’s folder goes…'); const root = await window.showDirectoryPicker({ mode: 'readwrite', id: 'abd-packs' }), dir = await root.getDirectoryHandle(nm0, { create: true });
+      let i = 0; for (const f of files) { const parts = f.name.split('/'); let d = dir; for (const q of parts.slice(0, -1)) d = await d.getDirectoryHandle(q, { create: true });
+        const fh = await d.getFileHandle(parts[parts.length - 1], { create: true }), wr = await fh.createWritable(); await wr.write(f.data); await wr.close(); if (++i % 10 === 0) say(`Writing ${i} of ${files.length}…`); }
+      return { name: nm0 + '/', files: files.length, mb: files.reduce((a2, f) => a2 + f.data.length, 0) / 1048576 }; }
+    say(`Packing ${files.length} files…`); const blob = await zip(files), nm = nm0 + '.zip';
+    if (how.noSave) return { name: nm, files: files.length, mb: blob.size / 1048576, blob, list: files.map((f) => [f.name, f.data.length]) };
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nm; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 8000);
     return { name: nm, files: files.length, mb: blob.size / 1048576, blob }; }
 
@@ -100,18 +112,19 @@
     const info = E('div', { style: 'color:#555;font-size:12px;min-height:16px' }), go = E('button', { class: 'btn pri', type: 'button', title: 'Make the ZIP and save it (all made here; nothing is sent anywhere)' }, 'Make pack');
     const est = () => { const per = (OPT.svg ? 0.03 : 0) + (OPT.png ? OPT.px * OPT.px / 4.5e6 : 0) + (OPT.jpg ? OPT.px * OPT.px / 9e6 : 0); info.textContent = `${L.length} piece${L.length === 1 ? '' : 's'} · about ${Math.max(0.1, per * L.length).toFixed(1)} MB${!OPT.svg && !OPT.png && !OPT.jpg ? ' · pick at least one format' : ''}`; go.disabled = !OPT.svg && !OPT.png && !OPT.jpg; };
     const close = () => { bg.remove(); removeEventListener('keydown', key, true); }, key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-    go.onclick = async () => { go.disabled = true; try { const r = await make(L, (s) => { info.textContent = s; }); info.textContent = `✓ ${r.name} · ${r.files} files · ${r.mb.toFixed(1)} MB`; } catch (e) { info.textContent = 'The pack failed: ' + e.message; } go.disabled = false; };
+    go.onclick = async () => { go.disabled = true; try { const r = await make(L, (s) => { info.textContent = s; }); info.textContent = `✓ ${r.name} · ${r.files} files · ${r.mb.toFixed(1)} MB`; } catch (e) { info.textContent = e.name === 'AbortError' ? 'No folder picked.' : 'The pack failed: ' + e.message; } go.disabled = false; };
     win.append(E('div', { style: 'display:flex;align-items:center;gap:8px' }, E('b', { style: 'font-size:15px' }, '📦 Make pack'), E('span', { style: 'flex:1;color:#666' }, `${L.length} piece${L.length === 1 ? '' : 's'}`)),
       row(E('label', { title: 'The pack’s name: it starts every file name and heads the README', style: 'display:flex;gap:6px;align-items:center;flex:1' }, 'Name', E('input', { type: 'text', value: OPT.name, placeholder: 'e.g. Winter snowflakes', style: 'flex:1;padding:3px 6px', oninput: (e) => { OPT.name = e.target.value; keepOpt(); } }))),
       E('div', { style: 'font-weight:600;color:#374151' }, 'Formats (any mix)'),
       row(chk('svg', 'SVG master', 'The vector master: whole-pixel size, every part a named layer (Inkscape, Illustrator, the ABDCraft editor)'), chk('png', 'PNG (transparent)', 'A picture with a see-through background'), chk('jpg', 'JPG (on white)', 'A picture on white (JPG cannot be see-through)')),
       row(sel('px', 'Size', 'The longer side of each PNG and JPG (the SVG master gets the same size)', [[1000, '1000 px'], [2000, '2000 px'], [2400, '2400 px'], [3000, '3000 px'], [3600, '3600 px'], [4000, '4000 px'], [5000, '5000 px']], 1), sel('dpi', 'DPI', 'Written into the PNG and JPG, for print size', [[150, '150'], [300, '300'], [600, '600']], 1)),
       E('div', { style: 'font-weight:600;color:#374151' }, 'With it'),
-      row(chk('md', 'Details (.md) for each', 'One Markdown file per piece: shape, seed, look, settings, layers, Recipe ID, Art ID, recipe'), chk('sheet', 'Preview sheet', 'Every piece on one sheet, SVG and PNG (for the listing photos)'), sel('lab', 'labels', 'What the preview sheet shows under each piece', [['names', 'Names'], ['both', 'Numbers and names'], ['ref', 'Reference (ID, recipe)'], ['numbers', 'Numbers'], ['none', 'None']]), chk('recipes', 'Recipe file', 'The .json recipe file of the whole pack (Recipes › Load brings the pieces back)')),
+      row(chk('md', 'Details (.md) for each', 'One Markdown file per piece: shape, seed, look, settings, layers, Recipe ID, Art ID, recipe'), chk('sheet', 'Preview sheet', 'Every piece on one sheet, SVG and PNG (for the listing photos)'), sel('lab', 'labels', 'What the preview sheet shows under each piece', [['names', 'Names'], ['both', 'Numbers and names'], ['ref', 'Reference (ID, recipe)'], ['numbers', 'Numbers'], ['none', 'None']]), chk('recipes', 'Recipe file', 'The .json recipe file of the whole pack (Recipes › Load brings the pieces back)'), chk('maths', 'Maths in the details', 'Each piece’s .md also shows its maths step by step: Recipe ID, slider values, seed number, random numbers, choices, layers, Art ID')),
+      row(sel('out', 'Save as', window.showDirectoryPicker ? 'A ZIP file, or straight into a folder you pick (a new folder with svg/, png/, jpg/ and info/ inside)' : 'A ZIP file (unzip it for the folder: svg/, png/, jpg/, info/). Saving straight into a folder needs this page on https or this computer', [['zip', 'ZIP file'], ...(window.showDirectoryPicker ? [['folder', 'A folder…']] : [])])),
       E('label', { title: 'Written into the README (your terms of use; leave empty for none)', style: 'display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:3px;width:100%' }, 'Licence or notes for the README', E('textarea', { rows: 3, placeholder: 'Your terms of use, shown in README.md', style: 'font:12px system-ui;padding:4px 6px;resize:vertical;width:100%;box-sizing:border-box', oninput: (e) => { OPT.lic = e.target.value; keepOpt(); } }, OPT.lic)),
       E('div', { style: 'color:#6b7280;font-size:11.5px' }, 'Every file also carries its details inside it: the SVG in its title, description and metadata; the PNG in its text fields; the JPG in its comment.'),
       info, E('div', { style: 'display:flex;gap:8px;justify-content:flex-end' }, go, E('button', { class: 'btn', type: 'button', title: 'Close (Esc)', onclick: close }, 'Close')));
     bg.append(win); bg.onclick = (e) => { if (e.target === bg) close(); }; addEventListener('keydown', key, true); document.body.append(bg); est(); }
 
-  window.ABD_pack = { open, make, zip, pngWith, jpgWith, opt: OPT };
+  window.ABD_pack = { open, make, zip, pngWith, jpgWith, raster, opt: OPT };
 })();

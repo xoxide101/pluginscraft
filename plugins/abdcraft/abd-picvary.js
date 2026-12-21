@@ -104,17 +104,28 @@
     ['mates', 'Mixed with', 0, 0, 2, '0 = by the seed; 1 itself in other colours (one kind), 2 other pictures from its group (many kinds)', 1],
     ['size', 'Size', 50, 88, 100, 'How big'], ['turn', 'Turn', -30, 0, 30, 'Turn it (degrees)'], ['flip', 'Mirror', 0, 0, 1, 'Mirror it left to right', 1]];
 
+  // the rules: how the seed picks what a slider left at 0. Weights are “out of the total” (e.g. [50, 25, 25]: half, a quarter,
+  // a quarter). Change them in 🔬 Maths › Rules (kept in this browser) or here; RULES0 is the shipped set.
+  const RULES0 = { original: 0.25, finish: [30, 20, 15, 15, 10, 10], line: [50, 15, 15, 10, 10], badgeNone: 0.5, layoutAlone: 0.5, matesSame: 0.5, size: 7.5, roomInBacking: 0.74, mateHueStep: [60, 120], ombre: [50, 160], tilt: 12 };
+  const RULES = Object.assign(JSON.parse(JSON.stringify(RULES0)), (() => { try { return JSON.parse(localStorage.getItem('abdcraft-rules-pictures')) || {}; } catch (e) { return {}; } })());
+  const NAMES = { scheme: SCHEMES.map((q) => q && q.l), finish: [null, 'flat', 'blend', 'ombre', 'gloss', 'metallic', 'glitter'], line: [null, 'own ink', 'black', 'darker shade', 'none', 'soft colour'], badge: BADGES, mix: [null, 'on its own', 'pair', 'row of three', 'cluster', 'ring', 'stack'], mates: [null, 'itself in other colours', 'others from its group'] };
   function base(o, x, pic) {
-    const r = x.r, mode = x.mode, user = x.colOf('art'), set = user && user.toLowerCase() !== PAL.art;
-    const sch = set ? 10 : o.scheme || (r() < 0.25 ? 1 : 2 + Math.floor(r() * 11)), fin = o.finish || pickW(r, [30, 20, 15, 15, 10, 10]), line = o.line || pickW(r, [50, 15, 15, 10, 10]);
-    const badge = o.badge || (r() < 0.5 ? 1 : 2 + Math.floor(r() * 6)), mix = o.mix || (r() < 0.5 ? 1 : 2 + Math.floor(r() * 5)), mates = o.mates || (r() < 0.5 ? 1 : 2);
+    const r = x.r, R = RULES, mode = x.mode, user = x.colOf('art'), set = user && user.toLowerCase() !== PAL.art;
+    // one choice: the slider when it is set (not 0), else the seed by the rule; written into the Maths trace
+    const choose = (key, fn, rule) => { if (o[key]) { x.note(key, o[key], `slider ${key} = ${o[key]} (${NAMES[key][o[key]]})`); return o[key]; } const rv = r(), v = fn(rv); x.note(key, v, `slider 0 → by the seed: r = ${rv.toFixed(4)} → ${rule} → ${v} (${NAMES[key][v]})`); return v; };
+    const weighted = (w) => (rv) => { const t = rv * w.reduce((a2, b2) => a2 + b2, 0); let s2 = 0; for (let i = 0; i < w.length; i++) { s2 += w[i]; if (t < s2) return i + 1; } return w.length; };
+    const sch = set ? (x.note('scheme', 10, `a colour was picked (${user}) → one hue`), 10) : choose('scheme', (rv) => (rv < R.original ? 1 : 2 + Math.floor(((rv - R.original) / (1 - R.original)) * 11)), `r < ${R.original} → its own colours, else one of the other 11 evenly`);
+    const fin = choose('finish', weighted(R.finish), `weights ${R.finish.join(' : ')}`), line = choose('line', weighted(R.line), `weights ${R.line.join(' : ')}`);
+    const badge = choose('badge', (rv) => (rv < R.badgeNone ? 1 : 2 + Math.floor(((rv - R.badgeNone) / (1 - R.badgeNone)) * 6)), `r < ${R.badgeNone} → none, else one of 6 evenly`);
+    const mix = choose('mix', (rv) => (rv < R.layoutAlone ? 1 : 2 + Math.floor(((rv - R.layoutAlone) / (1 - R.layoutAlone)) * 5)), `r < ${R.layoutAlone} → on its own, else one of 5 evenly`);
+    const mates = choose('mates', (rv) => (rv < R.matesSame ? 1 : 2), `r < ${R.matesSame} → itself, else others from its group`);
     const ctx = { turn: 40 + r() * 280, hue0: set ? hsl(user)[0] : r() * 360, pOff: Math.floor(r() * 5), mOff: Math.floor(r() * 4), hue: o.hue || 0 };
     const ink = (x.F('M0 0Z', '#000').match(/fill="([^"]+)"/) || [])[1] || '#1d2330', main = Object.values(colourMap(ICONS[pic][1], sch, ctx))[0] || '#c0392b';
-    const look = { sch, ctx, fin: sch === 11 && fin === 1 ? 5 : fin, line, lw: (o.w || 2.5) / 2.5, mode, ink, soft: line === 5 ? dk(main, 0.42) : '', ombre: 50 + r() * 110 };
+    const look = { sch, ctx, fin: sch === 11 && fin === 1 ? 5 : fin, line, lw: (o.w || 2.5) / 2.5, mode, ink, soft: line === 5 ? dk(main, 0.42) : '', ombre: R.ombre[0] + r() * (R.ombre[1] - R.ombre[0]) };
     // the places: the main picture and its mates (in the 200 box); a backing leaves room round them
-    const room = badge === 1 || badge === 4 ? 1 : 0.74, S0 = 7.5 * o.size / 100 * room, rot = o.turn, flip = !!o.flip, pool = (byCat[CAT[pic]] || ids).filter((q) => q !== pic);
-    const mate = (k) => (mates === 1 ? { id: pic, hue: (k + 1) * (60 + r() * 60) } : { id: pool.length ? pool[Math.floor(r() * pool.length)] : pic, hue: 0 });
-    const at = (cx, cy, s, k) => ({ cx: 100 + (cx - 100) * room, cy: 100 + (cy - 100) * room, s: S0 * s, rot: rot + (k == null ? 0 : (r() * 2 - 1) * 12), flip: k == null ? flip : r() < 0.5 });
+    const room = badge === 1 || badge === 4 ? 1 : R.roomInBacking, S0 = R.size * o.size / 100 * room, rot = o.turn, flip = !!o.flip, pool = (byCat[CAT[pic]] || ids).filter((q) => q !== pic);
+    const mate = (k) => (mates === 1 ? { id: pic, hue: (k + 1) * (R.mateHueStep[0] + r() * (R.mateHueStep[1] - R.mateHueStep[0])) } : { id: pool.length ? pool[Math.floor(r() * pool.length)] : pic, hue: 0 });
+    const at = (cx, cy, s, k) => ({ cx: 100 + (cx - 100) * room, cy: 100 + (cy - 100) * room, s: S0 * s, rot: rot + (k == null ? 0 : (r() * 2 - 1) * R.tilt), flip: k == null ? flip : r() < 0.5 });
     const L = [];
     if (mix === 1) L.push({ ...at(100, 100, 1), id: pic, main: true });
     else if (mix === 2) { L.push({ ...at(126, 112, 0.62, 0), ...mate(0) }); L.push({ ...at(78, 92, 0.7), id: pic, main: true }); }
@@ -140,7 +151,7 @@
       return `<defs>${mk}</defs><g mask="url(#${mid})">${s}</g>`; } },
   ];
   ids.forEach((id) => { const nm = ICONS[id][0], cat = CAT[id];
-    ABD_geo.addShape(famOf[id], { l: nm, tip: `${nm} (${cat}): colour schemes, blends and finishes, lines, backings and mixes; the seed picks each unless you set it`, grp: 'Pictures: ' + cat, pic: id, mainPart: 'art', pal: PAL, s: S,
+    ABD_geo.addShape(famOf[id], { l: nm, tip: `${nm} (${cat}): colour schemes, blends and finishes, lines, backings and mixes; the seed picks each unless you set it`, grp: 'Pictures: ' + cat, pic: id, rangesKey: 'pictures', rulesKey: 'pictures', rules: RULES, rules0: RULES0, mainPart: 'art', pal: PAL, s: S,
       base: (o, x) => base(o, x, id), parts }); });
 
   window.ABD_picvary = { famOf, ids, byCat, cats: Object.keys(byCat), paint, SCHEMES, BADGES, picOf: (fam) => (ABD_geo.shapes[fam] || {}).pic };
