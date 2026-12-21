@@ -13,7 +13,8 @@
   const SECTIONS0 = [
     { id: 'xmas', name: 'Christmas & winter', subjects: { 'Trees & snow': ['tree', 'snow', 'crystal', 'wreath'], Ornaments: ['bauble', 'cane', 'star', 'bell', 'holly', 'gift'], Sweets: ['ribbon', 'wrapped'], Pictures: ['pictures:December', 'picture:snowman', 'picture:gingerbread'] } },
     { id: 'occasions', name: 'Occasions', subjects: { Christmas: ['wreath-noel', 'wreath', 'poinsettia'], Easter: ['wreath-easter', 'egg', 'tulip', 'daisy'], Wedding: ['wreath-wedding', 'rose', 'peony'],
-      'Sympathy (funeral, wake)': ['wreath-sympathy', 'mum', 'camellia'], Autumn: ['wreath-autumn', 'sunflower', 'dahlia', 'leaf1'], Spring: ['wreath-spring', 'sakura', 'cosmos'], 'Valentine’s': ['wreath-love', 'heart-st', 'hands', 'rose', 'camellia'] } },
+      'Sympathy (funeral, wake)': ['wreath-sympathy', 'mum', 'camellia'], Autumn: ['wreath-autumn', 'pumpkin', 'gourd', 'sunflower', 'dahlia', 'leaf1'], Spring: ['wreath-spring', 'sakura', 'cosmos'], 'Valentine’s': ['wreath-love', 'heart-st', 'hands', 'rose', 'camellia'] } },
+    { id: 'harvest', name: 'Halloween & harvest', subjects: { Pumpkins: ['pumpkin'], 'Gourds & squash': ['gourd'], Ghosts: ['ghost'], 'October pictures': ['pictures:October'], 'November pictures': ['pictures:November'] } },
     { id: 'office', name: 'Office & computers', subjects: { Documents: ['doc'], Folders: ['folder'], Calendars: ['calendar'], Computers: ['computer'], 'Computer parts': ['device'], 'Office pictures': ['pictures:Office', 'pictures:Tech'] } },
     { id: 'styles', name: 'Styles (fills and layouts)', subjects: { Hearts: ['heart-st', 'hands'], Stars: ['star-st'], Circles: ['round-st'], Clouds: ['cloud-st'] } },
     { id: 'nature', name: 'Plants & flowers', subjects: { Flowers: ['flower', 'rose', 'peony', 'daisy', 'sunflower', 'lily', 'dahlia', 'poppy', 'hibiscus', 'gerbera', 'cosmos', 'anemone', 'sakura', 'marigold', 'zinnia', 'aster', 'mum', 'lotus', 'camellia', 'clematis', 'tulip', 'poinsettia'], Trees: ['leafy', 'canopy', 'shrub', 'conifer', 'palm'], Leaves: ['leaf1'], Pictures: ['pictures:Nature'] } },
@@ -54,6 +55,10 @@
     .abd-gen button{position:relative}.abd-gen .x{position:absolute;top:-4px;right:-4px;width:14px;height:14px;border-radius:50%;background:#fff;border:1px solid #c9cedb;font:10px/12px system-ui;text-align:center;color:#555;display:none}.abd-gen button:hover .x{display:block}.abd-gen .x:hover{background:#fee2e2;color:#b91c1c}
     .abd-gen-none{grid-row:1/3;grid-column:span 3;width:108px;font:10.5px/1.3 system-ui;color:#7a8091;display:flex;align-items:center;text-align:center;cursor:help}
     .abd-genlook{display:flex;flex-direction:column;gap:3px;font:11.5px system-ui;color:#3b4150;padding:2px 4px}.abd-genpanel{padding:6px 8px 10px;display:flex;flex-direction:column;gap:6px}.abd-genpanel .abd-gp-row{display:flex;flex-wrap:wrap;gap:4px}.abd-genpanel .abd-gp-h{font:600 10.5px system-ui;letter-spacing:.04em;text-transform:uppercase;color:#6b7280;margin-top:4px}
+    .abd-pick{display:flex;gap:6px;align-items:flex-start}.abd-pick-sels{display:flex;flex-direction:column;gap:3px}.abd-pick-sels select{width:150px}
+    .abd-genpanel .abd-pick{flex-direction:column;align-items:stretch}.abd-genpanel .abd-pick-sels{display:grid;grid-template-columns:1fr 1fr;gap:4px}.abd-genpanel .abd-pick-sels select{width:100%;min-width:0}.abd-genpanel .abd-pick-sels>div{grid-column:1/-1}
+    .abd-kinds{position:fixed;z-index:2147482500;background:#fff;border:1px solid #cbd2e1;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.22);padding:10px 12px;font:12px system-ui;color:#2b3140;max-height:70vh;overflow:auto;width:min(560px,92vw)}
+    .abd-kinds .k-sec{break-inside:avoid;margin:0 0 6px}.abd-kinds .k-cols{columns:3 150px;column-gap:14px}.abd-kinds label{display:flex;gap:4px;align-items:center;cursor:pointer;padding:1px 0}.abd-kinds .k-h{font-weight:600;margin-top:2px}
     .abd-genpanel .abd-gen{grid-template-rows:none;grid-auto-flow:row;grid-template-columns:repeat(auto-fill,34px);grid-auto-columns:auto}.abd-genpanel .abd-gen-none{grid-row:auto;grid-column:1/-1;width:auto;justify-content:center}.abd-genpanel .abd-genopt{grid-template-columns:auto;padding:0}
     .abd-genopt{display:grid;grid-template-columns:auto auto;gap:6px 10px;align-items:center;font:11.5px system-ui;color:#3b4150;padding:4px 4px 0}.abd-genopt label{display:flex;gap:5px;align-items:center}.abd-genopt select,.abd-genopt input{height:21px;padding:0 2px;box-sizing:border-box;font-size:11.5px}.abd-genlook label{display:flex;gap:4px;align-items:center;cursor:pointer}`);
   if (!document.getElementById('abd-gen-css')) document.head.append(css);
@@ -69,8 +74,8 @@
       b.innerHTML = thumb(id); return b; })); fill(); boxes.push(fill); box.refill = fill; return box; }
   // the picker: section ▸ subject ▸ its shapes; ✨ makes many from the subject (or the whole section), 🎲 opens one
   const pickers = [];
-  ctl('@gen.pick', () => { const secSel = E('select', { 'aria-label': 'Section', title: 'Section: Christmas & winter, Plants & flowers, Pictures, More shapes, and your own (✎ Sections…)', style: 'font:11.5px system-ui;width:150px' }),
-      subSel = E('select', { 'aria-label': 'Subject', title: 'Subject inside the section (All = the whole section)', style: 'font:11.5px system-ui;width:150px' });
+  ctl('@gen.pick', () => { const secSel = E('select', { 'aria-label': 'Section', title: 'Section: Christmas & winter, Occasions, Office & computers, Styles, Plants & flowers, Pictures, and your own (✎ Sections…)', style: 'font:11.5px system-ui' }),
+      subSel = E('select', { 'aria-label': 'Subject', title: 'Subject inside the section (All = the whole section)', style: 'font:11.5px system-ui' });
     const cur = () => { const S = sections(); return S.find((x) => x.id === OPT.sec) || S[0]; };
     const ids = () => { const sec = cur(); if (!sec) return []; const L = famsOf(sec, OPT.sub && sec.subjects[OPT.sub] ? OPT.sub : ''); return L; };
     const box = grid(() => { const L = ids(); return L.length > 48 ? L.slice(0, 48) : L; });
@@ -81,7 +86,7 @@
     subSel.onchange = () => { OPT.sub = subSel.value; keepOpt(); pickers.forEach((f) => f()); };
     const refresh = () => { fillSel(); box.refill(); }; pickers.push(refresh); fillSel();
     const n = () => (OPT.n > 1 ? OPT.n : 10), b = (l, t, f) => E('button', { class: 'btn', type: 'button', title: t, style: 'padding:1px 6px', onclick: f }, l);
-    return E('div', { style: 'display:flex;gap:6px;align-items:flex-start' }, E('div', { style: 'display:flex;flex-direction:column;gap:3px' }, secSel, subSel,
+    return E('div', { class: 'abd-pick' }, E('div', { class: 'abd-pick-sels' }, secSel, subSel,
       E('div', { style: 'display:flex;gap:3px' }, b('✨ Make', 'Make variations from this subject (or the whole section): How many, or 10 when it is 1. All go into Kept', () => { const L = ids(); if (L.length) makeMany(L, n()); }),
         b('🎲', 'One at random from this subject, in the Shape maker', () => { const L = ids(); if (L.length) openOn(L[Math.floor(Math.random() * L.length)], { v: { seed: rndSeed() } }); }),
         b('✎', 'Sections…: see every section and subject, make your own, change or hide one (kept in this browser; save or load as a .json file)', () => sectionsWin()))), box); });
@@ -97,7 +102,7 @@
       E('input', { type: 'text', inputmode: 'numeric', 'aria-label': 'Start seed', 'data-opt': 'start', placeholder: '🎲 random', value: OPT.start, style: 'width:78px;font:12px system-ui', onchange: (e) => { OPT.start = e.target.value.replace(/\D/g, ''); e.target.value = OPT.start; keepOpt(); syncOpt(); } })),
     E('label', { title: 'The style in colour' }, 'Style', E('select', { title: 'Style in colour. Flat: plain colours. Inked: the black and white line art, coloured in. Shaded: inked, with light, shading and highlights. Realistic: light, highlights and a shadow, no ink lines', 'aria-label': 'Style', 'data-opt': 'style', style: 'font:11.5px system-ui;margin-top:1px', onchange: (e) => { OPT.style = e.target.value; keepOpt(); syncOpt(); boxes.forEach((f) => f()); } },
       ...[['flat', 'Flat'], ['inked', 'Inked'], ['shaded', 'Shaded'], ['real', 'Realistic']].map(([v, l]) => E('option', { value: v, selected: OPT.style === v }, l)))),
-    E('label', { title: 'How pictures are made: on their own (plain), or with a backing (sticker, coin, tile, seal, tag, starburst), as a wheel (others round it), or mixed by the seed' }, 'Pictures', E('select', { 'aria-label': 'Pictures as', 'data-opt': 'picAs', style: 'font:11.5px system-ui;margin-top:1px', onchange: (e) => { OPT.picAs = e.target.value; keepOpt(); syncOpt(); } },
+    E('label', { title: 'Backing for pictures: none (no sticker border), a sticker border, a coin, tile, seal, tag or starburst, a wheel (others round it), or mixed by the seed' }, 'Backing', E('select', { 'aria-label': 'Pictures as', 'data-opt': 'picAs', style: 'font:11.5px system-ui;margin-top:1px', onchange: (e) => { OPT.picAs = e.target.value; keepOpt(); syncOpt(); } },
       ...PIC_AS.map(([v, l]) => E('option', { value: v, selected: (OPT.picAs || 'plain') === v }, l))))));
 
   // ---------------------------------------------------------------- kept: what you generate is kept by itself (set “Generated”) until you remove it
@@ -105,13 +110,17 @@
   let kept = [];
   const sig = (g) => JSON.stringify([g.fam, g.seed || 0, g.v || {}, g.mode || 'colour', g.col || '', g.pc || {}, g.off || {}, !!g.colSet, g.look || 'shaded']);
   const touched = (g) => Object.keys(g.v || {}).length || Object.keys(g.pc || {}).length || Object.keys(g.off || {}).length || g.colSet || (g.mode && g.mode !== 'colour') || (g.look && g.look !== OPT.style);
-  async function loadKept() { try { if (window.ABD_packs && ABD_packs.isLocal(SET)) { const p = await ABD_packs.load(SET); kept = (p && p.items) || []; } } catch (e) { kept = []; } boxes.forEach((f) => f()); }
+  let keptReady = false, keptLoad = null;
+  async function loadKept() {   // waits for the browser's sets to be read; anything kept meanwhile goes in front of what was stored (never saved over it)
+    try { if (window.ABD_packs && ABD_packs.ready) await ABD_packs.ready; if (window.ABD_packs && ABD_packs.isLocal(SET)) { const p = await ABD_packs.load(SET), old = (p && p.items) || [], ids = new Set(kept.map((k) => k.id));
+      kept = [...kept, ...old.filter((k) => !ids.has(k.id))]; } } catch (e) { console.warn('Kept:', e.message); }
+    keptReady = true; boxes.forEach((f) => f()); }
   // the recipe book: every recipe ever made, by its Recipe ID (kept even when the item is removed), so an ID makes it again exactly
   const BOOK = 'abdcraft-recipe-book', book = (() => { try { return JSON.parse(localStorage.getItem(BOOK)) || {}; } catch (e) { return {}; } })();
   const toBook = (list) => { let ch = false; list.forEach((k) => { if (k.rid && k.gen && !book[k.rid]) { book[k.rid] = { n: k.n, g: k.gen.src ? { ...k.gen, src: { name: k.gen.src.name, vb: k.gen.src.vb, box: k.gen.src.box, css: k.gen.src.css, body: k.gen.src.body } } : k.gen, t: k.t }; ch = true; } });
     if (ch) { const ks = Object.keys(book); if (ks.length > 20000) ks.sort((a, b) => book[a].t - book[b].t).slice(0, ks.length - 20000).forEach((x) => delete book[x]);
       try { localStorage.setItem(BOOK, JSON.stringify(book)); } catch (e) { /* full: the sheets still carry every recipe */ } } };
-  async function saveKept() { kept.forEach((k) => idsOf(k)); toBook(kept); if (!window.ABD_packs) return; await ABD_packs.saveSet({ id: SET, name: 'Generated', src: 'Generate (kept by itself; remove what you don’t want)', made: new Date().toISOString(), items: kept }); boxes.forEach((f) => f()); if (typeof refresh === 'function') try { refresh(); } catch (e) { /* not ready */ } }
+  async function saveKept() { kept.forEach((k) => idsOf(k)); toBook(kept); if (!window.ABD_packs) return; if (!keptReady) await keptLoad; await ABD_packs.saveSet({ id: SET, name: 'Generated', src: 'Generate (kept by itself; remove what you don’t want)', made: new Date().toISOString(), items: kept }); boxes.forEach((f) => f()); if (typeof refresh === 'function') try { refresh(); } catch (e) { /* not ready */ } }
   async function keep(g, force) {   // untouched shapes are not kept by themselves (the gallery makes them again any time); ＋ Kept list forces it
     if (g) delete g.kind; if (!g || !FAM()[g.fam] || (!force && !touched(g))) return; const s = sig(g), i = kept.findIndex((x) => x.sig === s);
     if (i >= 0) { kept.unshift(kept.splice(i, 1)[0]); return saveKept(); }
@@ -162,14 +171,14 @@
   const varyFor = (fam, seed) => { const v = {}; (ABD_geo.settingsOf ? ABD_geo.settingsOf('deco', fam) : []).forEach((s, j) => { const [k, , mn, , mx, , int] = s;
       if (FIXED.includes(k) || (int && mx - mn <= 6)) return; const d = Math.round((rndAt(seed * 31 + j * 7 + 3) * 2 - 1) * 30); if (d) v[k] = d; }); return v; };
   // pictures: plain unless you choose a backing or a wheel (slider positions: Backing 0–7 and Layout 0–6 are whole steps of 100/7 and 100/6)
-  const PIC_AS = [['plain', 'Plain'], ['sticker', 'Sticker'], ['coin', 'Coin'], ['tile', 'Tile'], ['seal', 'Seal'], ['tag', 'Tag'], ['burst', 'Starburst'], ['wheel', 'Wheel'], ['any', 'Mixed (by the seed)']];
+  const PIC_AS = [['plain', 'None (no sticker border)'], ['sticker', 'Sticker border'], ['coin', 'Coin'], ['tile', 'Tile'], ['seal', 'Seal'], ['tag', 'Tag'], ['burst', 'Starburst'], ['wheel', 'Wheel (others round it)'], ['any', 'Mixed (by the seed)']];
   const BADGE_OF = { plain: 1, sticker: 4, coin: 2, tile: 3, seal: 6, tag: 7, burst: 5, wheel: 1 };
   const picV = (seed) => { const as = OPT.picAs || 'plain', pb = (b) => Math.round(b / 7 * 100), pm = (m) => Math.round(m / 6 * 100);
     if (as === 'any') return { badge: pb(1 + Math.floor(rndAt(seed * 13 + 5) * 7)), mix: pm(rndAt(seed * 17 + 9) < 0.7 ? 1 : 2 + Math.floor(rndAt(seed * 19 + 1) * 5)) };
     return { badge: pb(BADGE_OF[as] || 1), mix: pm(as === 'wheel' ? 5 : 1) }; };
-  async function makeMany(fam, n) {   // fam null: any shape or picture (Surprise me: half and half); a list: any of those
+  async function makeMany(fam, n, mix) {   // mix: each piece in a random style (flat, inked, shaded, realistic)   // fam null: any shape or picture (Surprise me: half and half); a list: any of those
     const all = Object.keys(FAM()), shapes = all.filter((id) => !FAM()[id].pic), pics = all.filter((id) => FAM()[id].pic), list = Array.isArray(fam) ? fam : null, ids = shapes, made = [], start = OPT.start ? +OPT.start : 1 + Math.floor(Math.random() * 999999), batch = { start, n, fam: list ? (list.length === 1 ? list[0] : 'pictures') : fam || 'any', look: OPT.style, mode: look, made: new Date().toISOString() };
-    for (let i = 0; i < n; i++) { const f = list ? list[Math.floor(rndAt(start + i) * list.length)] : fam || (pics.length && rndAt(start * 3 + i) < 0.5 ? pics[Math.floor(rndAt(start + i * 7) * pics.length)] : ids[Math.floor(rndAt(start + i) * ids.length)]), g = { kind: 'deco', fam: f, seed: start + i, v: { ...varyFor(f, start + i), ...(FAM()[f] && FAM()[f].pic ? picV(start + i) : {}), wild: 30 }, col: '#1d2330', mode: look, look: OPT.style };
+    for (let i = 0; i < n; i++) { const f = list ? list[Math.floor(rndAt(start + i) * list.length)] : fam || (pics.length && rndAt(start * 3 + i) < 0.5 ? pics[Math.floor(rndAt(start + i * 7) * pics.length)] : ids[Math.floor(rndAt(start + i) * ids.length)]), g = { kind: 'deco', fam: f, seed: start + i, v: { ...varyFor(f, start + i), ...(FAM()[f] && FAM()[f].pic ? picV(start + i) : {}), wild: 30 }, col: '#1d2330', mode: look, look: mix ? ['flat', 'inked', 'shaded', 'real'][Math.floor(rndAt(start * 5 + i * 11) * 4)] : OPT.style };
       let a; try { a = ABD_geo.make(g); } catch (e) { continue; }
       const k = { id: 'k' + Date.now().toString(36) + i.toString(36), n: '', cat: 'design', vb: a.vb, box: a.vb, css: a.css || '', body: a.body, gen: g, sig: sig(g), t: Date.now(), batch }; made.push(k);
       if (i % 10 === 9) { say(`Making ${i + 1} of ${n}…`, 0); await new Promise((r) => setTimeout(r)); } }
@@ -317,10 +326,8 @@
     const labSel = E('select', { style: 'flex:none', title: 'Under each picture on the sheet: its name, its number, both, nothing, or Reference (number, name, Recipe ID, shape, seed, randomness, style and settings). Every sheet also carries the full recipes inside it, so Open a sheet brings the items back', onchange: (e) => { OPT.lab = e.target.value; keepOpt(); } }, ...[['names', 'Names'], ['numbers', 'Numbers'], ['both', 'Numbers and names'], ['ref', 'Reference (ID, seed, recipe)'], ['none', 'No labels']].map(([v, l]) => E('option', { value: v, selected: OPT.lab === v }, l)));
     const which = E('select', { style: 'flex:none', title: 'Show what was just made, or everything kept', onchange: (e) => { show = e.target.value; paint(); } }, ...(only && only.length ? [E('option', { value: 'batch' }, 'Just made')] : []), E('option', { value: 'all', selected: show === 'all' }, 'Everything kept'));
     win.append(E('div', { style: 'display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid #e3e6ee;flex-wrap:wrap' }, E('b', {}, 'Kept'), which, info,
-        labSel, E('select', { style: 'flex:none', title: 'The sheet as SVG (vector, the recipes inside it), PNG (see-through gaps filled white), JPG, or all three', onchange: (e) => { OPT.sheetFmt = e.target.value; keepOpt(); } }, ...[['svg', 'SVG'], ['png', 'PNG'], ['jpg', 'JPG'], ['all', 'SVG + PNG + JPG']].map(([v, l]) => E('option', { value: v, selected: (OPT.sheetFmt || 'svg') === v || null }, l))),
-        btn('Save sheet', 'One sheet with all of these in a grid, labelled as chosen, in the format picked beside it (the SVG carries the full recipes inside it)', async () => { const L = sel(); if (!L.length) return; const s = sheet(L, OPT.lab); await saveKept(); const nm = `abd-sheet-${L.length}-${sha256(L.map((k) => k.rid).join()).slice(0, 8)}`, f = OPT.sheetFmt || 'svg';
-          if (f === 'svg' || f === 'all') download(s, nm + '.svg');
-          for (const t of f === 'all' ? ['png', 'jpg'] : f === 'svg' ? [] : [f]) { const u8 = await sheetPic(s, t), a = E('a', { href: URL.createObjectURL(new Blob([u8], { type: 'image/' + (t === 'jpg' ? 'jpeg' : 'png') })), download: `${nm}.${t}` }); document.body.append(a); a.click(); a.remove(); } }),
+        labSel, fmtBoxes(), btn('📄 Make sheet', 'Look at a sheet of the ticked ones (or all shown) first, then save it', () => makeSheet(sel(), 'Sheet of the Kept list')),
+        btn('⬇ Save sheet', 'One sheet of the ticked ones (or all shown), labelled as chosen: SVG (with every recipe inside it) and the formats ticked', async () => { const L = sel(); if (!L.length) return; await saveKept(); const d = await saveSheet(L); say(`✓ Sheet saved: ${d.join(', ')}`); }),
         btn('📦 Make pack…', 'A ZIP for sale of the ticked ones (or all shown): SVG masters, transparent PNGs, JPGs, a details file for each, a preview sheet, the recipes', () => { if (window.ABD_pack) ABD_pack.open(sel()); }, 1),
         btn('📋 Recipes…', 'How each of these was made (the ticked ones, or all shown): look, copy, save as a file; or load and enter recipes to get pieces back for a new sheet', () => recipesWin(sel(), `Recipes: ${picked.size ? 'the ticked ones' : show === 'batch' ? 'just made' : 'everything kept'}`)),
         btn('Make again…', 'Make a piece again exactly: paste its Recipe ID (from the recipe book) or its recipe code (ABD1:…, printed on Reference sheets)', async () => { const q = prompt('Recipe ID or recipe code (ABD1:…):', ''); if (q) { info.textContent = await again(q); show = 'all'; which.value = 'all'; paint(); } }),
@@ -341,8 +348,41 @@
     const k = { id: 'k' + Date.now().toString(36), n: name || `${label(g.fam).replace(/ \(.*/, '')} (again)`, cat: 'design', vb: a.vb, box: a.vb, css: a.css || '', body: a.body, gen: g, sig: sig(g), t: Date.now() }; idsOf(k);
     const had = kept.find((x) => x.rid === k.rid); if (had) return `Already kept: ${had.n} (ID ${short(k.rid)}).`;
     kept.unshift(k); await saveKept(); return `✓ Made again: ${k.n} · ID ${short(k.rid)}`; }
-  window.ABD_gen = { canon, recipeOf, sha256, sections, famsOf, sheetPic, recipeItem, label, recipes: recipesWin, enterRecipes, recipesFile, recipesText, again, codeOf, fromCode, keepWin: keptWin, sheet, fromSheet, idsOf, makeMany, keep, keepDef, unkeep, menu: menuFor, get kept() { return kept.slice(); }, like: likeOf };
-  loadKept();
+  // ---------------------------------------------------------------- saving: SVG always (the master), PNG / JPG / WebP as ticked in the Save as boxes (one setting, every window)
+  const FMT = [['png', 'PNG', 'PNG: a picture with a see-through background'], ['jpg', 'JPG', 'JPG: a picture on white (photos, most printers and shops)'], ['webp', 'WebP', 'WebP: a small picture for web pages (see-through)']];
+  if (!OPT.fmts) OPT.fmts = { png: true, jpg: false, webp: false };
+  function fmtBoxes() { const lb = (t, ...k) => E('label', { title: t, style: 'display:inline-flex;gap:3px;align-items:center;cursor:pointer' }, ...k);
+    return E('span', { class: 'abd-fmts', title: 'What to save: SVG always (the master: every detail, any size), and PNG, JPG or WebP as ticked', style: 'display:inline-flex;gap:8px;align-items:center;font:12px system-ui;white-space:nowrap;flex-wrap:wrap' }, E('span', { style: 'color:#5b6275' }, 'Save as'),
+      lb('SVG: the vector master, always saved (every detail, any size)', E('input', { type: 'checkbox', checked: true, disabled: true, style: 'margin:0' }), 'SVG'),
+      ...FMT.map(([k, l, t]) => lb(t, E('input', { type: 'checkbox', 'data-fmt': k, checked: OPT.fmts[k] ? true : null, style: 'margin:0', onchange: (e) => { OPT.fmts[k] = e.target.checked; keepOpt(); document.querySelectorAll(`[data-fmt="${k}"]`).forEach((x) => { x.checked = e.target.checked; }); } }), l))); }
+  async function rasterOf(svg, t, maxPx, white) {   // an SVG as PNG / JPG / WebP, maxPx on its longer side (JPG always on white)
+    const m = svg.match(/viewBox="\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/), w = m ? +m[1] : 1000, h = m ? +m[2] : 1000, k = maxPx / Math.max(w, h), url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    try { const img = new Image(); img.src = url; await img.decode(); const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k)); const x = c.getContext('2d');
+      if (white || t === 'jpg') { x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); } x.drawImage(img, 0, 0, c.width, c.height);
+      return await new Promise((r) => c.toBlob(r, t === 'jpg' ? 'image/jpeg' : t === 'webp' ? 'image/webp' : 'image/png', 0.92)); } finally { URL.revokeObjectURL(url); } }
+  const dl = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+  const safeName = (s) => String(s || 'art').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'art';
+  async function saveAll(svg, name, maxPx, white) { dl(new Blob([svg], { type: 'image/svg+xml' }), name + '.svg'); const done = ['SVG'];
+    for (const [k, l] of FMT) if (OPT.fmts[k]) { const b = await rasterOf(svg, k, maxPx, white); if (b) { dl(b, `${name}.${k}`); done.push(l); } } return done; }
+  const itemOf = (a, n, gen) => ({ id: 't' + Math.random().toString(36).slice(2, 8), n, cat: 'design', vb: [].concat(a.vb), box: [].concat(a.vb), css: a.css || '', body: a.body, gen: gen || null, sig: gen ? sig(gen) : '', t: Date.now() });
+  async function saveSheet(items) { const L = items.map(idsOf); if (!L.length) return []; const s = sheet(L, OPT.lab); return saveAll(s, `abd-sheet-${L.length}-${sha256(L.map((k) => k.rid).join()).slice(0, 8)}`, 4800, true); }
+  async function savePiece(a, name) {   // one piece: the SVG at 2400 px (whole pixels per unit) and the ticked pictures
+    const v = String([].concat(a.vb).join(' ')).trim().split(/[\s,]+/).map(Number), sc = 2400 / Math.max(v[2] || 200, v[3] || 200);
+    const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="${v.join(' ')}" width="${Math.round((v[2] || 200) * sc)}" height="${Math.round((v[3] || 200) * sc)}">${a.css ? `<style>${a.css}</style>` : ''}${a.body}</svg>`;
+    return saveAll(svg, safeName(name), 2400, false); }
+  function makeSheet(items, title) {   // a sheet to look at first: labels, Save as boxes, Save sheet
+    const L = items.map(idsOf); if (!L.length) { say('Nothing to put on a sheet yet'); return; }
+    const bg = E('div', { style: 'position:fixed;inset:0;z-index:2147482000;background:rgba(15,18,30,.55);display:grid;place-items:center;padding:16px' }), shut = () => bg.remove();
+    const view = E('div', { style: 'flex:1;min-height:0;overflow:auto;background:#eef0f5;border-radius:8px;padding:10px;display:grid;place-items:start center' });
+    const paint = () => { view.innerHTML = `<img alt="The sheet" style="max-width:100%;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.15)" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(sheet(L, OPT.lab))}">`; };
+    const lab = E('select', { title: 'Under each picture: its name, its number, both, nothing, or Reference (number, name, Recipe ID, recipe)', onchange: (e) => { OPT.lab = e.target.value; keepOpt(); paint(); } }, ...[['names', 'Names'], ['numbers', 'Numbers'], ['both', 'Numbers and names'], ['none', 'No labels'], ['ref', 'Reference']].map(([v, l]) => E('option', { value: v, selected: OPT.lab === v || null }, l)));
+    const info = E('span', { style: 'flex:1;color:#4b5563;font-size:12px' }, `${L.length} on the sheet`);
+    const save = E('button', { class: 'btn pri', type: 'button', title: 'Save this sheet: SVG (with every recipe inside it) and the formats ticked', onclick: async () => { save.disabled = true; const d = await saveSheet(L); save.disabled = false; info.textContent = `✓ Saved: ${d.join(', ')}`; } }, '⬇ Save sheet');
+    bg.append(E('div', { role: 'dialog', 'aria-label': 'Sheet', style: 'width:min(1100px,100%);height:min(820px,100%);background:#fff;border-radius:12px;display:flex;flex-direction:column;gap:8px;padding:12px;font:13px system-ui' },
+      E('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, E('b', {}, title || 'Sheet'), lab, fmtBoxes(), info, save, E('button', { class: 'btn', type: 'button', title: 'Close (Esc)', onclick: shut }, 'Close')), view));
+    bg.onclick = (e) => { if (e.target === bg) shut(); }; bg.tabIndex = -1; bg.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); shut(); } }); document.body.append(bg); paint(); save.focus(); }
+  window.ABD_gen = { fmtBoxes, saveAll, saveSheet, savePiece, makeSheet, itemOf, canon, recipeOf, sha256, sections, famsOf, sheetPic, recipeItem, label, recipes: recipesWin, enterRecipes, recipesFile, recipesText, again, codeOf, fromCode, keepWin: keptWin, sheet, fromSheet, idsOf, makeMany, keep, keepDef, unkeep, menu: menuFor, get kept() { return kept.slice(); }, like: likeOf };
+  keptLoad = loadKept();
 
   cmd('gen.maths', { l: 'Maths', i: 'measure', tip: '🔬 The maths of a piece, step by step (recipe → SHA-256 → seed number → random numbers → choices → layers → SVG → Art ID): change numbers, sweep a setting, edit ranges and rules. Opens on the Shape maker’s piece, else the newest kept one', run: () => { if (!window.ABD_maths) return; const c = ABD_geo.current && ABD_geo.current(); ABD_maths.open(c || (kept[0] && kept[0].gen && (kept[0].gen.kind || 'deco') === 'deco' ? kept[0].gen : null)); } });
   function sectionsWin() {   // every section and subject; your own as JSON (kept in this browser; save or load as a file)
@@ -369,8 +409,27 @@
       E('div', { style: 'flex:1;display:flex;min-height:0' }, view, E('div', { style: 'flex:1;display:flex;flex-direction:column;min-width:0;padding:8px 12px;gap:6px' },
         E('div', { style: 'color:#555;font-size:12px' }, 'Your sections, as JSON: a list of { "id", "name", "subjects": { "Subject name": [ entries ] } }. An entry is a shape ("rose"), a whole picture group ("pictures:Holidays") or one picture ("picture:pumpkin"). Same id as a built-in = yours replaces it; { "id": "more", "hide": true } hides one.'), ta, find, ref)));
     bg.append(win); bg.onclick = (e) => { if (e.target === bg) close(); }; addEventListener('keydown', key, true); document.body.append(bg); paintView(); paintRef(); }
-  cmd('gen.maker', { l: 'Shape maker', i: 'shape', tip: 'Open the Shape maker: border strips, corners, centre pieces and decorations from formulas', run: () => ABD_geo.open() });
-  cmd('gen.surprise', { l: 'Surprise me', i: 'flow', tip: 'Random shapes with a random Mix (How many sets the number; more than one go straight into Kept)', run: () => { const ids = Object.keys(FAM()), sh = ids.filter((id) => !FAM()[id].pic), pc = ids.filter((id) => FAM()[id].pic); if (!ids.length) return; if (OPT.n > 1) return makeMany(null, OPT.n); const L = pc.length && Math.random() < 0.5 ? pc : sh; openOn(L[Math.floor(Math.random() * L.length)], { v: { seed: rndSeed(), wild: 30 } }); } });
+  cmd('gen.maker', { l: 'Shape maker', i: 'shape', tip: 'The Shape maker: every decoration and picture (flowers, wreaths, hearts, office things, Christmas…) and the border strips, corners and centre pieces, from formulas, with sliders for everything', run: () => ABD_geo.open() });
+  // Kinds: which sections and subjects Surprise me draws from: everything, only the ticked ones, or all but the ticked ones
+  if (!OPT.kinds) OPT.kinds = { mode: 'all', subs: [] };
+  function kindsPool() { const all = Object.keys(FAM()), K = OPT.kinds; if (K.mode === 'all' || !K.subs.length) return all;
+    const set = new Set(), W = []; sections().forEach((sec) => Object.keys(sec.subjects).forEach((sub) => { if (!K.subs.includes(sec.id + '|' + sub)) return; const fs = famsOf(sec, sub).filter((f) => FAM()[f]);
+      fs.forEach((f) => set.add(f)); const rep = Math.max(1, Math.round(12 / (fs.length || 1))); fs.forEach((f) => { for (let i = 0; i < rep; i++) W.push(f); }); }));   // each ticked subject gets about the same share: one pumpkin shape weighs as much as 12 October pictures
+    const L = K.mode === 'only' ? W : all.filter((f) => !set.has(f)); return L.length ? L : all; }
+  const kindsLabel = () => (OPT.kinds.mode === 'all' || !OPT.kinds.subs.length ? 'Everything' : `${OPT.kinds.mode === 'only' ? 'Only' : 'All but'} ${OPT.kinds.subs.length} subject${OPT.kinds.subs.length === 1 ? '' : 's'}`);
+  function kindsWin(at) { document.querySelectorAll('.abd-kinds').forEach((x) => x.remove()); const K = OPT.kinds, pop = E('div', { class: 'abd-kinds', role: 'dialog', 'aria-label': 'Kinds for Surprise me' });
+    const upd = () => { keepOpt(); document.querySelectorAll('[data-kinds]').forEach((b) => { b.textContent = '🎯 ' + kindsLabel(); }); };
+    const mode = E('div', { style: 'display:flex;gap:12px;flex-wrap:wrap;margin-bottom:6px' }, ...[['all', 'Everything', 'Surprise me draws from every shape and picture'], ['only', 'Only the ticked', 'Only the subjects ticked below'], ['except', 'All but the ticked', 'Everything except the subjects ticked below']].map(([v, l, t]) =>
+      E('label', { title: t }, E('input', { type: 'radio', name: 'abd-kmode', checked: K.mode === v || null, onchange: () => { K.mode = v; upd(); } }), l)));
+    const cols = E('div', { class: 'k-cols' }, ...sections().map((sec) => E('div', { class: 'k-sec' }, E('div', { class: 'k-h', title: `${sec.name}: tick or untick all its subjects` }, E('label', {}, E('input', { type: 'checkbox', checked: Object.keys(sec.subjects).every((sub) => K.subs.includes(sec.id + '|' + sub)) || null, onchange: (e) => { Object.keys(sec.subjects).forEach((sub) => { const k = sec.id + '|' + sub, i = K.subs.indexOf(k); if (e.target.checked && i < 0) K.subs.push(k); if (!e.target.checked && i >= 0) K.subs.splice(i, 1); }); pop.querySelectorAll(`[data-sec="${sec.id}"]`).forEach((c) => { c.checked = e.target.checked; }); if (K.mode === 'all' && K.subs.length) { K.mode = 'only'; mode.querySelectorAll('input')[1].checked = true; } upd(); } }), sec.name)),
+      ...Object.keys(sec.subjects).map((sub) => E('label', { title: `${sub} (${famsOf(sec, sub).length} kinds)`, style: 'padding-left:16px' }, E('input', { type: 'checkbox', 'data-sec': sec.id, checked: K.subs.includes(sec.id + '|' + sub) || null, onchange: (e) => { const k = sec.id + '|' + sub, i = K.subs.indexOf(k); if (e.target.checked && i < 0) K.subs.push(k); if (!e.target.checked && i >= 0) K.subs.splice(i, 1); if (K.mode === 'all' && K.subs.length) { K.mode = 'only'; mode.querySelectorAll('input')[1].checked = true; } upd(); } }), sub)))));
+    pop.append(E('div', { style: 'display:flex;gap:8px;align-items:center;margin-bottom:6px' }, E('b', { style: 'flex:1' }, 'Kinds for Surprise me'), E('button', { class: 'btn', type: 'button', title: 'Untick everything (back to Everything)', onclick: () => { K.subs.length = 0; K.mode = 'all'; pop.remove(); upd(); kindsWin(at); } }, 'Clear'), E('button', { class: 'btn', type: 'button', title: 'Close (Esc)', onclick: () => pop.remove() }, 'Close')), mode, cols);
+    document.body.append(pop); const r = at && at.getBoundingClientRect ? at.getBoundingClientRect() : { left: 40, bottom: 80 }; pop.style.left = Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, r.left)) + 'px'; pop.style.top = Math.max(8, Math.min(innerHeight - pop.offsetHeight - 8, r.bottom + 4)) + 'px';
+    const off = (e) => { if (!pop.contains(e.target) && !(at && at.contains && at.contains(e.target))) { pop.remove(); removeEventListener('pointerdown', off, true); } }; setTimeout(() => addEventListener('pointerdown', off, true)); pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') pop.remove(); }); }
+  const kindsBtn = () => E('button', { class: 'btn', type: 'button', 'data-kinds': 1, title: 'Kinds for Surprise me: everything, only the subjects you tick, or all but those', style: 'font:12px system-ui;padding:2px 8px', onclick: (e) => kindsWin(e.currentTarget) }, '🎯 ' + kindsLabel());
+  cmd('gen.surprise', { l: 'Surprise me', i: 'flow', tip: 'Ideas from anything: random shapes and pictures from every section (or the Kinds you chose), each in a random style and look; How many sets the number (24 when it is 1). They go into Kept to look through', run: () => { const L = kindsPool(); if (!L.length) return; return makeMany(L, OPT.n > 1 ? OPT.n : 24, true); } });
+  ctl('@gen.kinds', () => kindsBtn()); ctl('@gen.fmts', () => fmtBoxes());
+  cmd('gen.surprise1', { l: 'One surprise', i: 'flow', tip: 'One random shape or picture, opened in the Shape maker', run: () => { const ids = Object.keys(FAM()), sh = ids.filter((id) => !FAM()[id].pic), pc = ids.filter((id) => FAM()[id].pic); if (!ids.length) return; if (OPT.n > 1) return makeMany(null, OPT.n); const L = pc.length && Math.random() < 0.5 ? pc : sh; openOn(L[Math.floor(Math.random() * L.length)], { v: { seed: rndSeed(), wild: 30 } }); } });
   cmd('gen.kept', { l: 'All kept…', i: 'pics', tip: 'Everything you generated and kept: open, remove, save as one SVG sheet (names or numbers), send to ClipArtCraft', run: () => keptWin() });
   cmd('gen.strip', { l: 'Border strip', i: 'lines', tip: 'Make a border strip (wave, zigzag, beads, chain, rope…) in the Shape maker', run: () => ABD_geo.open('seg') });
   cmd('gen.corner', { l: 'Corner', i: 'shape', tip: 'Make the corner that matches the strip', run: () => ABD_geo.open('corner') });
@@ -379,12 +438,13 @@
   const pane = document.getElementById('p-gen');
   if (pane) { const H = (s) => E('div', { class: 'abd-gp-h' }, s), B = (id, extra) => { const c = CM[id] || extra; return E('button', { class: 'btn', type: 'button', title: c.tip, onclick: () => c.run() }, c.l); };
     pane.classList.add('abd-genpanel');
-    pane.append(E('div', { class: 'abd-gp-row' }, B('gen.maker'), B('', { l: 'Decoration', tip: 'Make decorations from geometry, in colour, black and white or one ink', run: () => ABD_geo.open('deco') }), B('gen.surprise'), B('gen.kept')),
-      E('div', { class: 'abd-gp-row' }, B('gen.strip'), B('gen.corner'), B('gen.centre')),
+    pane.append(E('div', { class: 'abd-gp-row' }, B('gen.maker'), B('gen.surprise'), kindsBtn(), B('gen.kept'), B('gen.maths')),
+      H('Sections'), CT['@gen.pick'](),
       H('Look and options'), E('div', { class: 'abd-gp-row', style: 'align-items:flex-start;gap:14px' }, CT['@gen.look'](), CT['@gen.count']()),
+      H('Saving'), E('div', { class: 'abd-gp-row' }, fmtBoxes()),
       H('Kept'), CT['@gen.kept'](),
-      H('Sections'), CT['@gen.pick']()); }
+      H('Border pieces'), E('div', { class: 'abd-gp-row' }, B('gen.strip'), B('gen.corner'), B('gen.centre'))); }
 
-  ABD.addTab('gen', 'Generate', [['Make', ['gen.maker:big', 'shape.deco:big', 'gen.surprise:big', 'gen.kept:big']], ['Border pieces', ['gen.strip', 'gen.corner', 'gen.centre']], ['Look', ['@gen.look']],
-    ['Options', ['@gen.count']], ['Sections', ['@gen.pick']], ['Kept', ['@gen.kept']], ['Maths', ['gen.maths:big']]], 'home');
+  ABD.addTab('gen', 'Generate', [['Make', ['gen.maker:big', 'gen.surprise:big', '@gen.kinds', 'gen.kept:big']], ['Border pieces', ['gen.strip', 'gen.corner', 'gen.centre']], ['Look', ['@gen.look']],
+    ['Options', ['@gen.count']], ['Sections', ['@gen.pick']], ['Kept', ['@gen.kept']], ['Saving', ['@gen.fmts']], ['Maths', ['gen.maths:big']]], 'home');
 })();

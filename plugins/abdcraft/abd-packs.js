@@ -41,5 +41,6 @@
   function needed() { const t = JSON.stringify([S.pt, S.icCorner, S.icCenter, S.icOff, S.flo, S.pc && S.pc.weld]); const ids = new Set(); t.replace(/"pk-([a-z0-9]+)-/g, (m, p) => ids.add(p));
     ids.forEach((p) => { if (!PACKS[p] && IDX.find((x) => x.id === p)) ABD_packs.load(p).then(() => refresh()).catch(() => {}); }); }
   const s = document.createElement('script'); s.src = 'packs/index.js'; s.onerror = () => s.remove(); document.head.append(s);
-  try { tx('readonly', (st) => st.getAll()).then((L) => { (L || []).forEach((p) => { putLocal(p); ABD_packs.add(p); }); changed(); needed(); }).catch((e) => console.warn('Import sets:', e.message)); } catch (e) { /* no IndexedDB */ }
+  // ABD_packs.ready: settles once this browser's own sets are read (anything that loads a saved set at start waits for it, or it would start empty and save over it)
+  ABD_packs.ready = (() => { try { return tx('readonly', (st) => st.getAll()).then((L) => { (L || []).forEach((p) => { putLocal(p); ABD_packs.add(p); }); changed(); needed(); }).catch((e) => console.warn('Import sets:', e.message)); } catch (e) { return Promise.resolve(); /* no IndexedDB */ } })();
 })();

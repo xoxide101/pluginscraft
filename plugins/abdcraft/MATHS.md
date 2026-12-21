@@ -158,6 +158,20 @@ a **colour scheme**. Layout by the seed: one with chance 0.35, else one of the o
 balloons each shape takes another fill with chance 0.6 (Mixed fills). Any shape can use the fills: `ABD_fills.paint(x, outline, size, fill, colours, random, id)`;
 a new outline is one `ABD_fills.addStyled(id, (s) => pathData, name, tip)` line.
 
+## Halloween and harvest (abd-shapes-harvest.js)
+
+- **Pumpkin**: lobes = ellipses side by side. Lobe j of m sits at t = j/(m−1)·2−1 (−1 left … +1 right), centre x = 100 + t·W·0.36, width W·(0.3 − 0.07·|t|), height H·0.5·(1 − 0.1·t²). Drawn outer lobes first, a little darker by |t|. "For" picks the use: 1 Halloween (a face: carved, with or without candle glow, or painted), 2 harvest (a design clipped to the lobes), 3 plain.
+- **Gourds and squash**: each kind is a profile, a list of [height 0..1, radius] points eased with a cosine between points. The neck bends by bend·((0.55 − t)/0.55)² for t < 0.55, so only the top curls (crookneck, swan). Stripes and ribs follow the centre line at fixed fractions of the radius.
+- **Ghost**: a dome (half circle) on a body that flares out, and a hem of n scallops (quadratic curves). Mood chooses an eyes + mouth pair; picking Eyes or Mouth yourself overrides the mood.
+
+## Saving (formats)
+
+SVG is always saved (the master). PNG, JPG and WebP are ticked boxes, the same everywhere (Design & save, the Kept window, the Shape maker, Ideas, sheets): one piece is 2400 px on its long side, a sheet 4800 px on white.
+
+## Kinds for Surprise me
+
+Everything, Only the ticked subjects, or All but the ticked. With "Only", every ticked subject gets about the same share: a subject with f kinds puts each of them round(12 / f) times in the pool (at least once), so one Pumpkin shape weighs as much as 12 October pictures.
+
 ## Sections and subjects
 
 Generate › Sections: a **section** holds **subjects**; a subject is a list of entries:
