@@ -228,7 +228,7 @@
   function addShape(id, def) { SHAPES[id] = def; const s = [...def.s];
     if (!s.some((q) => q[0] === 'wild')) s.push(['wild', 'Randomness', 0, 15, 100, 'How much each part varies (size, angle, place): 0 = all even']);
     if (!s.some((q) => q[0] === 'seed')) s.push(['seed', 'Mix', 1, 7, 99, 'Another random variety (the same Mix always gives the same one)', 1]);
-    FAM.deco[id] = { l: def.l, tip: def.tip, s }; DECO_PAL[id] = { main: [].concat(def.pal[def.mainPart] || '#1d2330')[0] }; }
+    FAM.deco[id] = { l: def.l, tip: def.tip, s, grp: def.grp }; DECO_PAL[id] = { main: [].concat(def.pal[def.mainPart] || '#1d2330')[0] }; }
   const dk = (c, k = 0.58) => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); if (!m) return '#333'; const n = parseInt(m[1], 16); return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((x) => Math.round(x * k).toString(16).padStart(2, '0')).join(''); };
   const hh = (t) => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
   const rp = (x, y, w, h) => `M${P(x, y)}h${r2(w)}v${r2(h)}h${r2(-w)}Z`;
@@ -429,7 +429,8 @@
       partsBox.replaceChildren(E('div', { style: 'display:flex;align-items:center;gap:6px;font-weight:600;font-size:12px', title: 'The shape is stacked from these layers: the bottom one is drawn first' }, E('span', { style: 'flex:1' }, 'Layers (top first)'), rs), ...rows); }
     function build() {
       Object.entries(tabB).forEach(([k, b]) => { b.classList.toggle('on', k === cur); b.setAttribute('aria-selected', k === cur); });
-      fam.replaceChildren(...Object.entries(FAM[cur]).map(([k, f]) => E('option', { value: k, title: f.tip }, f.l))); fam.value = g().fam; fam.disabled = cur === 'corner' || null;
+      { const opt = ([k, f]) => E('option', { value: k, title: f.tip }, f.l), all = Object.entries(FAM[cur]), grps = [...new Set(all.map(([, f]) => f.grp).filter(Boolean))];   // the shapes first, then each group (Pictures: Holidays…)
+        fam.replaceChildren(...all.filter(([, f]) => !f.grp).map(opt), ...grps.map((gr) => E('optgroup', { label: gr }, ...all.filter(([, f]) => f.grp === gr).map(opt)))); } fam.value = g().fam; fam.disabled = cur === 'corner' || null;
       col.value = cur === 'deco' && !g().colSet && g().mode !== 'one' ? (DECO_PAL[g().fam] || {}).main || '#1d2330' : g().col; fill.firstChild.checked = !!g().fill; fill.style.display = cur === 'corner' || cur === 'deco' ? 'none' : 'flex'; modeSel.style.display = cur === 'deco' ? '' : 'none'; modeSel.value = g().mode || 'colour'; lookSel.style.display = cur === 'deco' && (g().mode || 'colour') === 'colour' ? '' : 'none'; lookSel.value = g().look || 'shaded';
       col.title = cur === 'deco' ? (g().mode === 'one' ? 'The ink' : g().mode === 'bw' ? 'Not used in black and white' : 'Its main colour (the others are its own palette)') : 'The colour';
       name.value = g().name || autoName(); sliders.replaceChildren(...settingsOf(cur, g().fam).map(slider)); partsUi(); paint();

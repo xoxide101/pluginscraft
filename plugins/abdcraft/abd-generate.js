@@ -13,7 +13,7 @@
   ];
   const KEY = 'abdcraft-gen-look';
   let look = (() => { try { return localStorage.getItem(KEY) || 'colour'; } catch (e) { return 'colour'; } })();
-  const OPT = Object.assign({ style: 'shaded', n: 1, lab: 'names', start: '' }, (() => { try { return JSON.parse(localStorage.getItem(KEY + '-opt')) || {}; } catch (e) { return {}; } })());
+  const OPT = Object.assign({ style: 'shaded', n: 1, lab: 'names', start: '', pcat: '' }, (() => { try { return JSON.parse(localStorage.getItem(KEY + '-opt')) || {}; } catch (e) { return {}; } })());
   const keepOpt = () => { try { localStorage.setItem(KEY + '-opt', JSON.stringify(OPT)); } catch (e) { /* private mode */ } };
   const COUNTS = [1, 2, 5, 10, 15, 20, 25, 50, 100, 200, 500, 1000];
   const FAM = () => (window.ABD_geo && ABD_geo.shapes) || {};
@@ -44,7 +44,16 @@
           { label: `✨ Make ${OPT.n > 1 ? OPT.n : 10} into the Kept list`, act: () => makeMany(id, OPT.n > 1 ? OPT.n : 10) }]); } });
       b.innerHTML = thumb(id); return b; })); fill(); boxes.push(fill); return box; }
   FAMS.forEach(([k, , ids]) => ctl('@gen.' + k, () => grid(ids)));
-  ctl('@gen.more', () => { const known = new Set(FAMS.flatMap((f) => f[2])); return grid(Object.keys(FAM()).filter((id) => !known.has(id))); });
+  ctl('@gen.more', () => { const known = new Set(FAMS.flatMap((f) => f[2])); return grid(Object.keys(FAM()).filter((id) => !known.has(id) && !FAM()[id].pic)); });
+  // the pictures: every built-in picture is a shape of its own (abd-picvary.js); make many from one group or all
+  const PV = () => window.ABD_picvary, picFams = (cat) => { const pv = PV(); if (!pv) return []; return (cat && pv.byCat[cat] ? pv.byCat[cat] : pv.ids).map((id) => pv.famOf[id]); };
+  ctl('@gen.pics', () => { const pv = PV(); if (!pv) return E('span');
+    const sel = E('select', { 'aria-label': 'Which pictures', 'data-opt': 'pcat', title: 'Which pictures: one group, or all of them', style: 'font:11.5px system-ui;max-width:150px', onchange: (e) => { OPT.pcat = e.target.value; keepOpt(); syncOpt(); } },
+      E('option', { value: '' }, `All pictures (${pv.ids.length})`), ...pv.cats.map((c) => E('option', { value: c, selected: OPT.pcat === c }, `${c} (${pv.byCat[c].length})`)));
+    const n = () => (OPT.n > 1 ? OPT.n : 10);
+    return E('div', { class: 'abd-genopt', style: 'grid-template-columns:auto' }, sel, E('div', { style: 'display:flex;gap:4px' },
+      E('button', { class: 'btn', type: 'button', title: 'Make variations of pictures from this group (How many; 10 when it is 1): colours, blends, finishes, lines, backings and mixes. All go into Kept', onclick: () => makeMany(picFams(OPT.pcat), n()) }, '✨ Make'),
+      E('button', { class: 'btn', type: 'button', title: 'One random picture from this group in the Shape maker, with its sliders (Colours, Finish, Lines, Backing, Mix…) and Ideas', onclick: () => { const L = picFams(OPT.pcat); if (L.length) openOn(L[Math.floor(Math.random() * L.length)], { v: { seed: rndSeed() } }); } }, '🎲 One'))); });
   ctl('@gen.look', () => { const box = E('div', { class: 'abd-genlook', role: 'radiogroup', 'aria-label': 'Look' });
     [['colour', 'Colour', 'Each shape in its own colours'], ['bw', 'Black and white', 'White fills and black lines: prints well and can be coloured in'], ['one', 'One ink', 'One colour with white gaps']].forEach(([v, l, t]) => {
       box.append(E('label', { title: t }, E('input', { type: 'radio', name: 'abd-genlook' + (++lookN), value: v, 'data-opt': 'look', checked: look === v, style: 'margin:0', onchange: () => { look = v; try { localStorage.setItem(KEY, v); } catch (e) { /* private mode */ } syncOpt(); boxes.forEach((f) => f()); } }), l)); });
@@ -118,9 +127,9 @@
   const FIXED = ['w', 'edge', 'seed', 'wild'];
   const varyFor = (fam, seed) => { const v = {}; (ABD_geo.settingsOf ? ABD_geo.settingsOf('deco', fam) : []).forEach((s, j) => { const [k, , mn, , mx, , int] = s;
       if (FIXED.includes(k) || (int && mx - mn <= 6)) return; const d = Math.round((rndAt(seed * 31 + j * 7 + 3) * 2 - 1) * 30); if (d) v[k] = d; }); return v; };
-  async function makeMany(fam, n) {   // fam null: any shape (Surprise me)
-    const ids = Object.keys(FAM()), made = [], start = OPT.start ? +OPT.start : 1 + Math.floor(Math.random() * 999999), batch = { start, n, fam: fam || 'any', look: OPT.style, mode: look, made: new Date().toISOString() };
-    for (let i = 0; i < n; i++) { const f = fam || ids[Math.floor(rndAt(start + i) * ids.length)], g = { kind: 'deco', fam: f, seed: start + i, v: { ...varyFor(f, start + i), wild: 30 }, col: '#1d2330', mode: look, look: OPT.style };
+  async function makeMany(fam, n) {   // fam null: any shape or picture (Surprise me: half and half); a list: any of those
+    const all = Object.keys(FAM()), shapes = all.filter((id) => !FAM()[id].pic), pics = all.filter((id) => FAM()[id].pic), list = Array.isArray(fam) ? fam : null, ids = shapes, made = [], start = OPT.start ? +OPT.start : 1 + Math.floor(Math.random() * 999999), batch = { start, n, fam: list ? (list.length === 1 ? list[0] : 'pictures') : fam || 'any', look: OPT.style, mode: look, made: new Date().toISOString() };
+    for (let i = 0; i < n; i++) { const f = list ? list[Math.floor(rndAt(start + i) * list.length)] : fam || (pics.length && rndAt(start * 3 + i) < 0.5 ? pics[Math.floor(rndAt(start + i * 7) * pics.length)] : ids[Math.floor(rndAt(start + i) * ids.length)]), g = { kind: 'deco', fam: f, seed: start + i, v: { ...varyFor(f, start + i), wild: 30 }, col: '#1d2330', mode: look, look: OPT.style };
       let a; try { a = ABD_geo.make(g); } catch (e) { continue; }
       const k = { id: 'k' + Date.now().toString(36) + i.toString(36), n: '', cat: 'design', vb: a.vb, box: a.vb, css: a.css || '', body: a.body, gen: g, sig: sig(g), t: Date.now(), batch }; made.push(k);
       if (i % 10 === 9) { say(`Making ${i + 1} of ${n}…`, 0); await new Promise((r) => setTimeout(r)); } }
@@ -289,7 +298,7 @@
   loadKept();
 
   cmd('gen.maker', { l: 'Shape maker', i: 'shape', tip: 'Open the Shape maker: border strips, corners, centre pieces and decorations from formulas', run: () => ABD_geo.open() });
-  cmd('gen.surprise', { l: 'Surprise me', i: 'flow', tip: 'Random shapes with a random Mix (How many sets the number; more than one go straight into Kept)', run: () => { const ids = Object.keys(FAM()); if (!ids.length) return; if (OPT.n > 1) return makeMany(null, OPT.n); openOn(ids[Math.floor(Math.random() * ids.length)], { v: { seed: rndSeed(), wild: 30 } }); } });
+  cmd('gen.surprise', { l: 'Surprise me', i: 'flow', tip: 'Random shapes with a random Mix (How many sets the number; more than one go straight into Kept)', run: () => { const ids = Object.keys(FAM()), sh = ids.filter((id) => !FAM()[id].pic), pc = ids.filter((id) => FAM()[id].pic); if (!ids.length) return; if (OPT.n > 1) return makeMany(null, OPT.n); const L = pc.length && Math.random() < 0.5 ? pc : sh; openOn(L[Math.floor(Math.random() * L.length)], { v: { seed: rndSeed(), wild: 30 } }); } });
   cmd('gen.kept', { l: 'All kept…', i: 'pics', tip: 'Everything you generated and kept: open, remove, save as one SVG sheet (names or numbers), send to ClipArtCraft', run: () => keptWin() });
   cmd('gen.strip', { l: 'Border strip', i: 'lines', tip: 'Make a border strip (wave, zigzag, beads, chain, rope…) in the Shape maker', run: () => ABD_geo.open('seg') });
   cmd('gen.corner', { l: 'Corner', i: 'shape', tip: 'Make the corner that matches the strip', run: () => ABD_geo.open('corner') });
@@ -303,8 +312,8 @@
       H('Look and options'), E('div', { class: 'abd-gp-row', style: 'align-items:flex-start;gap:14px' }, CT['@gen.look'](), CT['@gen.count']()),
       H('Kept'), CT['@gen.kept'](),
       ...FAMS.flatMap(([k, l]) => [H(l), CT['@gen.' + k]()]),
-      ...(Object.keys(FAM()).some((id) => !FAMS.some((f) => f[2].includes(id))) ? [H('More'), CT['@gen.more']()] : [])); }
+      ...(Object.keys(FAM()).some((id) => !FAM()[id].pic && !FAMS.some((f) => f[2].includes(id))) ? [H('More'), CT['@gen.more']()] : []), ...(window.ABD_picvary ? [H('Pictures'), CT['@gen.pics']()] : [])); }
 
   ABD.addTab('gen', 'Generate', [['Make', ['gen.maker:big', 'shape.deco:big', 'gen.surprise:big', 'gen.kept:big']], ['Border pieces', ['gen.strip', 'gen.corner', 'gen.centre']], ['Look', ['@gen.look']],
-    ['Options', ['@gen.count']], ['Kept', ['@gen.kept']], ...FAMS.map(([k, l]) => [l, ['@gen.' + k]]), ...(Object.keys(FAM()).some((id) => !FAMS.some((f) => f[2].includes(id))) ? [['More', ['@gen.more']]] : [])], 'home');
+    ['Options', ['@gen.count']], ...(window.ABD_picvary ? [['Pictures', ['@gen.pics']]] : []), ['Kept', ['@gen.kept']], ...FAMS.map(([k, l]) => [l, ['@gen.' + k]]), ...(Object.keys(FAM()).some((id) => !FAM()[id].pic && !FAMS.some((f) => f[2].includes(id))) ? [['More', ['@gen.more']]] : [])], 'home');
 })();
