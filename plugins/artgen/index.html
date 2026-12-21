@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Art generator – PluginsCraft</title>
+<style>
+  body{margin:0;font:13px system-ui,sans-serif;color:#1f2937;background:#f6f7fb}
+  header{display:flex;align-items:center;gap:10px;padding:8px 14px;background:#312e81;color:#fff}
+  header b{font-size:15px}header small{opacity:.8}
+  #ag-bar{display:flex;flex-wrap:wrap;gap:8px;padding:8px 10px;background:#fff;border-bottom:1px solid #e3e6ee}
+  .ag-grp{display:flex;flex-direction:column;border:1px solid #e3e6ee;border-radius:8px;padding:6px 8px 2px;background:#fff}
+  .ag-items{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1}
+  .ag-gl{font-size:11px;color:#6b7280;text-align:center;margin-top:3px}
+  .ag-btn{height:30px;padding:0 12px;border:1px solid #cbd2e1;border-radius:6px;background:#fff;cursor:pointer;font:13px system-ui}.ag-btn:hover{border-color:#7c3aed}
+  #ag-info{padding:8px 14px;color:#4b5563}
+  #ag-gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px;padding:0 14px 20px}
+  .ag-tile{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px;border:1px solid #e3e6ee;border-radius:8px;background:#fff;cursor:pointer;height:150px}
+  .ag-tile svg{flex:1;min-height:0;width:100%}.ag-tile span{font-size:11px;color:#4b5563;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .ag-tile:hover{border-color:#7c3aed}.ag-err{color:#b91c1c;font-size:11px}
+</style>
+</head>
+<body>
+<header><b>🎨 Art generator</b><small>shapes, flowers, occasions, hearts and every picture, in styles and colours · packs of SVG, PNG and JPG with the maths · to ClipArtCraft</small></header>
+<div id="ag-bar"></div>
+<div id="ag-info"></div>
+<div id="ag-gal"></div>
+<!-- the generator, from the border designer’s folder (one copy) -->
+<script src="artgen-host.js"></script>
+<script src="../abdcraft/border_icons.js"></script>
+<script src="../abdcraft/border_icons2.js"></script>
+<script src="../abdcraft/abd-data.js"></script>
+<script src="../abdcraft/clipart-picker.js"></script>
+<script src="../abdcraft/craft-colors.js"></script>
+<script src="../abdcraft/craft-color-tool.js"></script>
+<script src="../abdcraft/abd-packs.js"></script>
+<script src="../abdcraft/abd-vector.js"></script>
+<script src="../abdcraft/abd-picedit.js"></script>
+<script src="../abdcraft/abd-repo.js"></script>
+<script src="../abdcraft/abd-geo.js"></script>
+<script src="../abdcraft/abd-shapes-nature.js"></script>
+<script src="../abdcraft/abd-shapes-plants.js"></script>
+<script src="../abdcraft/abd-shapes-xmas.js"></script>
+<script src="../abdcraft/abd-shapes-sweets.js"></script>
+<script src="../abdcraft/abd-shapes-occasions.js"></script>
+<script src="../abdcraft/abd-shapes-fills.js"></script>
+<script src="../abdcraft/abd-picvary.js"></script>
+<script src="../abdcraft/abd-generate.js"></script>
+<script src="../abdcraft/abd-pack.js"></script>
+<script src="../abdcraft/abd-maths.js"></script>
+<script src="artgen.js"></script>
+</body>
+</html>
