@@ -106,8 +106,8 @@ The picture rules (`RULES0` in `abd-picvary.js`) can be edited in the Maths wind
 | `original` | 0.25 | chance of keeping the picture’s own colours |
 | `finish` | 30 20 15 15 10 10 | weights: flat, blend, ombre, gloss, metallic, glitter |
 | `line` | 50 15 15 10 10 | weights: own ink, black, darker shade, none, soft colour |
-| `badgeNone` | 0.5 | chance of no backing |
-| `layoutAlone` | 0.5 | chance of the picture on its own (else pair, row, cluster, ring, stack) |
+| `badgeNone` | 1 | chance of no backing (1 = always plain; choose a backing with the slider or Generate › Pictures) |
+| `layoutAlone` | 1 | chance of the picture on its own (1 = always; else pair, row, cluster, wheel, stack) |
 | `matesSame` | 0.5 | chance the others in a mix are itself in other colours (else others from its group) |
 | `size` | 7.5 | how big a 24-unit picture is drawn in the 200-unit box |
 | `roomInBacking` | 0.74 | how much smaller it gets inside a backing |

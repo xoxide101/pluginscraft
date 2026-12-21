@@ -167,6 +167,12 @@
     clematis: [['purple', '#7b3fa0', '#9c5cc4'], ['blue', '#4f6bd8', '#7189e6'], ['white', '#fafafa', '#f0f0f0'], ['pink', '#e68ab8', '#f3b6d4'], ['wine', '#8e1b3a', '#b0304f']],
     tulip: [['red', '#e53935', '#b71c1c'], ['yellow', '#ffd54f', '#ffb300'], ['pink', '#f48fb1', '#e91e63'], ['purple', '#7e57c2', '#4a148c'], ['white', '#fafafa', '#eeeeee'], ['orange', '#ff7043', '#e64a19'], ['flame', '#ffd54f', '#d32f2f']],
   });
+  BCOL.poinsettia = [['red', '#c8102e', '#a50d26', '#e8c41a', '#3f8f3a'], ['white', '#f7f3e8', '#ece4cf', '#e8c41a', '#3f8f3a'], ['pink', '#f48fb1', '#ec6f9a', '#e8c41a', '#3f8f3a'],
+    ['marble', '#fbe3e8', '#e57396', '#e8c41a', '#3f8f3a'], ['burgundy', '#7a0f2e', '#5c0a22', '#e8c41a', '#3f8f3a']];
+  BALT.poinsettia = [1];
+  addBloom('poinsettia', 'Poinsettia (from above)', 'Two rings of pointed veined bracts round a cluster of small yellow buds', { pad: '#3f8f3a', leaves: LEAFG, outer: '#c8102e', inner: '#a50d26', centre: '#e8c41a', detail: '#3f8f3a' },
+    { rings: 2, petals: 6, size: 92, shrink: 70, wide: 46, shape: 1, cup: 10, shade: 45, veins: 55, twist: 50, centre: 1, crad: 9, leaves: 5, leaf: 45 });
+  ABD_geo.flowerCols = BCOL;   // the colourways, for shapes that place flowers (the occasion wreaths)
   Object.assign(BALT, { gerbera: [0], cosmos: [0], anemone: [2], sakura: [0], marigold: [0], zinnia: [4], aster: [5], mum: [5], lotus: [0], camellia: [4], clematis: [3], tulip: [2] });
   addBloom('gerbera', 'Gerbera (from above)', 'Two rings of long strap petals, a short inner fringe and a dark eye', { pad: '#3f8f3a', leaves: LEAFG, outer: '#ff8a3d', inner: '#ff6d00', centre: '#5d3a12', detail: '#2e1806' },
     { rings: 2, petals: 22, size: 92, shrink: 76, wide: 19, shape: 3, shade: 35, twist: 50, centre: 2, crad: 24 });

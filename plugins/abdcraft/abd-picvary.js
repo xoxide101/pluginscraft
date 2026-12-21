@@ -99,16 +99,16 @@
     ['hue', 'Hue turn', -180, 0, 180, 'Turn every colour round the colour wheel (degrees)'],
     ['finish', 'Finish', 0, 0, 6, '0 = by the seed; 1 flat, 2 two-tone blend, 3 ombre (each colour fades into a second one), 4 gloss, 5 metallic, 6 glitter', 1],
     ['line', 'Lines', 0, 0, 5, '0 = by the seed; 1 its own ink, 2 black, 3 a darker shade of each colour, 4 none, 5 one soft colour', 1],
-    ['badge', 'Backing', 0, 0, 7, '0 = by the seed; 1 none, 2 circle, 3 rounded square, 4 die-cut sticker (white edge), 5 starburst, 6 scalloped seal, 7 tag', 1],
-    ['mix', 'Layout', 0, 0, 6, '0 = by the seed; 1 on its own, 2 a pair, 3 a row of three, 4 a cluster, 5 a ring round it, 6 a stack', 1],
+    ['badge', 'Backing', 0, 0, 7, '0 = by the rules (shipped: none); 1 none, 2 circle (coin), 3 rounded square, 4 die-cut sticker (white edge), 5 starburst, 6 scalloped seal, 7 tag', 1],
+    ['mix', 'Layout', 0, 0, 6, '0 = by the rules (shipped: on its own); 1 on its own, 2 a pair, 3 a row of three, 4 a cluster, 5 a wheel (others round it), 6 a stack', 1],
     ['mates', 'Mixed with', 0, 0, 2, '0 = by the seed; 1 itself in other colours (one kind), 2 other pictures from its group (many kinds)', 1],
     ['size', 'Size', 50, 88, 100, 'How big'], ['turn', 'Turn', -30, 0, 30, 'Turn it (degrees)'], ['flip', 'Mirror', 0, 0, 1, 'Mirror it left to right', 1]];
 
   // the rules: how the seed picks what a slider left at 0. Weights are “out of the total” (e.g. [50, 25, 25]: half, a quarter,
   // a quarter). Change them in 🔬 Maths › Rules (kept in this browser) or here; RULES0 is the shipped set.
-  const RULES0 = { original: 0.25, finish: [30, 20, 15, 15, 10, 10], line: [50, 15, 15, 10, 10], badgeNone: 0.5, layoutAlone: 0.5, matesSame: 0.5, size: 7.5, roomInBacking: 0.74, mateHueStep: [60, 120], ombre: [50, 160], tilt: 12 };
+  const RULES0 = { original: 0.25, finish: [30, 20, 15, 15, 10, 10], line: [50, 15, 15, 10, 10], badgeNone: 1, layoutAlone: 1, matesSame: 0.5, size: 7.5, roomInBacking: 0.74, mateHueStep: [60, 120], ombre: [50, 160], tilt: 12 };
   const RULES = Object.assign(JSON.parse(JSON.stringify(RULES0)), (() => { try { return JSON.parse(localStorage.getItem('abdcraft-rules-pictures')) || {}; } catch (e) { return {}; } })());
-  const NAMES = { scheme: SCHEMES.map((q) => q && q.l), finish: [null, 'flat', 'blend', 'ombre', 'gloss', 'metallic', 'glitter'], line: [null, 'own ink', 'black', 'darker shade', 'none', 'soft colour'], badge: BADGES, mix: [null, 'on its own', 'pair', 'row of three', 'cluster', 'ring', 'stack'], mates: [null, 'itself in other colours', 'others from its group'] };
+  const NAMES = { scheme: SCHEMES.map((q) => q && q.l), finish: [null, 'flat', 'blend', 'ombre', 'gloss', 'metallic', 'glitter'], line: [null, 'own ink', 'black', 'darker shade', 'none', 'soft colour'], badge: BADGES, mix: [null, 'on its own', 'pair', 'row of three', 'cluster', 'wheel', 'stack'], mates: [null, 'itself in other colours', 'others from its group'] };
   function base(o, x, pic) {
     const r = x.r, R = RULES, mode = x.mode, user = x.colOf('art'), set = user && user.toLowerCase() !== PAL.art;
     // one choice: the slider when it is set (not 0), else the seed by the rule; written into the Maths trace

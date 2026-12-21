@@ -271,7 +271,7 @@
     let b = '';
     const SH = SHAPES[g.fam];
     if (SH) { const seed = ((g.seed || 0) * 100 + (o.seed || 1)) * 7919,   // g.seed: a batch’s seed number (any size), o.seed: the Mix slider on top of it
-       x = { o, w, mode, F, L, L2, F2, D, shine, lib: LIB, pos: g.v || {} };
+       x = { o, w, mode, look, F, L, L2, F2, D, shine, lib: LIB, pos: g.v || {}, userCol: (id) => !!((g.pc || {})[id] || (id === SH.mainPart && g.colSet)) };
       // a colour you picked wins; then a colourway the shape chose (base may return geo.pal); then the shape’s own
       x.colOf = (id) => (g.pc || {})[id] || (id === SH.mainPart && g.colSet ? g.col : null) || (x.geo && x.geo.pal && x.geo.pal[id]) || colFor(SH, g, id);
       // g.trace (an array): every random number drawn and every choice made is written into it (the Maths window shows them)
@@ -377,13 +377,15 @@
       .geo-l{width:320px;flex-shrink:0;overflow:auto;padding:10px 12px;border-right:1px solid #e3e6ee;display:flex;flex-direction:column;gap:7px}
       .geo-r{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;padding:10px;overflow:auto;background:#f6f7fb}
       .geo-tabs{display:flex;gap:2px;background:#eef0f6;border-radius:7px;padding:2px}.geo-tabs button{flex:1;border:0;background:none;padding:6px;border-radius:5px;cursor:pointer;font:600 12px system-ui}.geo-tabs button.on{background:#7c3aed;color:#fff}
-      .geo-s{display:grid;grid-template-columns:96px 1fr 44px;gap:6px;align-items:center}.geo-s input{width:100%}.geo-s b{font-weight:500;color:#6b7280;text-align:right;font-size:12px}
+      .geo-s{display:grid;grid-template-columns:82px 1fr 36px;gap:4px;align-items:center;font-size:12px;line-height:1.1;min-height:19px}.geo-s span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.geo-s input{width:100%;height:14px;margin:0}.geo-s b{font-weight:500;color:#6b7280;text-align:right;font-size:11.5px}
+      .geo-fold{border:1px solid #e3e6ee;border-radius:6px;padding:2px 8px 5px}.geo-fold>summary{cursor:pointer;font:600 12px system-ui;color:#374151;padding:3px 0;user-select:none}.geo-fold:not([open]){padding-bottom:2px}
+      .geo-fold label{font-size:12px;min-height:19px}.geo-fold input[type=color]{width:26px;height:16px;padding:0;border:1px solid #cbd2e1;border-radius:3px}.geo-fold input[type=checkbox]{margin:0}
       .geo-pv{background:#fff;border:1px solid #e3e6ee;border-radius:8px;display:flex;align-items:center;justify-content:center;padding:8px}.geo-pv svg{max-width:100%;max-height:100%}
       .geo-info{border-collapse:collapse;font-size:12px;width:100%}.geo-info th{text-align:left;color:#6b7280;font-weight:600;padding:3px 10px 3px 0;vertical-align:top;white-space:nowrap}.geo-info td{padding:3px 0;word-break:break-all}.geo-info code{font:11px Consolas,monospace;color:#5b21b6}
       .geo-ck{font-size:12px;color:#374151;margin:0;padding-left:16px}.geo-ck .ok::marker{content:'✓ ';color:#059669}.geo-ck .warn::marker{content:'! ';color:#d97706}
       .geo .btn{height:28px;padding:0 10px;border:1px solid #cbd2e1;border-radius:6px;background:#fff;cursor:pointer;font:13px system-ui}.geo .btn:hover{border-color:#7c3aed}.geo .pri{background:#7c3aed;color:#fff;border-color:#7c3aed}
       .geo select,.geo input[type=text]{height:28px;border:1px solid #cbd2e1;border-radius:6px;padding:0 6px;font:13px system-ui}.geo-tip{font-size:12px;color:#6b7280}`);
-    const tabs = E('div', { class: 'geo-tabs', role: 'tablist' }), fam = E('select', { title: 'The kind of shape (each is made from a formula)' }), sliders = E('div', { style: 'display:flex;flex-direction:column;gap:5px' });
+    const tabs = E('div', { class: 'geo-tabs', role: 'tablist' }), fam = E('select', { title: 'The kind of shape (each is made from a formula)' }), sliders = E('div', { style: 'display:flex;flex-direction:column;gap:1px' });
     const col = E('input', { type: 'color', title: 'Colour (the three pieces share it, so they match)' }), fill = E('label', { title: 'Filled shapes instead of outlines (where the shape allows it)', style: 'display:flex;gap:4px;align-items:center' }, E('input', { type: 'checkbox' }), 'Filled');
     const name = E('input', { type: 'text', title: 'Its name', style: 'flex:1' }), tip = E('div', { class: 'geo-tip' });
     // ONE ART: the item everything can be made from (strip: From one art; corner: Ornament 4; centre piece: From one art)
@@ -431,7 +433,11 @@
     const tabB = {}; ['seg', 'corner', 'design', 'deco'].forEach((k) => { tabB[k] = E('button', { type: 'button', role: 'tab', title: { seg: 'A strip: one repeat unit, laid along the border', corner: 'The corner that matches the strip: its rails turned round the bend', design: 'A centre piece or accent (spots, the bend of a corner, the middle)', deco: 'Decorations: snowflakes, trees, wreaths, baubles, candy canes… in colour, black and white or one ink' }[k], onclick: () => { cur = k; edited = null; build(); } }, NICE[k]); tabs.append(tabB[k]); });
     const g = () => G[cur];
     // the shape's layers (top first, like the Layers panel): each on/off and its own colour
-    const partsBox = E('div', { style: 'border:1px solid #e3e6ee;border-radius:6px;padding:6px 8px;display:flex;flex-direction:column;gap:3px' });
+    const partsBox = E('div', { style: 'display:flex;flex-direction:column;gap:1px' });
+    // a section that folds open and shut; which ones are open is kept in this browser
+    const FOLD_KEY = 'abdcraft-geo-folds', folds = (() => { try { return JSON.parse(localStorage.getItem(FOLD_KEY)) || {}; } catch (e) { return {}; } })();
+    function fold(id, label, body) { const d = E('details', { class: 'geo-fold', open: folds[id] !== false || null }, E('summary', { title: 'Click to fold or unfold ' + label.toLowerCase() }, label), body);
+      d.addEventListener('toggle', () => { folds[id] = d.open; try { localStorage.setItem(FOLD_KEY, JSON.stringify(folds)); } catch (e) {} }); return d; }
     function partsUi() { const SH = cur === 'deco' && SHAPES[g().fam]; partsBox.style.display = SH ? 'flex' : 'none'; if (!SH) { partsBox.replaceChildren(); return; }
       const gg = g(), colourOn = (gg.mode || 'colour') === 'colour';
       const rows = SH.parts.slice().reverse().map((p) => { const on = E('input', { type: 'checkbox', title: 'Show or hide this layer' }); on.checked = !partOff(gg, p);
@@ -440,7 +446,7 @@
         c.oninput = () => { gg.pc = { ...(gg.pc || {}), [p.id]: c.value }; edited = null; paint(); };
         return E('label', { title: p.tip, style: 'display:flex;align-items:center;gap:6px;cursor:pointer' }, on, c, E('span', {}, p.l)); });
       const rs = E('button', { type: 'button', class: 'geo-mini', title: 'All layers back to the shape’s own colours, all shown', onclick: () => { delete gg.pc; delete gg.off; delete gg.colSet; edited = null; build(); } }, '↺');
-      partsBox.replaceChildren(E('div', { style: 'display:flex;align-items:center;gap:6px;font-weight:600;font-size:12px', title: 'The shape is stacked from these layers: the bottom one is drawn first' }, E('span', { style: 'flex:1' }, 'Layers (top first)'), rs), ...rows); }
+      partsBox.replaceChildren(E('div', { style: 'display:flex;align-items:center;gap:6px;font-size:11.5px;color:#6b7280', title: 'The shape is stacked from these layers: the bottom one is drawn first' }, E('span', { style: 'flex:1' }, 'Top layer first'), rs), ...rows); }
     function build() {
       Object.entries(tabB).forEach(([k, b]) => { b.classList.toggle('on', k === cur); b.setAttribute('aria-selected', k === cur); });
       { const opt = ([k, f]) => E('option', { value: k, title: f.tip }, f.l), all = Object.entries(FAM[cur]), grps = [...new Set(all.map(([, f]) => f.grp).filter(Boolean))];   // the shapes first, then each group (Pictures: Holidays…)
@@ -563,7 +569,7 @@
     const bg = E('div', { class: 'geo-bg' }), win = E('div', { class: 'geo', role: 'dialog', 'aria-label': 'Shape maker' });
     win.append(E('div', { class: 'geo-h' }, E('b', {}, 'Shape maker'), E('span', { class: 'geo-tip' }, 'border art from formulas: a strip, its matching corner and a centre piece'), E('span', { style: 'flex:1' }),
       E('button', { class: 'btn', type: 'button', title: 'Close (Esc); what you made is kept for next time', onclick: () => close() }, 'Close')),
-      E('div', { class: 'geo-b' }, E('div', { class: 'geo-l' }, tabs, srcRow, E('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, fam, col, fill, modeSel, lookSel), tip, sliders, partsBox, E('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, tenB, surprise, reset), E('div', { style: 'display:flex;gap:6px;align-items:center' }, 'Name', name)),
+      E('div', { class: 'geo-b' }, E('div', { class: 'geo-l' }, tabs, srcRow, E('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, fam, col, fill, modeSel, lookSel), E('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, tenB, surprise, reset), E('div', { style: 'display:flex;gap:6px;align-items:center' }, 'Name', name), tip, fold('layers', 'Layers and colours', partsBox), fold('sliders', 'Settings', sliders)),
         E('div', { class: 'geo-r' }, E('div', { class: 'geo-acts', style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end' }, say, bEd, bKept, bPic, bAll, E('button', { class: 'btn', type: 'button', title: 'The maths of this one, step by step: recipe → SHA-256 → seed number → random numbers → choices → layers → SVG → Art ID; change any number and see it, sweep a slider, edit the rules and ranges', onclick: () => { if (cur === 'deco' && window.ABD_maths) ABD_maths.open({ kind: 'deco', ...JSON.parse(JSON.stringify(g())) }); } }, '🔬 Maths'), ...(opts.update ? [E('button', { class: 'btn pri', type: 'button', title: 'Put the change back into the piece you opened (it keeps its name and place)', onclick: async () => { const d = await defNow(); opts.update(d); say.textContent = '✓ Updated.'; } }, '✓ Update it')] : []), bSet), big, pvTabs, small, ck)));   // the actions on top, where the eye starts
     const key = (e) => { if (e.key === 'Escape' && !document.querySelector('.vx-bg, .abd-vx')) { e.stopPropagation(); const ip = win.querySelector('.geo-ideas'); if (ip) { ip.remove(); return; } close(); } };
     bg.append(st, win); bg.onclick = (e) => { if (e.target === bg) close(); }; addEventListener('keydown', key, true); document.body.append(bg);

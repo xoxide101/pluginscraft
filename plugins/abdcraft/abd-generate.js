@@ -12,7 +12,9 @@
   // these; one with the same id replaces the built-in one, { "id": "xmas", "hide": true } hides it.
   const SECTIONS0 = [
     { id: 'xmas', name: 'Christmas & winter', subjects: { 'Trees & snow': ['tree', 'snow', 'crystal', 'wreath'], Ornaments: ['bauble', 'cane', 'star', 'bell', 'holly', 'gift'], Sweets: ['ribbon', 'wrapped'], Pictures: ['pictures:December', 'picture:snowman', 'picture:gingerbread'] } },
-    { id: 'nature', name: 'Plants & flowers', subjects: { Flowers: ['flower', 'rose', 'peony', 'daisy', 'sunflower', 'lily', 'dahlia', 'poppy', 'hibiscus', 'gerbera', 'cosmos', 'anemone', 'sakura', 'marigold', 'zinnia', 'aster', 'mum', 'lotus', 'camellia', 'clematis', 'tulip'], Trees: ['leafy', 'canopy', 'shrub', 'conifer', 'palm'], Leaves: ['leaf1'], Pictures: ['pictures:Nature'] } },
+    { id: 'occasions', name: 'Occasions', subjects: { Christmas: ['wreath-noel', 'wreath', 'poinsettia'], Easter: ['wreath-easter', 'egg', 'tulip', 'daisy'], Wedding: ['wreath-wedding', 'rose', 'peony'],
+      'Sympathy (funeral, wake)': ['wreath-sympathy', 'mum', 'camellia'], Autumn: ['wreath-autumn', 'sunflower', 'dahlia', 'leaf1'], Spring: ['wreath-spring', 'sakura', 'cosmos'], 'Valentine’s': ['wreath-love', 'rose', 'camellia'] } },
+    { id: 'nature', name: 'Plants & flowers', subjects: { Flowers: ['flower', 'rose', 'peony', 'daisy', 'sunflower', 'lily', 'dahlia', 'poppy', 'hibiscus', 'gerbera', 'cosmos', 'anemone', 'sakura', 'marigold', 'zinnia', 'aster', 'mum', 'lotus', 'camellia', 'clematis', 'tulip', 'poinsettia'], Trees: ['leafy', 'canopy', 'shrub', 'conifer', 'palm'], Leaves: ['leaf1'], Pictures: ['pictures:Nature'] } },
     { id: 'pictures', name: 'Pictures', subjects: '@pictures' },   // one subject per picture group
     { id: 'more', name: 'More shapes', subjects: '@rest' },         // every shape family no other section has
   ];
@@ -92,7 +94,9 @@
     E('label', { title: 'The seed number a batch starts from (each next one counts up: 1234, 1235…). Empty: a new random start each time. The start is written on every item and on the sheet, so a batch can be made again' }, 'Seed',
       E('input', { type: 'text', inputmode: 'numeric', 'aria-label': 'Start seed', 'data-opt': 'start', placeholder: '🎲 random', value: OPT.start, style: 'width:78px;font:12px system-ui', onchange: (e) => { OPT.start = e.target.value.replace(/\D/g, ''); e.target.value = OPT.start; keepOpt(); syncOpt(); } })),
     E('label', { title: 'The style in colour' }, 'Style', E('select', { title: 'Style in colour. Flat: plain colours. Inked: the black and white line art, coloured in. Shaded: inked, with light, shading and highlights. Realistic: light, highlights and a shadow, no ink lines', 'aria-label': 'Style', 'data-opt': 'style', style: 'font:11.5px system-ui;margin-top:1px', onchange: (e) => { OPT.style = e.target.value; keepOpt(); syncOpt(); boxes.forEach((f) => f()); } },
-      ...[['flat', 'Flat'], ['inked', 'Inked'], ['shaded', 'Shaded'], ['real', 'Realistic']].map(([v, l]) => E('option', { value: v, selected: OPT.style === v }, l))))));
+      ...[['flat', 'Flat'], ['inked', 'Inked'], ['shaded', 'Shaded'], ['real', 'Realistic']].map(([v, l]) => E('option', { value: v, selected: OPT.style === v }, l)))),
+    E('label', { title: 'How pictures are made: on their own (plain), or with a backing (sticker, coin, tile, seal, tag, starburst), as a wheel (others round it), or mixed by the seed' }, 'Pictures', E('select', { 'aria-label': 'Pictures as', 'data-opt': 'picAs', style: 'font:11.5px system-ui;margin-top:1px', onchange: (e) => { OPT.picAs = e.target.value; keepOpt(); syncOpt(); } },
+      ...PIC_AS.map(([v, l]) => E('option', { value: v, selected: (OPT.picAs || 'plain') === v }, l))))));
 
   // ---------------------------------------------------------------- kept: what you generate is kept by itself (set “Generated”) until you remove it
   const SET = 'generated', MAXK = 2000;
@@ -155,9 +159,15 @@
   const FIXED = ['w', 'edge', 'seed', 'wild'];
   const varyFor = (fam, seed) => { const v = {}; (ABD_geo.settingsOf ? ABD_geo.settingsOf('deco', fam) : []).forEach((s, j) => { const [k, , mn, , mx, , int] = s;
       if (FIXED.includes(k) || (int && mx - mn <= 6)) return; const d = Math.round((rndAt(seed * 31 + j * 7 + 3) * 2 - 1) * 30); if (d) v[k] = d; }); return v; };
+  // pictures: plain unless you choose a backing or a wheel (slider positions: Backing 0–7 and Layout 0–6 are whole steps of 100/7 and 100/6)
+  const PIC_AS = [['plain', 'Plain'], ['sticker', 'Sticker'], ['coin', 'Coin'], ['tile', 'Tile'], ['seal', 'Seal'], ['tag', 'Tag'], ['burst', 'Starburst'], ['wheel', 'Wheel'], ['any', 'Mixed (by the seed)']];
+  const BADGE_OF = { plain: 1, sticker: 4, coin: 2, tile: 3, seal: 6, tag: 7, burst: 5, wheel: 1 };
+  const picV = (seed) => { const as = OPT.picAs || 'plain', pb = (b) => Math.round(b / 7 * 100), pm = (m) => Math.round(m / 6 * 100);
+    if (as === 'any') return { badge: pb(1 + Math.floor(rndAt(seed * 13 + 5) * 7)), mix: pm(rndAt(seed * 17 + 9) < 0.7 ? 1 : 2 + Math.floor(rndAt(seed * 19 + 1) * 5)) };
+    return { badge: pb(BADGE_OF[as] || 1), mix: pm(as === 'wheel' ? 5 : 1) }; };
   async function makeMany(fam, n) {   // fam null: any shape or picture (Surprise me: half and half); a list: any of those
     const all = Object.keys(FAM()), shapes = all.filter((id) => !FAM()[id].pic), pics = all.filter((id) => FAM()[id].pic), list = Array.isArray(fam) ? fam : null, ids = shapes, made = [], start = OPT.start ? +OPT.start : 1 + Math.floor(Math.random() * 999999), batch = { start, n, fam: list ? (list.length === 1 ? list[0] : 'pictures') : fam || 'any', look: OPT.style, mode: look, made: new Date().toISOString() };
-    for (let i = 0; i < n; i++) { const f = list ? list[Math.floor(rndAt(start + i) * list.length)] : fam || (pics.length && rndAt(start * 3 + i) < 0.5 ? pics[Math.floor(rndAt(start + i * 7) * pics.length)] : ids[Math.floor(rndAt(start + i) * ids.length)]), g = { kind: 'deco', fam: f, seed: start + i, v: { ...varyFor(f, start + i), wild: 30 }, col: '#1d2330', mode: look, look: OPT.style };
+    for (let i = 0; i < n; i++) { const f = list ? list[Math.floor(rndAt(start + i) * list.length)] : fam || (pics.length && rndAt(start * 3 + i) < 0.5 ? pics[Math.floor(rndAt(start + i * 7) * pics.length)] : ids[Math.floor(rndAt(start + i) * ids.length)]), g = { kind: 'deco', fam: f, seed: start + i, v: { ...varyFor(f, start + i), ...(FAM()[f] && FAM()[f].pic ? picV(start + i) : {}), wild: 30 }, col: '#1d2330', mode: look, look: OPT.style };
       let a; try { a = ABD_geo.make(g); } catch (e) { continue; }
       const k = { id: 'k' + Date.now().toString(36) + i.toString(36), n: '', cat: 'design', vb: a.vb, box: a.vb, css: a.css || '', body: a.body, gen: g, sig: sig(g), t: Date.now(), batch }; made.push(k);
       if (i % 10 === 9) { say(`Making ${i + 1} of ${n}…`, 0); await new Promise((r) => setTimeout(r)); } }
