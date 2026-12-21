@@ -13,7 +13,8 @@
   const SECTIONS0 = [
     { id: 'xmas', name: 'Christmas & winter', subjects: { 'Trees & snow': ['tree', 'snow', 'crystal', 'wreath'], Ornaments: ['bauble', 'cane', 'star', 'bell', 'holly', 'gift'], Sweets: ['ribbon', 'wrapped'], Pictures: ['pictures:December', 'picture:snowman', 'picture:gingerbread'] } },
     { id: 'occasions', name: 'Occasions', subjects: { Christmas: ['wreath-noel', 'wreath', 'poinsettia'], Easter: ['wreath-easter', 'egg', 'tulip', 'daisy'], Wedding: ['wreath-wedding', 'rose', 'peony'],
-      'Sympathy (funeral, wake)': ['wreath-sympathy', 'mum', 'camellia'], Autumn: ['wreath-autumn', 'sunflower', 'dahlia', 'leaf1'], Spring: ['wreath-spring', 'sakura', 'cosmos'], 'Valentine’s': ['wreath-love', 'rose', 'camellia'] } },
+      'Sympathy (funeral, wake)': ['wreath-sympathy', 'mum', 'camellia'], Autumn: ['wreath-autumn', 'sunflower', 'dahlia', 'leaf1'], Spring: ['wreath-spring', 'sakura', 'cosmos'], 'Valentine’s': ['wreath-love', 'heart-st', 'hands', 'rose', 'camellia'] } },
+    { id: 'styles', name: 'Styles (fills and layouts)', subjects: { Hearts: ['heart-st', 'hands'], Stars: ['star-st'], Circles: ['round-st'], Clouds: ['cloud-st'] } },
     { id: 'nature', name: 'Plants & flowers', subjects: { Flowers: ['flower', 'rose', 'peony', 'daisy', 'sunflower', 'lily', 'dahlia', 'poppy', 'hibiscus', 'gerbera', 'cosmos', 'anemone', 'sakura', 'marigold', 'zinnia', 'aster', 'mum', 'lotus', 'camellia', 'clematis', 'tulip', 'poinsettia'], Trees: ['leafy', 'canopy', 'shrub', 'conifer', 'palm'], Leaves: ['leaf1'], Pictures: ['pictures:Nature'] } },
     { id: 'pictures', name: 'Pictures', subjects: '@pictures' },   // one subject per picture group
     { id: 'more', name: 'More shapes', subjects: '@rest' },         // every shape family no other section has

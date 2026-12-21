@@ -150,6 +150,14 @@ or your ranges/rules changed since).
 - **Peppermint swirl**: wedge *i* spans angles `2πi/n … 2π(i+1)/n`, turned by `twist × radius ÷ R` as it goes out.
 - **Slider values**: straight lines through min, normal and max (step 3).
 
+## Fill styles and layouts (abd-shapes-fills.js)
+
+Heart, star, circle and cloud (Styles section) are one outline × a **fill style** (glossy, scribble, patchwork, stripes,
+paint strokes, watercolour, sketch, polka dots, chevrons) × a **layout** (one, pair, cluster, row, garland, balloons) ×
+a **colour scheme**. Layout by the seed: one with chance 0.35, else one of the other 5 evenly. In clusters, garlands and
+balloons each shape takes another fill with chance 0.6 (Mixed fills). Any shape can use the fills: `ABD_fills.paint(x, outline, size, fill, colours, random, id)`;
+a new outline is one `ABD_fills.addStyled(id, (s) => pathData, name, tip)` line.
+
 ## Sections and subjects
 
 Generate › Sections: a **section** holds **subjects**; a subject is a list of entries:
