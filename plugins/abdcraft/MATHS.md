@@ -69,6 +69,17 @@ r  = s ÷ 2147483647            (0 < r < 1)
 The **base** stream (the shape’s overall choices) starts at the seed. Layer *i* (1, 2, …) has its own stream that
 starts at `seed + 101 × i`, so changing one layer never moves another.
 
+**The scrambled stream.** Each Park–Miller step is a multiplication, so the numbers drawn from nearby seeds stay
+in step (seed and seed + 5 give nearly the same r, however many steps you skip). Shapes that make big choices first
+(the flowers’ colourway, petal shape, counts) draw them from a second stream that starts at a hash of the seed:
+
+```
+h = seed;  h = (h xor (h >> 16)) × 0x45d9f3b;  h = (h xor (h >> 16)) × 0x45d9f3b;  h = h xor (h >> 16)
+scrambled stream starts at  h mod 2147483646 + 1
+```
+
+The Maths window lists those draws as “scrambled”.
+
 Randomness (`wild`, 0–100) scales the small wobbles: `jitter = (2r − 1) × wild ÷ 100 × k`.
 
 ## 6. The choices
@@ -103,6 +114,19 @@ The picture rules (`RULES0` in `abd-picvary.js`) can be edited in the Maths wind
 | `mateHueStep` | 60 120 | hue turn (degrees) between copies of itself |
 | `ombre` | 50 160 | how far the ombre colour turns |
 | `tilt` | 12 | how far the others in a mix may tilt (degrees) |
+
+**Flowers** (21 kinds in Plants & flowers › Flowers) have two extra sliders:
+
+- **Colours**: 0 = the scrambled stream picks one of that kind’s real colourways (`1 + ⌊r × count⌋`); 1, 2, … picks one by hand.
+  A part colour you set yourself still wins.
+- **Variety** (normal 60 → V = 0.6): every slider you left at 0 is moved by the seed:
+  `value = normal × (1 + (2r − 1) × spread × V) + (2r − 1) × shift × V`, kept inside min … max.
+  Petals ±35 %, rings ±30 %, petal width ±25 %, ruffle/cup/stagger ±30, centre ±25 %, leaves ±3, size ±6 %.
+  With chance `0.35 × V` the petal shape becomes the kind’s other shape (a cactus dahlia, a spider chrysanthemum…).
+  Variety 0 = always the plain preset.
+
+The lists live in `abd-shapes-plants.js`: `BCOL` (colourways: name, outer, inner, centre, stamens) and `BALT` (other shapes).
+A new kind is one `addBloom(id, name, tip, colours, preset)` line plus a `BCOL` entry.
 
 Other shapes write their own choices into the trace with `x.note(name, value, why)`; the sweets do (folds,
 stripes, kind, swirl…).

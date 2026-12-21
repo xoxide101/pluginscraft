@@ -28,6 +28,16 @@
     + x.F(poly([[cx - s * 0.1, cy], [cx - s * 0.6, cy + s * 1.5], [cx - s * 0.3, cy + s * 1.35], [cx - s * 0.15, cy + s * 1.6]], true), c) + x.F(poly([[cx + s * 0.1, cy], [cx + s * 0.6, cy + s * 1.5], [cx + s * 0.3, cy + s * 1.35], [cx + s * 0.15, cy + s * 1.6]], true), c) + x.D(cx, cy, s * 0.28, c);
   const list = (c) => [].concat(c);
 
+  // garden colourways for the flower: [name, outer petals, inner petals, centre, seeds]
+  const FCOL = [['pink', '#e8457a', '#f7a8c4', '#f2b705', '#7a4a10'], ['red', '#d32f2f', '#ff8a80', '#ffd54f', '#5d2a0a'], ['yellow', '#fbc02d', '#fff59d', '#e65100', '#4e2a00'],
+    ['purple', '#7e57c2', '#d1c4e9', '#ffeb3b', '#5d3a00'], ['blue', '#3f7be0', '#a9c7ff', '#fff176', '#3e2723'], ['white', '#fafafa', '#eeeeee', '#fbc02d', '#8d5a00'],
+    ['orange', '#fb8c00', '#ffcc80', '#6d4c41', '#2e1806'], ['lilac', '#c39bd3', '#f3e5f5', '#f9a825', '#6d4c41'], ['coral', '#ff7061', '#ffc1b8', '#ffe082', '#7a4a10']];
+  // leaf outlines along +x, length Lg, half-width W: 1 plain, 2 toothed, 3 long, 4 round, 5 lobed
+  function leafShape(k, Lg, W) { if (k === 3) return leafD(Lg * 1.1, W * 0.55); if (k === 4) return `M0 0C${P(Lg * 0.05, -W * 1.7)} ${P(Lg, -W * 1.5)} ${P(Lg, 0)}C${P(Lg, W * 1.5)} ${P(Lg * 0.05, W * 1.7)} 0 0Z`;
+    if (k === 2 || k === 5) { const A = [], B = [], n = k === 2 ? 14 : 40; for (let i = 0; i <= n; i++) { const t = i / n, base = W * 1.05 * Math.pow(Math.sin(Math.PI * Math.min(t, 0.999)), 0.8),
+        hw = k === 2 ? base * (i % 2 ? 0.8 : 1.08) : base * (0.7 + 0.35 * Math.abs(Math.cos(t * Math.PI * 3.5))); A.push([Lg * t, -hw]); B.push([Lg * t, hw]); } return poly([...A, ...B.reverse()], true); }
+    return leafD(Lg, W); }
+
   // ================================================================ FLOWER: stem → leaves → outer petals → petal lines → inner petals → centre → seeds
   function petalD(shape, Lg, W) {
     if (shape === 4) { const A = [], B = []; for (let i = 0; i <= 28; i++) { const t = i / 28, hw = W * Math.pow(Math.sin(Math.PI * t), 0.7) * (1 + 0.14 * Math.sin(t * Math.PI * 9)); A.push([Lg * t, -hw]); B.push([Lg * t, hw]); } return poly([...A, ...B.reverse()], true); }
@@ -40,15 +50,23 @@
     s: [['petals', 'Petals', 3, 8, 18, 'Petals in each ring', 1], ['shape', 'Petal shape', 0, 0, 4, 'Round, pointed, heart (notched), thin (daisy), frilled', 1], ['size', 'Flower size', 30, 52, 72, 'How big the flower head is'],
       ['wide', 'Petal width', 20, 60, 100, 'How wide the petals are'], ['inner', 'Inner ring', 0, 60, 90, 'Inner petals, in % of the outer (0 = none)'], ['core', 'Centre', 0, 14, 30, 'The centre’s size'],
       ['seeds', 'Seeds', 0, 24, 80, 'Seeds in the centre (a sunflower spiral)', 1], ['turn', 'Turn', -45, 0, 45, 'Turn the petals'], ['stem', 'Stem', 0, 1, 1, 'A stem (0: just the flower head)', 1],
-      ['bend', 'Stem bend', -40, 12, 40, 'How much the stem curves'], ['leaves', 'Leaves', 0, 2, 6, 'Leaves on the stem', 1], ['leaf', 'Leaf size', 20, 34, 50, 'How long the leaves are']],
-    base(o, x) { const st = o.stem >= 1, R = o.size * (st ? 0.85 : 1.3), hx = st ? 100 + o.bend * 0.4 : 100, hy = st ? 74 : 100, k = R / 44, wf = o.shape === 3 ? 0.32 : 1;
+      ['bend', 'Stem bend', -40, 12, 40, 'How much the stem curves'], ['leaves', 'Leaves', 0, 2, 6, 'Leaves on the stem', 1], ['leaf', 'Leaf size', 20, 34, 50, 'How long the leaves are'],
+      ['hue', 'Colours', 0, 0, FCOL.length, '0 = by the seed; 1–' + FCOL.length + ': ' + FCOL.map((c) => c[0]).join(', '), 1], ['lshape', 'Leaf shape', 0, 0, 5, '0 = by the seed; 1 plain, 2 toothed, 3 long, 4 round, 5 lobed', 1],
+      ['vary', 'Variety', 0, 60, 100, 'How far the seed may change the petal shape and count, inner ring, leaves and stem bend (only the sliders you left at 0)']],
+    base(o0, x) { const V = (o0.vary || 0) / 100, p0 = x.pos || {}, cw = FCOL[Math.min(FCOL.length, o0.hue || 1 + Math.floor(x.rs() * FCOL.length)) - 1];
+      x.note('colours', cw[0], o0.hue ? 'slider' : 'slider 0 → by the seed: 1 + ⌊r × ' + FCOL.length + '⌋');
+      const o = { ...o0 }; if (!p0.shape && V) { o.shape = Math.floor(x.rs() * 5); x.note('shape', o.shape, 'slider 0 → by the seed: ⌊r × 5⌋ (round, pointed, heart, thin, frilled)'); }
+      const nv = (k, add, int, lo, hi) => { if (p0[k] || !V) return; const r = x.rs(); o[k] = Math.max(lo, Math.min(hi, (int ? Math.round : (q) => q)(o0[k] + (2 * r - 1) * add * V))); x.note(k, o[k], o0[k] + ' + (2r − 1) × ' + add + ' × ' + V + ', r = ' + r.toFixed(4)); };
+      nv('petals', 5, 1, 3, 18); nv('inner', 40, 0, 0, 90); nv('leaves', 2.5, 1, 0, 6); nv('bend', 25, 0, -40, 40); nv('wide', 25, 0, 20, 100); nv('core', 6, 0, 0, 30);
+      o.lshape = o0.lshape || 1 + Math.floor(x.rs() * 5); x.note('leaf shape', o.lshape, o0.lshape ? 'slider' : 'slider 0 → by the seed: 1 + ⌊r × 5⌋'); x.o = o;
+      const st = o.stem >= 1, R = o.size * (st ? 0.85 : 1.3), hx = st ? 100 + o.bend * 0.4 : 100, hy = st ? 74 : 100, k = R / 44, wf = o.shape === 3 ? 0.32 : 1;
       const ring = (len, off) => Array.from({ length: o.petals }, (_, i) => { const ln = len * (1 + x.j(0.18)); return { a: -90 + o.turn + off + i * 360 / o.petals + x.j(360 / o.petals * 0.25), len: ln, wd: ln * o.wide / 100 * 0.5 * wf * (1 + x.j(0.15)) }; });
-      return { st, R, hx, hy, k, stem: st ? quad([100, 195], [100 + o.bend * 1.2, 140], [hx, hy]) : [], outer: ring(R, 0), inner: o.inner > 1 ? ring(R * o.inner / 100, 180 / o.petals) : [], cr: o.core * R / 52 }; },
+      return { pal: { outer: cw[1], veins: dk(cw[1]), inner: cw[2], core: cw[3], seeds: cw[4] }, st, R, hx, hy, k, stem: st ? quad([100, 195], [100 + o.bend * 1.2, 140], [hx, hy]) : [], outer: ring(R, 0), inner: o.inner > 1 ? ring(R * o.inner / 100, 180 / o.petals) : [], cr: o.core * R / 52 }; },
     parts: [
       { id: 'stem', l: 'Stem', tip: 'The stem (the bottom layer)', draw: (x, c) => (x.geo.st ? x.F(ribbon(x.geo.stem, 8 * x.geo.k, 4.5 * x.geo.k), c) : '') },
       { id: 'leaves', l: 'Leaves', tip: 'Leaves on the stem', draw: (x, c) => { const g = x.geo, o = x.o; if (!g.st) return ''; let s = '';
         for (let i = 0; i < o.leaves; i++) { const t = 0.12 + 0.6 * (i + 0.5) / o.leaves, p = g.stem[Math.round(t * (g.stem.length - 1))], side = i % 2 ? 1 : -1, Lg = o.leaf * g.k * 1.2 * (1 + x.j(0.2));
-          s += at(p[0], p[1], (side > 0 ? -30 : -150) + x.j(20), x.F(leafD(Lg, Lg * 0.3), c) + x.L2(`M3 0L${r2(Lg * 0.85)} 0`, dk(c), x.w * 0.5)); } return s; } },
+          s += at(p[0], p[1], (side > 0 ? -30 : -150) + x.j(20), x.F(leafShape(o.lshape, Lg, Lg * 0.3), c) + x.L2(`M3 0L${r2(Lg * 0.85)} 0`, dk(c), x.w * 0.5)); } return s; } },
       { id: 'outer', l: 'Outer petals', tip: 'The back ring of petals', draw: (x, c) => x.geo.outer.map((p) => at(x.geo.hx, x.geo.hy, p.a, x.F(petalD(x.o.shape, p.len, p.wd), c))).join('') },
       { id: 'veins', l: 'Petal lines', tip: 'A line down each outer petal', draw: (x, c) => x.geo.outer.map((p) => at(x.geo.hx, x.geo.hy, p.a, x.L2(`M${r2(p.len * 0.2)} 0L${r2(p.len * 0.78)} 0`, c, x.w * 0.5))).join('') },
       { id: 'inner', l: 'Inner petals', tip: 'The front ring of petals', draw: (x, c) => x.geo.inner.map((p) => at(x.geo.hx, x.geo.hy, p.a, x.F(petalD(x.o.shape, p.len, p.wd), c))).join('') },

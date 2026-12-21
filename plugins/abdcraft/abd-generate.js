@@ -12,7 +12,7 @@
   // these; one with the same id replaces the built-in one, { "id": "xmas", "hide": true } hides it.
   const SECTIONS0 = [
     { id: 'xmas', name: 'Christmas & winter', subjects: { 'Trees & snow': ['tree', 'snow', 'crystal', 'wreath'], Ornaments: ['bauble', 'cane', 'star', 'bell', 'holly', 'gift'], Sweets: ['ribbon', 'wrapped'], Pictures: ['pictures:December', 'picture:snowman', 'picture:gingerbread'] } },
-    { id: 'nature', name: 'Plants & flowers', subjects: { Flowers: ['flower', 'rose', 'peony', 'daisy', 'sunflower', 'lily', 'dahlia', 'poppy', 'hibiscus'], Trees: ['leafy', 'canopy', 'shrub', 'conifer', 'palm'], Leaves: ['leaf1'], Pictures: ['pictures:Nature'] } },
+    { id: 'nature', name: 'Plants & flowers', subjects: { Flowers: ['flower', 'rose', 'peony', 'daisy', 'sunflower', 'lily', 'dahlia', 'poppy', 'hibiscus', 'gerbera', 'cosmos', 'anemone', 'sakura', 'marigold', 'zinnia', 'aster', 'mum', 'lotus', 'camellia', 'clematis', 'tulip'], Trees: ['leafy', 'canopy', 'shrub', 'conifer', 'palm'], Leaves: ['leaf1'], Pictures: ['pictures:Nature'] } },
     { id: 'pictures', name: 'Pictures', subjects: '@pictures' },   // one subject per picture group
     { id: 'more', name: 'More shapes', subjects: '@rest' },         // every shape family no other section has
   ];

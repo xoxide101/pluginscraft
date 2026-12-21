@@ -223,6 +223,8 @@
   // ---- shape plugins: a shape = construction geometry (base, hidden) + parts drawn bottom → top (stem, leaves, petals, centre…).
   // ABD_geo.addShape(id, { l, tip, s:[sliders], pal:{part:colour|[colours]|null}, mainPart, base(o, x), parts:[{ id, l, tip, draw(x, colour) }] })
   const SHAPES = {};
+  // an integer hash of the seed (two multiply-xorshift rounds): nearby seeds land far apart, so a shape’s first choices do not repeat every few seeds
+  const scramble = (n) => { let h = (Math.abs(Math.round(n)) % 4294967296) >>> 0; h = Math.imul(h ^ (h >>> 16), 0x45d9f3b); h = Math.imul(h ^ (h >>> 16), 0x45d9f3b); return ((h ^ (h >>> 16)) >>> 0) % 2147483646 + 1; };
   const colFor = (SH, g, id) => (g.pc || {})[id] || (id === SH.mainPart && g.colSet ? g.col : null) || SH.pal[id] || (g.colSet ? g.col : SH.pal[SH.mainPart]) || '#1d2330';
   const partOff = (g, p) => (g.off && p.id in g.off ? !!g.off[p.id] : !!p.off);   // a part can start hidden (off: true) until ticked
   // your own slider ranges (the Maths window): { family or plugin key: { slider: [min, normal, max] } }, kept in this browser
@@ -269,12 +271,14 @@
     let b = '';
     const SH = SHAPES[g.fam];
     if (SH) { const seed = ((g.seed || 0) * 100 + (o.seed || 1)) * 7919,   // g.seed: a batch’s seed number (any size), o.seed: the Mix slider on top of it
-       x = { o, w, mode, F, L, L2, F2, D, shine, colOf: (id) => colFor(SH, g, id), lib: LIB };
+       x = { o, w, mode, F, L, L2, F2, D, shine, lib: LIB, pos: g.v || {} };
+      // a colour you picked wins; then a colourway the shape chose (base may return geo.pal); then the shape’s own
+      x.colOf = (id) => (g.pc || {})[id] || (id === SH.mainPart && g.colSet ? g.col : null) || (x.geo && x.geo.pal && x.geo.pal[id]) || colFor(SH, g, id);
       // g.trace (an array): every random number drawn and every choice made is written into it (the Maths window shows them)
       const T = Array.isArray(g.trace) ? g.trace : null, tr = (r, where) => (T ? () => { const v = r(); if (T.length < 4000) T.push({ t: 'r', where, v }); return v; } : r);
       x.note = T ? (name, val, why) => T.push({ t: 'c', name, val, why }) : () => {};
       if (T) T.push({ t: 'seed', batch: g.seed || 0, mix: o.seed || 1, seed, s0: (Math.abs(Math.round(seed)) % 2147483646) + 1 });
-      x.r = tr(rnd(seed), 'base'); x.j = (k = 1) => (x.r() * 2 - 1) * (o.wild || 0) / 100 * k; x.uid = uid; x.geo = SH.base ? SH.base(o, x) : {};
+      x.r = tr(rnd(seed), 'base'); x.rs = tr(rnd(scramble(seed)), 'scrambled'); x.j = (k = 1) => (x.r() * 2 - 1) * (o.wild || 0) / 100 * k; x.uid = uid; x.geo = SH.base ? SH.base(o, x) : {};
       const lit = look === 'shaded' || look === 'real' ? ` filter="url(#${uid}L)"` : '';
       SH.parts.forEach((p, i) => { if (partOff(g, p) || (p.colourOnly && mode !== 'colour')) { if (T) T.push({ t: 'part', id: p.id, l: p.l, off: true }); return; } x.r = tr(rnd(seed + 101 * (i + 1)), p.id); x.uid = uid + p.id; const s = p.draw(x, x.colOf(p.id)); if (T) T.push({ t: 'part', id: p.id, l: p.l, seed: seed + 101 * (i + 1), bytes: (s || '').length, colour: x.colOf(p.id) }); if (s) b += `<g data-part="${p.id}"${p.colourOnly ? '' : lit}>${s}</g>`; });
       return lit ? lightDefs(uid, look) + (look === 'real' ? `<g filter="url(#${uid}S)">${b}</g>` : b) : b; }

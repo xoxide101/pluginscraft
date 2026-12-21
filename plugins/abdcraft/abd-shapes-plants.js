@@ -60,7 +60,7 @@
     ['shape', 'Petal shape', 0, d.shape, 5, 'Round, pointed, heart (notched), strap (daisy), frilled, rolled', 1], ['ruffle', 'Ruffle', 0, d.ruffle || 0, 100, 'Wavy petal edges'],
     ['cup', 'Cupped', 0, d.cup || 0, 100, 'Petal tips curl up (a light lip line)'], ['shade', 'Shading', 0, d.shade == null ? 60 : d.shade, 100, 'Darker towards the centre (colour)'],
     ['veins', 'Veins', 0, d.veins || 0, 100, 'Lines on the petals'], ['twist', 'Stagger', 0, d.twist == null ? 50 : d.twist, 100, 'How each ring turns against the one outside it'],
-    ['centre', 'Centre', 0, d.centre, 5, 'None, disc, seeds (sunflower), stamens, rose bud spiral, poppy pod', 1], ['crad', 'Centre size', 0, d.crad, 45, 'The centre’s size'],
+    ['centre', 'Centre', 0, d.centre, 6, 'None, disc, seeds (sunflower), stamens, rose bud spiral, poppy pod, domed florets (daisy)', 1], ['crad', 'Centre size', 0, d.crad, 45, 'The centre’s size'],
     ['leaves', 'Leaves', 0, d.leaves || 0, 8, 'Leaves showing behind', 1], ['leaf', 'Leaf size', 20, d.leaf || 45, 70, 'How far the leaves reach'], ['pad', 'Lily pad', 0, d.pad || 0, 1, 'A lily pad behind', 1]];
   function bloomBase(o, x) { const g = { R: o.size, rings: [], cr: o.crad * o.size / 90, spin: x.r() * TAU }; let r = o.size;
     for (let i = 0; i < o.rings; i++) { const n = Math.max(3, Math.round(o.petals * Math.pow(1 + o.grow / 100, i))), off = i * (o.twist / 100) * (360 / n) + x.j(10);
@@ -86,9 +86,13 @@
           s += x.F(`M${P(...p0)}A${r2(rk)} ${r2(rk)} 0 1 1 ${P(...p1)}A${r2(rk * 1.6)} ${r2(rk * 1.6)} 0 0 0 ${P(...p0)}Z`, col) + x.L2(`M${P(...pol(100, 100, rk * 0.9, a0 + 0.35))}A${r2(rk * 0.9)} ${r2(rk * 0.9)} 0 0 1 ${P(...pol(100, 100, rk * 0.9, a1 - 0.35))}`, tone(x, col, 0.45), x.w * 0.5); }
         return s + x.D(100, 100, cr * 0.12, tone(x, c, -0.4)); }
       if (k === 1) return x.D(100, 100, cr, c) + x.L2(circ(100, 100, cr * 0.72), tone(x, c, -0.3), x.w * 0.5);
+      if (k === 6) { const id = x.uid + 'd'; return x.D(100, 100, cr, c) + (x.mode === 'colour' ? `<defs><radialGradient id="${id}" cx=".4" cy=".38" r=".7"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".25"/></radialGradient></defs><circle cx="100" cy="100" r="${r2(cr)}" fill="url(#${id})"/>` : ''); }
+      if (k === 2) return x.D(100, 100, cr, c) + (x.mode === 'colour' ? `<circle cx="100" cy="100" r="${r2(cr * 0.88)}" fill="none" stroke="${tone(x, c, 0.22)}" stroke-width="${r2(cr * 0.2)}"/><circle cx="100" cy="100" r="${r2(cr * 0.42)}" fill="${tone(x, c, -0.25)}"/>` : '');
       return x.D(100, 100, k === 3 ? cr * 0.55 : k === 5 ? cr * 1.25 : cr, c); } },
     { id: 'detail', l: 'Seeds and stamens', tip: 'Seeds in a spiral, stamens, or the poppy’s pod', draw: (x, c) => { const g = x.geo, k = x.o.centre, cr = g.cr; if (!k || cr < 2) return ''; let d = '';
       if (k === 1) { const n = Math.round(cr * 1.2); for (let i = 0; i < n; i++) { const p = pol(100, 100, cr * 0.86, i * TAU / n); d += circ(p[0], p[1], cr * 0.06); } return x.F2(d, c); }
+      if (k === 6) { const n = Math.min(500, Math.round(cr * cr * 0.7)); for (let i = 0; i < n; i++) { const rr = cr * 0.9 * Math.sqrt((i + 0.5) / n), p = pol(100, 100, rr, i * 2.39996); d += circ(p[0], p[1], cr * 0.045); }
+        return x.mode === 'colour' ? `<path d="${d}" fill="${tone(x, c, 0)}" fill-opacity=".8"/>` : x.F2(d, c); }
       if (k === 2) { const n = Math.min(700, Math.round(cr * cr * 0.45)); for (let i = 0; i < n; i++) { const rr = cr * 0.93 * Math.sqrt((i + 0.5) / n), p = pol(100, 100, rr, i * 2.39996); d += circ(p[0], p[1], (0.55 + 0.6 * rr / cr) * cr * 0.045); } return x.F2(d, c); }
       if (k === 3 || k === 5) { const N = k === 5 ? 48 : 36; let f = ''; for (let i = 0; i < N; i++) { const a = i * 2.39996, e = k === 5 ? cr * (0.95 + 0.2 * x.r()) : cr * (0.55 + 0.9 * Math.sqrt((i + 1) / N)), p0 = pol(100, 100, cr * (k === 5 ? 0.5 : 0.3), a), p1 = pol(100, 100, e, a);
           f += `M${P(...p0)}L${P(...p1)}`; d += circ(p1[0], p1[1], k === 5 ? 1.1 : 1.4); }
@@ -97,24 +101,97 @@
         return s; }
       return ''; } },
   ];
-  const addBloom = (id, l, tip, pal, d) => ABD_geo.addShape(id, { l, tip, mainPart: 'outer', pal, s: BS(d), base: bloomBase, parts: BLOOM_PARTS });
+  // ---- variety: real colourways for each kind [name, outer, inner, centre?, stamens/seeds?] and the other petal shapes it may take
+  const BCOL = {
+    rose: [['red', '#d11a3a', '#8c0a22'], ['pink', '#f6a5c0', '#d23f7a', '#c2185b'], ['white', '#fbf8f3', '#eadfcd', '#dccbb0'], ['yellow', '#ffe07a', '#f4b400', '#e09a00'],
+      ['peach', '#ffc8a8', '#f08a5d', '#e0784e'], ['coral', '#ff8a78', '#d9463b', '#b83a30'], ['deep purple', '#a0559f', '#561a5a', '#45124a'], ['orange', '#ffa040', '#e0561b', '#c24a12'],
+      ['lavender', '#d7c2ec', '#9575cd', '#7e57c2'], ['two-tone', '#fff3c4', '#e8314f', '#c2183a']],
+    peony: [['coral', '#f08a7e', '#f9c4b4'], ['pink', '#f7a8c8', '#fde0ec'], ['white', '#fbf7f0', '#f3e7cf'], ['magenta', '#c2185b', '#f06292'], ['cream', '#fff3d6', '#ffe0a3'], ['blush', '#fde3e3', '#f4a3b0']],
+    daisy: [['white', '#ffffff', '#f4f4f4'], ['cream', '#fffbea', '#fff3cc'], ['pink-tipped', '#fde4ec', '#ffffff'], ['blush', '#f8c8d8', '#fde4ec'], ['golden marguerite', '#ffe45c', '#ffd21f', '#f29d00', '#b86b00']],
+    sunflower: [['golden', '#f7c600', '#e9a800'], ['lemon', '#fff06a', '#ffe14d'], ['orange', '#ff9d2e', '#f07800'], ['red bronze', '#b5401d', '#e0782a'], ['two-tone', '#f7c600', '#c0392b'], ['cream', '#fff5cc', '#ffe08a']],
+    lily: [['pink', '#f7d9e8', '#ec7fae'], ['white', '#ffffff', '#f3eef7'], ['yellow', '#fff3a8', '#ffd54f'], ['purple', '#e1bee7', '#9c27b0'], ['red', '#ffb3b3', '#d32f2f'], ['blue', '#d6e4ff', '#5c7cfa']],
+    dahlia: [['fire', '#d9412b', '#f6a33a'], ['purple', '#7b1fa2', '#ce93d8'], ['pink', '#f06292', '#f8bbd0'], ['yellow', '#fbc02d', '#fff59d'], ['white', '#f5f5f5', '#fffde7', '#e8c35a', '#a07a10'],
+      ['wine', '#7a0f2e', '#c2185b'], ['bicolour', '#ffffff', '#c2185b']],
+    poppy: [['red', '#e3261b', '#c81e14'], ['orange', '#ff7a1a', '#f05a00'], ['white', '#f7f4ef', '#e9e2d6'], ['pink', '#f48fb1', '#e05a8a'], ['purple', '#8e3a9c', '#6a1b7a'], ['yellow', '#ffd23f', '#f5b400', '#3b3b3b']],
+    hibiscus: [['red', '#e0283f', '#b0122a'], ['pink', '#f48fb1', '#d81b60', '#8c0f3a'], ['yellow', '#ffd740', '#ffab00', '#c62828'], ['orange', '#ff8a50', '#e64a19', '#8c1d0a'], ['white', '#fbfbf7', '#f0e6e6', '#b71c3c'], ['coral', '#ff7b6b', '#e8473a', '#7a0f1c']],
+  };
+  const BALT = { rose: [4], peony: [0], daisy: [0, 5], sunflower: [0], lily: [0, 2], dahlia: [1, 5], poppy: [4], hibiscus: [4, 2] };
+  const SHAPE_N = ['round', 'pointed', 'heart', 'strap', 'frilled', 'rolled'];
+  // the seed varies only what you left at 0: a slider you moved is never touched (x.pos = the slider positions)
+  function vary(o, x, V, list) { const o2 = { ...o }, p = x.pos || {};
+    list.forEach(([k, mul, add, int, lo, hi]) => { if (p[k] || !V) return; const r = x.rs(), v0 = o[k], v = Math.max(lo, Math.min(hi, (int ? Math.round : (q) => Math.round(q * 10) / 10)(v0 * (1 + (2 * r - 1) * mul * V) + (2 * r - 1) * add * V)));
+      o2[k] = v; x.note(k, v, `${v0} × (1 + (2r − 1) × ${mul} × ${V})${add ? ` + (2r − 1) × ${add} × ${V}` : ''}, r = ${r.toFixed(4)}`); });
+    return o2; }
+  function pickCol(o, x, cols) { let ci = o.hue; if (!ci) { const r = x.rs(); ci = 1 + Math.floor(r * cols.length); x.note('colours', `${ci} (${cols[ci - 1][0]})`, `slider 0 → by the seed: 1 + ⌊r × ${cols.length}⌋, r = ${r.toFixed(4)}`); }
+    else x.note('colours', `${ci} (${cols[Math.min(ci, cols.length) - 1][0]})`, 'slider'); return cols[Math.min(ci, cols.length) - 1]; }
+  const bloomVary = (id) => (o, x) => { const V = (o.vary || 0) / 100, cw = pickCol(o, x, BCOL[id]), pal = { outer: cw[1], inner: cw[2] }; if (cw[3]) pal.centre = cw[3]; if (cw[4]) pal.detail = cw[4];
+    const o2 = vary(o, x, V, [['petals', 0.35, 0, 1, 3, 40], ['rings', 0.3, 0, 1, 1, 10], ['wide', 0.25, 0, 0, 10, 160], ['ruffle', 0, 30, 0, 0, 100], ['cup', 0, 30, 0, 0, 100],
+      ['twist', 0, 30, 0, 0, 100], ['crad', 0.25, 0, 0, 0, 45], ['leaves', 0, 3, 1, 0, 8], ['size', 0.06, 0, 0, 40, 100]]);
+    if (!(x.pos || {}).shape && V) { const r = x.rs(); if (r < V * 0.35) { const alt = BALT[id], k = alt[Math.floor(r / (V * 0.35) * alt.length)]; o2.shape = k; x.note('shape', `${k} (${SHAPE_N[k]})`, `r = ${r.toFixed(4)} < ${(V * 0.35).toFixed(2)} → another petal shape`); }
+      else x.note('shape', `${o2.shape} (${SHAPE_N[o2.shape]})`, `r = ${r.toFixed(4)} ≥ ${(V * 0.35).toFixed(2)} → its own shape`); }
+    x.o = o2; const g = bloomBase(o2, x); g.pal = pal; return g; };
+  const addBloom = (id, l, tip, pal, d) => ABD_geo.addShape(id, { l, tip, mainPart: 'outer', pal, base: bloomVary(id), parts: BLOOM_PARTS,
+    s: [...BS(d), ['hue', 'Colours', 0, 0, BCOL[id].length, `0 = by the seed; 1–${BCOL[id].length}: ${BCOL[id].map((c) => c[0]).join(', ')}`, 1],
+      ['vary', 'Variety', 0, 60, 100, 'How far the seed may change the petals, rings, ruffle, cup, centre, leaves and petal shape (only the sliders you left at 0)']] });
   const LEAFG = '#2e7d32';
   addBloom('rose', 'Rose (from above)', 'Rings of round cupped petals round a tight spiral bud', { pad: '#3f8f3a', leaves: LEAFG, outer: '#d11a3a', inner: '#8c0a22', centre: '#9e0f2b', detail: '#f2c14e' },
     { rings: 6, petals: 5, size: 88, shrink: 80, wide: 105, shape: 0, ruffle: 8, cup: 75, shade: 70, twist: 62, centre: 4, crad: 22, leaves: 5, leaf: 40 });
   addBloom('peony', 'Peony (from above)', 'Many rings of ruffled petals with golden stamens in the middle', { pad: '#3f8f3a', leaves: '#2f7d32', outer: '#f08a7e', inner: '#f9c4b4', centre: '#f2c14e', detail: '#e8a317' },
     { rings: 7, petals: 9, grow: -8, size: 92, shrink: 84, wide: 95, shape: 4, ruffle: 55, cup: 60, shade: 55, twist: 50, centre: 3, crad: 14, leaves: 7, leaf: 48 });
-  addBloom('daisy', 'Daisy (from above)', 'One ring of strap petals round a big seed disc', { pad: '#3f8f3a', leaves: LEAFG, outer: '#ffffff', inner: '#f1f1f1', centre: '#f2b705', detail: '#b77d00' },
-    { rings: 1, petals: 26, size: 90, shrink: 90, wide: 24, shape: 3, cup: 15, shade: 35, centre: 2, crad: 22 });
+  addBloom('daisy', 'Daisy (from above)', 'Thin white petals with small gaps round a domed yellow centre', { pad: '#3f8f3a', leaves: LEAFG, outer: '#ffffff', inner: '#f4f4f4', centre: '#ffc61a', detail: '#e09a00' },
+    { rings: 2, petals: 24, grow: 0, size: 90, shrink: 93, wide: 16, shape: 3, cup: 0, shade: 22, twist: 50, centre: 6, crad: 19 });
   addBloom('sunflower', 'Sunflower (from above)', 'Two rings of pointed petals round a seed head in golden-angle spirals', { pad: '#3f8f3a', leaves: LEAFG, outer: '#f7c600', inner: '#e9a800', centre: '#6b4316', detail: '#2e1806' },
-    { rings: 2, petals: 22, size: 94, shrink: 93, wide: 42, shape: 1, ruffle: 10, cup: 20, shade: 50, twist: 50, centre: 2, crad: 42 });
+    { rings: 2, petals: 26, size: 94, shrink: 96, wide: 24, shape: 1, ruffle: 0, cup: 0, shade: 35, veins: 20, twist: 50, centre: 2, crad: 44, leaves: 12, leaf: 36 });
   addBloom('lily', 'Water lily (from above)', 'Pointed petals in rings on a lily pad', { pad: '#3f8f3a', leaves: LEAFG, outer: '#f7d9e8', inner: '#ec7fae', centre: '#f2c14e', detail: '#e8a317' },
     { rings: 4, petals: 8, size: 78, shrink: 80, wide: 42, shape: 1, cup: 55, shade: 45, twist: 50, centre: 3, crad: 12, pad: 1 });
-  addBloom('dahlia', 'Dahlia (from above)', 'Many tight rings of rolled petals', { pad: '#3f8f3a', leaves: LEAFG, outer: '#d9412b', inner: '#f6a33a', centre: '#c25a14', detail: '#7a2e05' },
-    { rings: 8, petals: 14, grow: 4, size: 92, shrink: 87, wide: 52, shape: 5, cup: 45, shade: 55, twist: 50, centre: 1, crad: 7 });
+  addBloom('dahlia', 'Dahlia (from above)', 'A ball of many tight rings of broad cupped petals (another petal shape by the seed: pointed or rolled cactus)', { pad: '#3f8f3a', leaves: LEAFG, outer: '#d9412b', inner: '#f6a33a', centre: '#c25a14', detail: '#7a2e05' },
+    { rings: 8, petals: 12, grow: 4, size: 92, shrink: 86, wide: 72, shape: 0, cup: 65, shade: 55, twist: 50, centre: 1, crad: 6 });
   addBloom('poppy', 'Poppy (from above)', 'Four crinkled petals, a dark blotch, a ring of stamens and the seed pod', { pad: '#3f8f3a', leaves: LEAFG, outer: '#e3261b', inner: '#c81e14', centre: '#1c1c1c', detail: '#2b2b2b' },
     { rings: 2, petals: 4, size: 90, shrink: 70, wide: 125, shape: 0, ruffle: 55, cup: 25, shade: 45, veins: 30, twist: 50, centre: 5, crad: 20 });
   addBloom('hibiscus', 'Hibiscus (from above)', 'Five wide veined petals, dark in the throat, with stamens', { pad: '#3f8f3a', leaves: LEAFG, outer: '#e0283f', inner: '#b0122a', centre: '#6d0716', detail: '#f7d046' },
     { rings: 1, petals: 5, size: 94, shrink: 80, wide: 118, shape: 0, ruffle: 28, cup: 20, shade: 75, veins: 70, centre: 3, crad: 9 });
+
+  // more kinds (2026-12-21): each a preset of the same engine + its own colourways (BCOL) and other petal shapes (BALT)
+  Object.assign(BCOL, {
+    gerbera: [['orange', '#ff8a3d', '#ff6d00', '#5d3a12', '#2e1806'], ['red', '#e53935', '#c62828', '#3e2410', '#1d0f05'], ['pink', '#f06292', '#f8bbd0', '#5d3a12', '#2e1806'],
+      ['yellow', '#ffd54f', '#ffecb3', '#6d4c00', '#3a2800'], ['white', '#fafafa', '#eeeeee', '#7a6a20', '#3a3000'], ['hot pink', '#e91e63', '#ff80ab', '#3e1a25', '#1d0a10']],
+    cosmos: [['pink', '#f48fb1', '#f8bbd0'], ['magenta', '#d81b60', '#f06292'], ['white', '#fdfdfd', '#f6eef2'], ['sulphur orange', '#ff9e2c', '#ffc46b'], ['chocolate', '#5d1a1a', '#7b2a2a', '#3a0c0c', '#ffb74d']],
+    anemone: [['red', '#d50000', '#ff1744'], ['purple', '#6a1b9a', '#8e24aa'], ['blue violet', '#3d5afe', '#536dfe'], ['white', '#fafafa', '#f0f0f0'], ['pink', '#ec407a', '#f48fb1']],
+    sakura: [['pale pink', '#fde4ec', '#f8bbd0'], ['white', '#ffffff', '#fdeef3'], ['deep pink', '#f48fb1', '#f06292']],
+    marigold: [['orange', '#ff8f00', '#ffb300'], ['yellow', '#ffd600', '#ffea00'], ['french red-gold', '#b71c1c', '#ffb300'], ['lemon', '#fff176', '#fff59d'], ['gold', '#ffa000', '#ffd54f']],
+    zinnia: [['red', '#e53935', '#c62828'], ['pink', '#f06292', '#ec407a'], ['orange', '#ff7043', '#f4511e'], ['lime', '#c6e377', '#aed581', '#5d2a0a'], ['purple', '#8e24aa', '#6a1b9a'], ['white', '#fafafa', '#eeeeee'], ['yellow', '#ffd54f', '#ffca28']],
+    aster: [['lilac', '#b39ddb', '#d1c4e9'], ['purple', '#7e57c2', '#9575cd'], ['pink', '#f48fb1', '#f8bbd0'], ['white', '#fafafa', '#f0f0f0'], ['blue', '#7986cb', '#9fa8da']],
+    mum: [['yellow', '#ffd54f', '#ffe082'], ['bronze', '#c66a2b', '#e9a05c'], ['white', '#fafafa', '#fff8e1'], ['burgundy', '#7b1f3a', '#a83a5a'], ['pink', '#f48fb1', '#f8bbd0'], ['lavender', '#b39ddb', '#d1c4e9']],
+    lotus: [['pink', '#f8bbd0', '#ec407a'], ['white', '#fffdf8', '#fde4ec'], ['deep pink', '#ec407a', '#ad1457'], ['yellow', '#fff3a8', '#ffd54f']],
+    camellia: [['red', '#d32f2f', '#b71c1c'], ['pink', '#f48fb1', '#ec407a'], ['white', '#fffdf8', '#f6efe4'], ['two-tone', '#fde4ec', '#d81b60'], ['coral', '#ff8a80', '#ff5252']],
+    clematis: [['purple', '#7b3fa0', '#9c5cc4'], ['blue', '#4f6bd8', '#7189e6'], ['white', '#fafafa', '#f0f0f0'], ['pink', '#e68ab8', '#f3b6d4'], ['wine', '#8e1b3a', '#b0304f']],
+    tulip: [['red', '#e53935', '#b71c1c'], ['yellow', '#ffd54f', '#ffb300'], ['pink', '#f48fb1', '#e91e63'], ['purple', '#7e57c2', '#4a148c'], ['white', '#fafafa', '#eeeeee'], ['orange', '#ff7043', '#e64a19'], ['flame', '#ffd54f', '#d32f2f']],
+  });
+  Object.assign(BALT, { gerbera: [0], cosmos: [0], anemone: [2], sakura: [0], marigold: [0], zinnia: [4], aster: [5], mum: [5], lotus: [0], camellia: [4], clematis: [3], tulip: [2] });
+  addBloom('gerbera', 'Gerbera (from above)', 'Two rings of long strap petals, a short inner fringe and a dark eye', { pad: '#3f8f3a', leaves: LEAFG, outer: '#ff8a3d', inner: '#ff6d00', centre: '#5d3a12', detail: '#2e1806' },
+    { rings: 2, petals: 22, size: 92, shrink: 76, wide: 19, shape: 3, shade: 35, twist: 50, centre: 2, crad: 24 });
+  addBloom('cosmos', 'Cosmos (from above)', 'Eight broad petals with toothed tips round a small yellow dome', { pad: '#3f8f3a', leaves: LEAFG, outer: '#f48fb1', inner: '#f8bbd0', centre: '#ffc61a', detail: '#e09a00' },
+    { rings: 1, petals: 8, size: 90, wide: 72, shape: 4, ruffle: 15, shade: 45, veins: 45, centre: 6, crad: 15 });
+  addBloom('anemone', 'Anemone (from above)', 'Six round petals round a dark button ringed with dark stamens', { pad: '#3f8f3a', leaves: LEAFG, outer: '#d50000', inner: '#ff1744', centre: '#1a1a2e', detail: '#24243e' },
+    { rings: 1, petals: 6, size: 90, wide: 100, shape: 0, ruffle: 10, cup: 20, shade: 55, veins: 20, centre: 3, crad: 22 });
+  addBloom('sakura', 'Cherry blossom (from above)', 'Five notched petals with pink stamens', { pad: '#3f8f3a', leaves: LEAFG, outer: '#fde4ec', inner: '#f8bbd0', centre: '#e05a8a', detail: '#c2185b' },
+    { rings: 1, petals: 5, size: 88, wide: 112, shape: 2, cup: 15, shade: 55, veins: 30, centre: 3, crad: 20 });
+  addBloom('marigold', 'Marigold (from above)', 'A ball of many rings of frilled petals', { pad: '#3f8f3a', leaves: LEAFG, outer: '#ff8f00', inner: '#ffb300', centre: '#e65100', detail: '#bf360c' },
+    { rings: 7, petals: 12, grow: 6, size: 90, shrink: 85, wide: 78, shape: 4, ruffle: 70, cup: 30, shade: 55, twist: 50, centre: 1, crad: 5 });
+  addBloom('zinnia', 'Zinnia (from above)', 'Neat rings of rounded petals round a dark eye with yellow star florets', { pad: '#3f8f3a', leaves: LEAFG, outer: '#e53935', inner: '#c62828', centre: '#5d2a0a', detail: '#ffd54f' },
+    { rings: 5, petals: 13, size: 90, shrink: 82, wide: 58, shape: 0, cup: 35, shade: 50, twist: 50, centre: 3, crad: 13 });
+  addBloom('aster', 'Aster (from above)', 'Many thin petals in three rings round a yellow dome', { pad: '#3f8f3a', leaves: LEAFG, outer: '#b39ddb', inner: '#d1c4e9', centre: '#ffc61a', detail: '#e09a00' },
+    { rings: 3, petals: 30, size: 90, shrink: 86, wide: 14, shape: 3, shade: 35, twist: 50, centre: 6, crad: 17 });
+  addBloom('mum', 'Chrysanthemum (from above)', 'A dome of many rings of incurved petals (by the seed sometimes rolled spider petals)', { pad: '#3f8f3a', leaves: LEAFG, outer: '#ffd54f', inner: '#ffe082', centre: '#f9a825', detail: '#e65100' },
+    { rings: 9, petals: 16, grow: 3, size: 92, shrink: 87, wide: 48, shape: 0, cup: 75, shade: 50, twist: 50, centre: 1, crad: 4 });
+  addBloom('lotus', 'Lotus (from above)', 'Three rings of pointed cupped petals round a flat seed pod', { pad: '#3f8f3a', leaves: LEAFG, outer: '#f8bbd0', inner: '#ec407a', centre: '#c5d86d', detail: '#7a8a2a' },
+    { rings: 3, petals: 8, size: 92, shrink: 74, wide: 58, shape: 1, cup: 65, shade: 50, veins: 35, twist: 50, centre: 1, crad: 16, pad: 1 });
+  addBloom('camellia', 'Camellia (from above)', 'Rings of broad rounded petals round a tuft of yellow stamens', { pad: '#3f8f3a', leaves: LEAFG, outer: '#d32f2f', inner: '#b71c1c', centre: '#f2c14e', detail: '#e8a317' },
+    { rings: 5, petals: 6, grow: 10, size: 92, shrink: 78, wide: 110, shape: 0, cup: 45, shade: 55, twist: 55, centre: 3, crad: 12, leaves: 4, leaf: 42 });
+  addBloom('clematis', 'Clematis (from above)', 'Six pointed veined petals round a crown of pale stamens', { pad: '#3f8f3a', leaves: LEAFG, outer: '#7b3fa0', inner: '#9c5cc4', centre: '#f5f0d0', detail: '#efe2a0' },
+    { rings: 1, petals: 6, size: 92, wide: 55, shape: 1, ruffle: 8, shade: 50, veins: 60, centre: 3, crad: 17 });
+  addBloom('tulip', 'Tulip (from above)', 'Two rings of three deep cupped petals, a dark eye', { pad: '#3f8f3a', leaves: LEAFG, outer: '#e53935', inner: '#b71c1c', centre: '#1a1a1a', detail: '#3b3b3b' },
+    { rings: 2, petals: 3, size: 86, shrink: 86, wide: 140, shape: 0, cup: 90, shade: 60, twist: 50, centre: 3, crad: 9, leaves: 2, leaf: 55 });
 
   // ================================================================ TREE FROM ABOVE: pot → soil → shadow → branches → back leaves → leaves → sunlit → leaf marks
   ABD_geo.addShape('canopy', { l: 'Tree from above (bonsai, park)', tip: 'Seen from straight above: branches spreading from the trunk under clumps of leaves, in a pot or on the ground', mainPart: 'leaves',
