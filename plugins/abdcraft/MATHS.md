@@ -164,6 +164,17 @@ a new outline is one `ABD_fills.addStyled(id, (s) => pathData, name, tip)` line.
 - **Gourds and squash**: each kind is a profile, a list of [height 0..1, radius] points eased with a cosine between points. The neck bends by bend·((0.55 − t)/0.55)² for t < 0.55, so only the top curls (crookneck, swan). Stripes and ribs follow the centre line at fixed fractions of the radius.
 - **Ghost**: a dome (half circle) on a body that flares out, and a hem of n scallops (quadratic curves). Mood chooses an eyes + mouth pair; picking Eyes or Mouth yourself overrides the mood.
 
+## The Leaf maker (abd-shapes-leaves.js)
+
+A leaf is four choices, as on a botany chart, plus a season:
+
+1. **Shape** gives the right half of the blade, base (0,0) to tip (0,−1): a width formula hw(t) (ovate = 0.32·sin(π·t^0.68)^0.7, widest low), key points through a Catmull-Rom curve (cordate, sagittate…), or a polar formula for palmate lobes. Width multiplies x.
+2. **Margin** walks the edge in even steps s and pushes each point out along its normal: serrate = a saw (rises slowly, drops fast, so the teeth lean to the tip), dentate = a triangle, crenate = √|sin|, spiny = a narrow peak with a hollow between, sinuate/undulate = sines. Teeth fade out at the base and tip. The left half is the mirror.
+3. **Veins** are lines inside the blade, clipped to it: pinnate pairs, arcuate curves, palmate rays, parallel or longitudinal lines, a reticulate net, dichotomous forks (each fork ±0.2 rad), rotate rays.
+4. **Arrangement** places leaflets on stems: pinnate pairs at even steps along the rachis, angled 62° and a little less toward the tip; bipinnate = pinnate on pinnate; fern = pinnae longest in the middle (sin profile); sprigs = alternate, opposite or rings of four.
+
+The whole is fitted into the 200 box. The more leaflets, the fewer points each gets (over 90 or 250 leaflets), so packs stay small. **Season** sets the blade, stem and vein colours; blends are a gradient base → tip; "Autumn mix" gives each leaflet one of three colours by its number. **Plant** presets set all four choices; a slider you move wins.
+
 ## Saving (formats)
 
 SVG is always saved (the master). PNG, JPG and WebP are ticked boxes, the same everywhere (Design & save, the Kept window, the Shape maker, Ideas, sheets): one piece is 2400 px on its long side, a sheet 4800 px on white.

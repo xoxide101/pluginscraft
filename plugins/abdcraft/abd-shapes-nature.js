@@ -33,7 +33,8 @@
     ['purple', '#7e57c2', '#d1c4e9', '#ffeb3b', '#5d3a00'], ['blue', '#3f7be0', '#a9c7ff', '#fff176', '#3e2723'], ['white', '#fafafa', '#eeeeee', '#fbc02d', '#8d5a00'],
     ['orange', '#fb8c00', '#ffcc80', '#6d4c41', '#2e1806'], ['lilac', '#c39bd3', '#f3e5f5', '#f9a825', '#6d4c41'], ['coral', '#ff7061', '#ffc1b8', '#ffe082', '#7a4a10']];
   // leaf outlines along +x, length Lg, half-width W: 1 plain, 2 toothed, 3 long, 4 round, 5 lobed
-  function leafShape(k, Lg, W) { if (k === 3) return leafD(Lg * 1.1, W * 0.55); if (k === 4) return `M0 0C${P(Lg * 0.05, -W * 1.7)} ${P(Lg, -W * 1.5)} ${P(Lg, 0)}C${P(Lg, W * 1.5)} ${P(Lg * 0.05, W * 1.7)} 0 0Z`;
+  function leafShape(k, Lg, W) { if (k >= 6 && ABD_geo.leafKit) return ABD_geo.leafKit.sprig(k - 5, Lg);   // 6–9: small compound leaves from the Leaf maker (pinnate, fern, feathery, trifoliate)
+    if (k === 3) return leafD(Lg * 1.1, W * 0.55); if (k === 4) return `M0 0C${P(Lg * 0.05, -W * 1.7)} ${P(Lg, -W * 1.5)} ${P(Lg, 0)}C${P(Lg, W * 1.5)} ${P(Lg * 0.05, W * 1.7)} 0 0Z`;
     if (k === 2 || k === 5) { const A = [], B = [], n = k === 2 ? 14 : 40; for (let i = 0; i <= n; i++) { const t = i / n, base = W * 1.05 * Math.pow(Math.sin(Math.PI * Math.min(t, 0.999)), 0.8),
         hw = k === 2 ? base * (i % 2 ? 0.8 : 1.08) : base * (0.7 + 0.35 * Math.abs(Math.cos(t * Math.PI * 3.5))); A.push([Lg * t, -hw]); B.push([Lg * t, hw]); } return poly([...A, ...B.reverse()], true); }
     return leafD(Lg, W); }
@@ -51,7 +52,7 @@
       ['wide', 'Petal width', 20, 60, 100, 'How wide the petals are'], ['inner', 'Inner ring', 0, 60, 90, 'Inner petals, in % of the outer (0 = none)'], ['core', 'Centre', 0, 14, 30, 'The centre’s size'],
       ['seeds', 'Seeds', 0, 24, 80, 'Seeds in the centre (a sunflower spiral)', 1], ['turn', 'Turn', -45, 0, 45, 'Turn the petals'], ['stem', 'Stem', 0, 1, 1, 'A stem (0: just the flower head)', 1],
       ['bend', 'Stem bend', -40, 12, 40, 'How much the stem curves'], ['leaves', 'Leaves', 0, 2, 6, 'Leaves on the stem', 1], ['leaf', 'Leaf size', 20, 34, 50, 'How long the leaves are'],
-      ['hue', 'Colours', 0, 0, FCOL.length, '0 = by the seed; 1–' + FCOL.length + ': ' + FCOL.map((c) => c[0]).join(', '), 1], ['lshape', 'Leaf shape', 0, 0, 5, '0 = by the seed; 1 plain, 2 toothed, 3 long, 4 round, 5 lobed', 1],
+      ['hue', 'Colours', 0, 0, FCOL.length, '0 = by the seed; 1–' + FCOL.length + ': ' + FCOL.map((c) => c[0]).join(', '), 1], ['lshape', 'Leaf shape', 0, 0, 9, '0 = by the seed (1–5); 1 plain, 2 toothed, 3 long, 4 round, 5 lobed, 6 pinnate (rose-like), 7 fern, 8 feathery (cosmos-like), 9 trifoliate (clover-like)', 1],
       ['vary', 'Variety', 0, 60, 100, 'How far the seed may change the petal shape and count, inner ring, leaves and stem bend (only the sliders you left at 0)']],
     base(o0, x) { const V = (o0.vary || 0) / 100, p0 = x.pos || {}, cw = FCOL[Math.min(FCOL.length, o0.hue || 1 + Math.floor(x.rs() * FCOL.length)) - 1];
       x.note('colours', cw[0], o0.hue ? 'slider' : 'slider 0 → by the seed: 1 + ⌊r × ' + FCOL.length + '⌋');

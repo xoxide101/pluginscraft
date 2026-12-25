@@ -121,14 +121,14 @@
     ] });
 
   // ================================================================ GHOST
-  const GB = [['classic sheet', 96, 104, 8, 0, 4, 10, 0], ['round blob', 108, 84, 0, 0, 5, 6, 0], ['floaty, tail to the side', 86, 116, -12, 24, 3, 12, 0], ['droopy', 100, 96, 20, 0, 6, 7, 0], ['arms up (boo!)', 92, 100, 6, 0, 4, 9, 1]];
+  const GB = [['classic sheet', 96, 104, 8, 0, 4, 10, 0], ['round blob', 104, 108, 4, 0, 5, 9, 0], ['floaty, tail to the side', 86, 116, -12, 24, 3, 12, 0], ['droopy', 100, 96, 20, 0, 6, 7, 0], ['arms up (boo!)', 92, 100, 6, 0, 4, 9, 1]];
   const GCOL = [['white', '#ffffff'], ['pale blue', '#e4f0ff'], ['mint', '#dff7ec'], ['lavender', '#ece3ff'], ['glowing green', '#c9f7c1'], ['peach', '#ffe6d9']];
   const MOODS = ['cute', 'scary', 'silly', 'sleepy', 'surprised', 'in love'];
   const EYES = ['ovals', 'dots', 'big and shiny', 'sleepy', 'X X', 'hearts', 'spirals', 'angry', 'wink', 'hollow', 'one big eye', 'stars'];
   const MOUTHS = ['none', 'small o', 'big BOO', 'smile', 'grin with tongue', 'wavy (scared)', 'fangs', 'cat :3', 'laughing', 'frown'];
   const MOOD_SET = [[3, 4], [8, 7], [12, 5], [4, 2], [10, 3], [6, 4]];   // eyes, mouth for each mood
   const EXTRAS = ['none', 'bow', 'witch hat', 'BOO bubble', 'little ghost friend'];
-  function ghostBody(B, k, cx, y0) { const [, w, h, flare, lean, n, depth] = B, W = w * k, H = h * k, y1 = y0 + H, R = W / 2, xR = cx + R + flare * k + lean * k, xL = cx - R - flare * k + lean * k;
+  function ghostBody(B, k, cx, y0) { const [, w, h, flare, lean, n, depth] = B, W = w * k, H = Math.max(h, w * 1.02) * k,   /* never shorter than wide: the sheet below the dome always shows (no skull) */ y1 = y0 + H, R = W / 2, xR = cx + R + flare * k + lean * k, xL = cx - R - flare * k + lean * k;
     let d = `M${P(cx - R, y0 + R)}A${r2(R)} ${r2(R)} 0 0 1 ${P(cx + R, y0 + R)}C${P(cx + R, y0 + R + H * 0.35)} ${P(xR, y1 - H * 0.25)} ${P(xR, y1)}`;
     for (let i = 0; i < n; i++) { const a = xR - i * (xR - xL) / n, b = xR - (i + 1) * (xR - xL) / n; d += `Q${P((a + b) / 2, y1 + depth * 1.7 * k)} ${P(b, y1)}`; }
     return { d: d + `C${P(xL, y1 - H * 0.25)} ${P(cx - R, y0 + R + H * 0.35)} ${P(cx - R, y0 + R)}Z`, W, H, y1, R, lean: lean * k }; }
