@@ -1,6 +1,6 @@
 /* written by craft-deploy/sync-includes.py: the shared parts and where every app stands */
 window.CraftIncludes = {
- "at": "2026-12-20 20:10",
+ "at": "2026-12-27 17:30",
  "parts": {
   "craft-account.js": {
    "sha256": "9533a6f123e9059e3db86dd9374beaa90f28087f7557519dbc1e1f85fa98141f",
@@ -98,14 +98,15 @@ window.CraftIncludes = {
    "bytes": 50597
   },
   "clipart-picker.js": {
-   "sha256": "55ccfeccc8889da2f2ff0c65dc8529c79dd4f36ef6d7a100af7653f1e649d383",
+   "sha256": "d34d9304ba301f9e0243da989403bc35d9761a0cba279081823164a5f22ac7c5",
    "history": [
     "556414d14ac4c4e6c2926f1811bcafed3c93fe19ff4b26b57e4820cbdcf9ccb8",
-    "d7a016b714e38c3e39bd3c3cf026da7434dcf092d65303787a8ab7eb5c27e804"
+    "d7a016b714e38c3e39bd3c3cf026da7434dcf092d65303787a8ab7eb5c27e804",
+    "55ccfeccc8889da2f2ff0c65dc8529c79dd4f36ef6d7a100af7653f1e649d383"
    ],
-   "updated": "2026-12-20 20:10",
+   "updated": "2026-12-27 17:30",
    "about": "the clip-art picker every Craft app shares (the clip-art server, this browser, My pictures)",
-   "bytes": 34508
+   "bytes": 37235
   },
   "craft-color-tool.js": {
    "sha256": "06775d17835cf3bf55587f477f747eef81d6c23b0f737d4db768d322101fc1d1",
@@ -261,7 +262,7 @@ window.CraftIncludes = {
    "clipart-picker.js": {
     "state": "updated",
     "where": "js/clipart-picker.js",
-    "sha256": "d7a016b714e3"
+    "sha256": "55ccfeccc888"
    },
    "craft-account.js": {
     "state": "same",
@@ -422,7 +423,7 @@ window.CraftIncludes = {
    "clipart-picker.js": {
     "state": "updated",
     "where": "js/clipart-picker.js",
-    "sha256": "d7a016b714e3"
+    "sha256": "55ccfeccc888"
    },
    "craft-account.js": {
     "state": "same",
@@ -511,7 +512,7 @@ window.CraftIncludes = {
    "clipart-picker.js": {
     "state": "updated",
     "where": "js/clipart-picker.js",
-    "sha256": "d7a016b714e3"
+    "sha256": "55ccfeccc888"
    },
    "craft-account.js": {
     "state": "same",
@@ -802,7 +803,7 @@ window.CraftIncludes = {
    "clipart-picker.js": {
     "state": "updated",
     "where": "js/clipart-picker.js",
-    "sha256": "d7a016b714e3"
+    "sha256": "55ccfeccc888"
    },
    "craft-account.js": {
     "state": "same",
@@ -1205,7 +1206,7 @@ window.CraftIncludes = {
    "clipart-picker.js": {
     "state": "updated",
     "where": "js/clipart-picker.js",
-    "sha256": "d7a016b714e3"
+    "sha256": "55ccfeccc888"
    },
    "craft-account.js": {
     "state": "same",
@@ -1388,7 +1389,7 @@ window.CraftIncludes = {
    "clipart-picker.js": {
     "state": "updated",
     "where": "js/clipart-picker.js",
-    "sha256": "d7a016b714e3"
+    "sha256": "55ccfeccc888"
    },
    "craft-account.js": {
     "state": "same",
@@ -1608,7 +1609,7 @@ window.CraftIncludes = {
    "clipart-picker.js": {
     "state": "updated",
     "where": "js/clipart-picker.js",
-    "sha256": "d7a016b714e3"
+    "sha256": "55ccfeccc888"
    },
    "craft-account.js": {
     "state": "same",
@@ -1754,7 +1755,7 @@ window.CraftIncludes = {
    "clipart-picker.js": {
     "state": "updated",
     "where": "clipart-picker.js",
-    "sha256": "d7a016b714e3"
+    "sha256": "55ccfeccc888"
    },
    "craft-account.js": {
     "state": "same",
@@ -1821,7 +1822,7 @@ window.CraftIncludes = {
    "clipart-picker.js": {
     "state": "updated",
     "where": "js/clipart-picker.js",
-    "sha256": "d7a016b714e3"
+    "sha256": "55ccfeccc888"
    },
    "craft-account.js": {
     "state": "same",
@@ -1883,7 +1884,7 @@ window.CraftIncludes = {
    "clipart-picker.js": {
     "state": "updated",
     "where": "src\\lib/clipart-picker.js",
-    "sha256": "d7a016b714e3"
+    "sha256": "55ccfeccc888"
    },
    "craft-account.js": {
     "state": "same",
@@ -1925,7 +1926,7 @@ window.CraftIncludes = {
    "clipart-picker.js": {
     "state": "updated",
     "where": "js/clipart-picker.js",
-    "sha256": "d7a016b714e3"
+    "sha256": "55ccfeccc888"
    },
    "craft-account.js": {
     "state": "same",
