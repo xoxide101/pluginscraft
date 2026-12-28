@@ -43,7 +43,9 @@
   const loginFor = (u) => { try { const A = window.CraftAccount, s = JSON.parse(localStorage.getItem('craft-account') || 'null'); if (!A || !A.user || !A.user() || !s || !s.token) return null; return new URL(u, location.href).origin === new URL(A.server(), location.href).origin ? { token: s.token, name: (A.user() || {}).name || '' } : null; } catch (e) { return null; } };
   // the key ClipArtCraft is connected with (kept in the shared library), sent to that same server: pictures only for me show too
   async function keyFor(u) { const h = {}, L = loginFor(u); if (L) h['x-craft-token'] = L.token; try { if (tidy(await read('meta', 'server')) === tidy(u)) { const k = await read('meta', 'serverKey'); if (k) h['x-craft-key'] = k; } } catch (e) { /* no library yet */ } return Object.keys(h).length ? { headers: h } : {}; }
-  async function serverItems(u, q, category, offset) { const r = await fetch(`${u}/api/items?limit=120&offset=${offset || 0}&q=${encodeURIComponent(q || '')}${category ? `&category=${encodeURIComponent(category)}` : ''}`, await keyFor(u)); if (!r.ok) throw new Error('The server did not answer.'); return r.json(); }
+  // look-ups (f: { part, subject }) and sort order go to servers that have them (ClipArtCraft facets); older servers just ignore them
+  async function serverItems(u, q, category, offset, f, order) { const fq = Object.entries(f || {}).filter(([, v]) => v).map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join(''); const r = await fetch(`${u}/api/items?limit=120&offset=${offset || 0}&q=${encodeURIComponent(q || '')}${category ? `&category=${encodeURIComponent(category)}` : ''}${fq}${order ? `&order=${encodeURIComponent(order)}` : ''}`, await keyFor(u)); if (!r.ok) throw new Error('The server did not answer.'); return r.json(); }
+  async function serverFacets(u) { try { const r = await fetch(u + '/api/facets', await keyFor(u)); if (!r.ok) return null; const j = await r.json(); return Array.isArray(j.facets) ? j.facets : null; } catch (e) { return null; } }
   async function serverCats(u) { try { return (await (await fetch(u + '/api/categories', await keyFor(u))).json()).filter((c) => c.category); } catch (e) { return []; } }
 
   // ------------------------------------------------------------------ My pictures (every Craft app's, kept as data)
@@ -117,7 +119,9 @@
   // into: where the window goes (an element). Use it when the app that asks is a
   // modal dialog: the page is inert while a modal is open, so the window must sit
   // inside it. Without into, the window goes on the page as before.
-  function open({ app = 'Craft', svg: takesSvg = true, onPick, onSource, tab, into } = {}) {
+  // open({ part: 'corner', subject: 'network hardware', order: 'newest' }): start already narrowed (part, subject: ClipArtCraft look-ups)
+  function open({ app = 'Craft', svg: takesSvg = true, onPick, onSource, tab, into, part: part0 = '', subject: subj0 = '', order: order0 = '' } = {}) {
+    let part = part0, subj = subj0, order = order0, facets = null;
     let source = tab === 'mine' || tab === 'local' || tab === 'gen' ? tab : 'server', server = '', q = '', cat = '', items = [], total = 0, cats = [], chosen = null, localAll = null, timer = 0, minePics = null;
     const back = document.createElement('div'); back.className = 'craft-clip'; back.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;box-sizing:border-box;z-index:2147483000;display:grid;place-items:center;grid-template-rows:100%;padding:16px;background:rgba(0,0,0,.5)';
     const shut = () => { back.remove(); window.removeEventListener('message', genMsg); };
@@ -125,7 +129,9 @@
       <div style="display:flex;align-items:center;gap:10px"><b style="font-size:16px">Clip art</b><span data-where style="opacity:.75;font-size:12.5px;flex:1"></span><button type="button" data-a="close" class="btn outline">Close</button></div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><div role="tablist" data-src style="display:flex;gap:4px"></div>
         <input data-q type="search" placeholder="Search names, tags, styles…" style="flex:1;min-width:180px;padding:7px 10px;border-radius:7px;border:1px solid var(--line,#555);background:var(--panel-2,#2a2a2a);color:inherit;font:inherit">
-        <select data-cat style="padding:7px 8px;border-radius:7px;border:1px solid var(--line,#555);background:var(--panel-2,#2a2a2a);color:inherit;font:inherit"></select></div>
+        <select data-cat style="padding:7px 8px;border-radius:7px;border:1px solid var(--line,#555);background:var(--panel-2,#2a2a2a);color:inherit;font:inherit"></select>
+        <select data-part hidden title="Part: what kind of piece (artwork, segment, corner, decoration, brush, stamp…)" style="padding:7px 8px;border-radius:7px;border:1px solid var(--line,#555);background:var(--panel-2,#2a2a2a);color:inherit;font:inherit"></select><select data-subject hidden title="Subject: what it shows (shelves, walls, network hardware, holidays…)" style="padding:7px 8px;border-radius:7px;border:1px solid var(--line,#555);background:var(--panel-2,#2a2a2a);color:inherit;font:inherit"></select>
+        <select data-sort title="Sort" style="padding:7px 8px;border-radius:7px;border:1px solid var(--line,#555);background:var(--panel-2,#2a2a2a);color:inherit;font:inherit"><option value="">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="category">By category</option><option value="size">Largest first</option></select></div>
       <div data-body style="display:grid;grid-template-columns:1fr 260px;gap:12px;min-height:0"><div data-grid style="overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;align-content:start;padding-right:4px"></div>
         <div data-side style="overflow:auto;display:grid;align-content:start;gap:8px;padding:10px;border-radius:9px;background:var(--panel-2,#2a2a2a)"></div></div>
       <div style="display:flex;gap:8px;align-items:center"><span data-count style="opacity:.75;font-size:12.5px;flex:1"></span><button type="button" data-a="addfile" class="btn outline" hidden>Add a picture file…</button><button type="button" data-a="more" class="btn outline" hidden>More</button><button type="button" data-a="insert" class="btn primary" disabled>Insert</button></div></div>`;
@@ -153,7 +159,7 @@
       }
       if (source === 'server') {
         if (!server) { items = []; total = 0; drawGrid(); return; }
-        const r = await serverItems(server, q, cat, more ? items.length : 0), got = r.items.map((it) => ({ name: it.name, category: it.category, style: it.style, tags: it.tags || [], width: it.width, height: it.height, original: it.original, thumbUrl: (it.links || {}).thumb || (it.links || {}).png, pngUrl: (it.links || {}).png, svgUrl: (it.links || {}).svg, hasSvg: !!(it.links || {}).svg, from: it.source || '' }));
+        const r = await serverItems(server, q, cat, more ? items.length : 0, { part, subject: subj }, order), got = r.items.map((it) => ({ name: it.name, category: it.category, style: it.style, tags: it.tags || [], width: it.width, height: it.height, original: it.original, thumbUrl: (it.links || {}).thumb || (it.links || {}).png, pngUrl: (it.links || {}).png, svgUrl: (it.links || {}).svg, hasSvg: !!(it.links || {}).svg, from: it.source || '' }));
         got.forEach((it) => { it.subject = subjectOf(it); }); items = more ? [...items, ...got] : got; total = r.total;
       } else {
         localAll = localAll || (await readMain()).filter((it) => it.png || it.svg || it.links).map((it) => ({ name: it.name, category: it.category, style: it.style, tags: it.tags || [], width: it.width, height: it.height, original: it.original, thumbUrl: it.thumb, item: it, hasSvg: !!it.svg, from: it.collection || it.sheet || it.source || '' }));
@@ -169,6 +175,9 @@
       $('[data-src]').innerHTML = [['server', `Clip-art server${server ? '' : ' (none)'}`], ['mine', `My pictures${minePics ? ` (${nMine})` : ''}`], ['local', `This browser (${nLocal})`], ...(genUrl() ? [['gen', '✨ Generate']] : [])].map(([k, l]) => `<button type="button" role="tab" data-s="${k}" aria-selected="${source === k}" class="btn ${source === k ? 'primary' : 'outline'}">${l}</button>`).join('');
       $('[data-where]').textContent = source === 'gen' ? 'Make art here (shapes, flowers, occasions, office and computer things, pictures) and click one in the gallery to insert it.' : source === 'mine' ? (acct() ? 'Pictures you keep for every Craft app: in your account, on any computer.' : 'Pictures you keep for every Craft app (in this browser; log in to have them everywhere).') : source === 'server' ? (server ? `From ${server.replace(/^https?:\/\//, '').replace(/\/clipart-server\.php$/, '')}${loginFor(server) ? ` as ${loginFor(server).name || 'you'} (what your login may see)` : ''}: only the picture you insert is fetched.` : 'No server found.') : 'The library kept in this browser (ClipArtCraft).';
       const cl = source === 'mine' ? [...new Set((minePics || []).map((p) => p.from).filter(Boolean))].sort().map((c) => [c, 'From ' + c]) : source === 'server' ? cats.map((c) => [c.category, `${c.category} (${c.n})`]) : [...new Set((localAll || []).map((it) => it.category).filter(Boolean))].sort().map((c) => [c, c]);
+      const fsel = (n, all) => { const el = $('[data-' + n + ']'), cur = n === 'part' ? part : subj, L = source === 'server' && facets ? facets.filter((f) => f.name === n && f.value) : []; el.hidden = !L.length;
+        el.innerHTML = `<option value="">${all}</option>` + L.map((f) => `<option value="${esc(f.value)}" ${f.value === cur ? 'selected' : ''}>${esc(f.value)} (${f.n})</option>`).join(''); };
+      fsel('part', 'Every part'); fsel('subject', 'Every subject'); $('[data-sort]').hidden = source !== 'server'; $('[data-sort]').value = order;
       $('[data-cat]').innerHTML = `<option value="">All categories</option>${cl.map(([v, l]) => `<option value="${esc(v)}" ${v === cat ? 'selected' : ''}>${esc(l)}</option>`).join('')}`;
     }
     // the picture chosen, fetched (server) or read (this browser), handed to the app
@@ -199,17 +208,17 @@
       if (e.target.closest('[data-a=insert]')) return insert();
     });
     // ✨ Generate: the Art generator page in place of the pictures; a piece clicked there is sent here (postMessage) and inserted
-    function genView() { const on = source === 'gen', grid = $('[data-grid]'); $('[data-body]').style.gridTemplateColumns = on ? '1fr' : ''; $('[data-side]').hidden = on; $('[data-q]').hidden = on; $('[data-cat]').hidden = on;
+    function genView() { const on = source === 'gen', grid = $('[data-grid]'); $('[data-body]').style.gridTemplateColumns = on ? '1fr' : ''; $('[data-side]').hidden = on; $('[data-q]').hidden = on; $('[data-cat]').hidden = on; if (on) ['part', 'subject', 'sort'].forEach((n) => { $('[data-' + n + ']').hidden = true; });
       grid.style.display = on ? 'block' : 'grid'; if (on) { grid.innerHTML = `<iframe data-gen src="${esc(genUrl())}" title="Art generator" style="width:100%;height:100%;min-height:420px;border:0;border-radius:8px;background:#fff"></iframe>`; $('[data-count]').textContent = 'Click a picture in the generator’s gallery to insert it.'; $('[data-a=insert]').hidden = true; } else $('[data-a=insert]').hidden = false; }
     function genMsg(e) { const f = back.querySelector('[data-gen]'); if (!f || e.source !== f.contentWindow || !e.data || e.data.type !== 'artgen-pick' || typeof e.data.svg !== 'string') return;
       chosen = { name: String(e.data.name || 'Generated art'), item: { svg: e.data.svg, png: null }, category: 'Generated', tags: e.data.code ? [e.data.code] : [] }; insert(); }
     window.addEventListener('message', genMsg);
     back.addEventListener('dblclick', (e) => { const t = e.target.closest('[data-grid] [data-i]'); if (t) { chosen = items[+t.dataset.i]; insert(); } });
     back.addEventListener('input', (e) => { if (e.target.matches('[data-q]')) { q = e.target.value; clearTimeout(timer); timer = setTimeout(() => load(), 250); } });
-    back.addEventListener('change', (e) => { if (e.target.matches('[data-cat]')) { cat = e.target.value; load(); } });
+    back.addEventListener('change', (e) => { if (e.target.matches('[data-cat]')) { cat = e.target.value; load(); } if (e.target.matches('[data-part]')) { part = e.target.value; load(); } if (e.target.matches('[data-subject]')) { subj = e.target.value; load(); } if (e.target.matches('[data-sort]')) { order = e.target.value; load(); } });
     back.addEventListener('keydown', (e) => { if (e.key === 'Escape') { shut(); e.preventDefault(); e.stopPropagation(); } if (e.key === 'Enter' && chosen && !e.target.matches('[data-q]')) insert(); });
     (into || document.body || document.documentElement).append(back); $('[data-q]').focus();
-    (async () => { $('[data-count]').textContent = 'Looking for the clip-art server…'; server = await findServer(); if (server) cats = await serverCats(server); else if (source === 'server') source = 'local'; await drawTabs(); genView(); if (source !== 'gen') await load(); })().catch((e) => { console.error(e); $('[data-count]').textContent = 'The clip art could not be read: ' + (e.message || e); });
+    (async () => { $('[data-count]').textContent = 'Looking for the clip-art server…'; server = await findServer(); if (server) { cats = await serverCats(server); facets = await serverFacets(server); } else if (source === 'server') source = 'local'; await drawTabs(); genView(); if (source !== 'gen') await load(); })().catch((e) => { console.error(e); $('[data-count]').textContent = 'The clip art could not be read: ' + (e.message || e); });
   }
   // where the Art generator is: PluginsCraft on this website (not when the app runs as a file)
   function genUrl() { if (location.protocol === 'file:') return ''; const b = window.CraftPlugins && CraftPlugins.base; try { return new URL('plugins/artgen/index.html?pick=1', b || new URL('/craft/pluginscraft/', location.href)).href; } catch (e) { return ''; } }
