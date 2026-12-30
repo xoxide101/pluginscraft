@@ -1,0 +1,1034 @@
+/* craft-font-pattern-fill.js — Shared Craft Suite Font Pattern & Square Overlay Studio
+ * Draw custom repeatable font fill patterns with a full Pen Tool Kit + 9-Point Square Overlay Effects
+ * (corners, edges, center) and apply directly to live fonts in PressCraft or any Craft app.
+ * 100% offline-capable, zero external dependencies. */
+(function () {
+  'use strict';
+  if (window.CraftFontPatternFill) return;
+
+  const STORE_KEY = 'craft_drawn_font_patterns_v1';
+  const TILE_SIZE = 240;
+
+  const ANCHORS = [
+    { id: 'tl', label: 'Top-Left',      short: '↖', ax: 0,   ay: 0   },
+    { id: 'tc', label: 'Top-Center',    short: '↑', ax: 0.5, ay: 0   },
+    { id: 'tr', label: 'Top-Right',     short: '↗', ax: 1,   ay: 0   },
+    { id: 'ml', label: 'Middle-Left',   short: '←', ax: 0,   ay: 0.5 },
+    { id: 'mc', label: 'Center',        short: '●', ax: 0.5, ay: 0.5 },
+    { id: 'mr', label: 'Middle-Right',  short: '→', ax: 1,   ay: 0.5 },
+    { id: 'bl', label: 'Bottom-Left',   short: '↙', ax: 0,   ay: 1   },
+    { id: 'bc', label: 'Bottom-Center', short: '↓', ax: 0.5, ay: 1   },
+    { id: 'br', label: 'Bottom-Right',  short: '↘', ax: 1,   ay: 1   },
+  ];
+
+  const EFFECTS = [
+    { id: 'corner-glow', name: 'Anchor Glow' },
+    { id: 'sheen',       name: 'Directional Sheen' },
+    { id: 'spotlight',   name: 'Radial Spotlight' },
+    { id: 'edge-shadow', name: 'Anchor Shadow / Vignette' },
+    { id: 'split',       name: 'Diagonal / Edge Split' },
+    { id: 'halftone',    name: 'Halftone Dot Fade' },
+    { id: 'duotone',     name: 'Duotone Wash' },
+    { id: 'none',        name: 'None (Pattern Only)' },
+  ];
+
+  const TOOLS = [
+    { id: 'pen',    name: 'Pen',    icon: 'M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z' },
+    { id: 'line',   name: 'Line',   icon: 'M4 20L20 4' },
+    { id: 'dots',   name: 'Dots',   icon: 'M6 7h.01M12 12h.01M18 17h.01M17 7h.01M7 17h.01' },
+    { id: 'hatch',  name: 'Hatch',  icon: 'M4 14L14 4M4 20L20 4M10 20L20 10' },
+    { id: 'circle', name: 'Ring',   icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z' },
+    { id: 'star',   name: 'Star',   icon: 'M12 2l2.9 6.3L22 9.2l-5 4.8 1.2 7L12 17.7 5.8 21 7 14 2 9.2l7.1-.9Z' },
+    { id: 'spray',  name: 'Spray',  icon: 'M12 12h.01M9 9h.01M15 9h.01M9 15h.01M15 15h.01M12 6h.01M18 12h.01M6 12h.01M12 18h.01' },
+    { id: 'eraser', name: 'Erase',  icon: 'M20 20H7l-4-4a2 2 0 0 1 0-2.8l9.2-9.2a2 2 0 0 1 2.8 0l5.6 5.6a2 2 0 0 1 0 2.8L13 20' },
+  ];
+
+  function getPaletteSwatches() {
+    const fallback = ['#0f172a', '#077568', '#d97706', '#dc2626', '#2563eb', '#7c3aed', '#059669', '#f59e0b', '#e2e8f0', '#ffffff'];
+    try {
+      if (window.CraftPalette10 && typeof window.CraftPalette10.loadCustom === 'function') {
+        const saved = window.CraftPalette10.loadCustom();
+        if (saved && saved.length && saved[0].colors) {
+          const cols = Object.values(saved[0].colors).filter((c) => typeof c === 'string' && /^#[0-9a-f]{3,8}$/i.test(c));
+          if (cols.length >= 4) return cols.slice(0, 10);
+        }
+      }
+    } catch (_) { /* ignore */ }
+    return fallback;
+  }
+
+  function loadSavedPatterns() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(STORE_KEY) || '[]');
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) { return []; }
+  }
+
+  function savePatternsList(list) {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(list.slice(0, 24))); } catch (_) { /* quota */ }
+  }
+
+  function hexToRgba(hex, alpha) {
+    const h = String(hex || '#ffffff').replace('#', '').trim();
+    let r = 255, g = 255, b = 255;
+    if (h.length === 3) {
+      r = parseInt(h[0] + h[0], 16); g = parseInt(h[1] + h[1], 16); b = parseInt(h[2] + h[2], 16);
+    } else if (h.length >= 6) {
+      r = parseInt(h.slice(0, 2), 16); g = parseInt(h.slice(2, 4), 16); b = parseInt(h.slice(4, 6), 16);
+    }
+    return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, alpha))})`;
+  }
+
+  function getAnchorCoords(anchorId, w, h) {
+    const a = ANCHORS.find((x) => x.id === anchorId) || ANCHORS[0];
+    return { x: a.ax * w, y: a.ay * h, ax: a.ax, ay: a.ay };
+  }
+
+  /* Paint the square overlay effect onto ctx over rect (0, 0, w, h) anchored at cfg.anchor */
+  function drawSquareOverlayEffect(ctx, w, h, cfg) {
+    const eff = cfg.overlayEffect || 'none';
+    const op = Math.max(0, Math.min(1, (Number(cfg.overlayOpacity) || 0) / 100));
+    if (eff === 'none' || op <= 0.001) return;
+
+    const spread = Math.max(0.15, Math.min(2.2, (Number(cfg.overlaySpread) || 75) / 100));
+    const col = cfg.overlayColor || '#fbbf24';
+    const anc = getAnchorCoords(cfg.anchor || 'tl', w, h);
+    const diag = Math.hypot(w, h);
+    const rad = Math.max(24, diag * 0.55 * spread);
+
+    ctx.save();
+    ctx.globalCompositeOperation = cfg.overlayBlend || 'source-over';
+
+    if (eff === 'corner-glow') {
+      const g = ctx.createRadialGradient(anc.x, anc.y, 0, anc.x, anc.y, rad);
+      g.addColorStop(0, hexToRgba(col, op));
+      g.addColorStop(0.5, hexToRgba(col, op * 0.45));
+      g.addColorStop(1, hexToRgba(col, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    } else if (eff === 'spotlight') {
+      const g = ctx.createRadialGradient(anc.x, anc.y, rad * 0.08, anc.x, anc.y, rad);
+      g.addColorStop(0, hexToRgba('#ffffff', op * 0.65));
+      g.addColorStop(0.45, hexToRgba(col, op * 0.12));
+      g.addColorStop(1, hexToRgba(col, op * 0.9));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    } else if (eff === 'edge-shadow') {
+      const g = ctx.createRadialGradient(anc.x, anc.y, 0, anc.x, anc.y, rad);
+      g.addColorStop(0, hexToRgba(col, op * 0.92));
+      g.addColorStop(0.55, hexToRgba(col, op * 0.35));
+      g.addColorStop(1, hexToRgba(col, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    } else if (eff === 'sheen') {
+      const oppX = w - anc.x;
+      const oppY = h - anc.y;
+      const dx = (oppX - anc.x) || w * 0.7;
+      const dy = (oppY - anc.y) || h * 0.7;
+      const g = ctx.createLinearGradient(anc.x, anc.y, anc.x + dx * spread, anc.y + dy * spread);
+      g.addColorStop(0, hexToRgba(col, op * 0.95));
+      g.addColorStop(0.32, hexToRgba('#ffffff', op * 0.6));
+      g.addColorStop(0.62, hexToRgba(col, op * 0.18));
+      g.addColorStop(1, hexToRgba(col, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    } else if (eff === 'split') {
+      const oppX = w - anc.x;
+      const oppY = h - anc.y;
+      const dx = (oppX - anc.x) || w;
+      const dy = (oppY - anc.y) || h;
+      const cut = Math.max(0.12, Math.min(0.88, 0.5 * spread));
+      const g = ctx.createLinearGradient(anc.x, anc.y, anc.x + dx, anc.y + dy);
+      g.addColorStop(0, hexToRgba(col, op));
+      g.addColorStop(Math.max(0, cut - 0.015), hexToRgba(col, op));
+      g.addColorStop(Math.min(1, cut + 0.015), hexToRgba(col, 0));
+      g.addColorStop(1, hexToRgba(col, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    } else if (eff === 'halftone') {
+      const step = Math.max(8, Math.round(Math.min(w, h) / 22));
+      ctx.fillStyle = hexToRgba(col, op);
+      for (let y = step / 2; y < h; y += step) {
+        for (let x = step / 2; x < w; x += step) {
+          const d = Math.hypot(x - anc.x, y - anc.y) / rad;
+          const t = Math.max(0, 1 - d);
+          if (t > 0.04) {
+            ctx.beginPath();
+            ctx.arc(x, y, step * 0.46 * t, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    } else if (eff === 'duotone') {
+      const oppX = w - anc.x;
+      const oppY = h - anc.y;
+      const g = ctx.createLinearGradient(anc.x, anc.y, oppX || w, oppY || h);
+      g.addColorStop(0, hexToRgba(col, op));
+      g.addColorStop(Math.min(1, spread), hexToRgba(col, op * 0.08));
+      g.addColorStop(1, hexToRgba(col, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.restore();
+  }
+
+  /* Build a composite canvas of size (w x h) filled with the tiled drawn pattern
+   * aligned to cfg.anchor + the Square Overlay Effect from cfg.anchor. */
+  function buildCompositeCanvas(tileCanvas, w, h, cfg) {
+    const cw = Math.max(64, Math.min(2400, Math.round(w || 480)));
+    const ch = Math.max(40, Math.min(2400, Math.round(h || 160)));
+    const out = document.createElement('canvas');
+    out.width = cw;
+    out.height = ch;
+    const ctx = out.getContext('2d');
+
+    if (!cfg.transparentBase) {
+      ctx.fillStyle = cfg.baseColor || '#1e293b';
+      ctx.fillRect(0, 0, cw, ch);
+    }
+
+    const pat = ctx.createPattern(tileCanvas, 'repeat');
+    if (pat) {
+      const sc = Math.max(0.2, Math.min(4, (Number(cfg.scale) || 100) / 100));
+      const ang = ((Number(cfg.angle) || 0) * Math.PI) / 180;
+      const anc = getAnchorCoords(cfg.anchor || 'tl', cw, ch);
+      const ox = anc.x + (Number(cfg.offsetX) || 0);
+      const oy = anc.y + (Number(cfg.offsetY) || 0);
+
+      ctx.save();
+      ctx.translate(ox, oy);
+      if (ang) ctx.rotate(ang);
+      ctx.scale(sc, sc);
+      ctx.fillStyle = pat;
+      // Paint a generous bounding rect around the transformed origin so rotated tiles cover 100%
+      const pad = Math.ceil((cw + ch) / sc) + TILE_SIZE;
+      ctx.fillRect(-pad, -pad, pad * 2, pad * 2);
+      ctx.restore();
+    }
+
+    drawSquareOverlayEffect(ctx, cw, ch, cfg);
+    return out;
+  }
+
+  /* Draw one of 8 built-in starter patterns onto the 240x240 drawing canvas */
+  function paintStarterPreset(ctx, presetId, swatches) {
+    const S = TILE_SIZE;
+    const c1 = swatches[1] || '#077568';
+    const c2 = swatches[2] || '#d97706';
+    const c3 = swatches[3] || '#dc2626';
+    const c4 = swatches[4] || '#2563eb';
+    ctx.clearRect(0, 0, S, S);
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (presetId === 'gold-hatch') {
+      ctx.strokeStyle = c2;
+      ctx.lineWidth = 5;
+      for (let i = -S; i < S * 2; i += 24) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + S, S); ctx.stroke();
+      }
+      ctx.strokeStyle = '#fde68a';
+      ctx.lineWidth = 2;
+      for (let i = -S + 10; i < S * 2; i += 24) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + S, S); ctx.stroke();
+      }
+    } else if (presetId === 'polka') {
+      const cols = [c2, c1, c3, '#fde68a', c4];
+      const step = 40;
+      let idx = 0;
+      for (let y = 20; y < S; y += step) {
+        for (let x = 20; x < S; x += step) {
+          const shift = ((Math.floor(y / step) % 2) * step) / 2;
+          ctx.fillStyle = cols[idx++ % cols.length];
+          ctx.beginPath();
+          ctx.arc((x + shift) % S, y, 9 + (idx % 3) * 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else if (presetId === 'crosshatch') {
+      ctx.strokeStyle = c1;
+      ctx.lineWidth = 3;
+      for (let i = -S; i < S * 2; i += 20) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + S, S); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(i + S, 0); ctx.lineTo(i, S); ctx.stroke();
+      }
+    } else if (presetId === 'art-deco') {
+      ctx.strokeStyle = c2;
+      ctx.lineWidth = 2.5;
+      const rStep = 60;
+      for (let row = 0; row <= 4; row++) {
+        for (let col = -1; col <= 5; col++) {
+          const cx = col * rStep + (row % 2 ? rStep / 2 : 0);
+          const cy = row * (rStep * 0.75);
+          for (let r = 12; r <= 36; r += 10) {
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, Math.PI, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+      }
+    } else if (presetId === 'stripes') {
+      const cols = [c1, c2, c4, '#f59e0b'];
+      for (let i = 0; i < 8; i++) {
+        ctx.fillStyle = hexToRgba(cols[i % cols.length], 0.72);
+        ctx.fillRect(0, i * 30, S, 18);
+      }
+    } else if (presetId === 'botanical') {
+      ctx.strokeStyle = c1;
+      ctx.lineWidth = 2.5;
+      for (let y = 30; y < S; y += 60) {
+        for (let x = 30; x < S; x += 60) {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(((x + y) % 120 === 0 ? 0.5 : -0.5));
+          ctx.fillStyle = hexToRgba(c1, 0.85);
+          ctx.beginPath(); ctx.ellipse(0, 0, 14, 6, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = c2;
+          ctx.beginPath(); ctx.arc(16, -8, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+      }
+    } else if (presetId === 'marble') {
+      ctx.strokeStyle = hexToRgba(c2, 0.78);
+      ctx.lineWidth = 3;
+      for (let k = 0; k < 6; k++) {
+        ctx.beginPath();
+        let y = (k * 42) % S;
+        ctx.moveTo(0, y);
+        for (let x = 20; x <= S; x += 20) {
+          y += Math.sin(x * 0.06 + k * 1.4) * 11;
+          ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.strokeStyle = hexToRgba('#ffffff', 0.45);
+      ctx.lineWidth = 1.5;
+      for (let k = 0; k < 4; k++) {
+        ctx.beginPath();
+        let y = 18 + k * 56;
+        ctx.moveTo(0, y);
+        for (let x = 24; x <= S; x += 24) {
+          y += Math.cos(x * 0.05 + k) * 9;
+          ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+    } else if (presetId === 'checker') {
+      const cell = 30;
+      for (let y = 0; y < S; y += cell) {
+        for (let x = 0; x < S; x += cell) {
+          if (((x / cell) + (y / cell)) % 2 === 0) {
+            ctx.fillStyle = hexToRgba(c2, 0.85);
+            ctx.fillRect(x, y, cell, cell);
+          } else {
+            ctx.fillStyle = hexToRgba(c1, 0.45);
+            ctx.fillRect(x + 6, y + 6, cell - 12, cell - 12);
+          }
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function injectStyles() {
+    if (document.getElementById('cfpf-style')) return;
+    const st = document.createElement('style');
+    st.id = 'cfpf-style';
+    st.textContent = `
+      .cfpf-back{position:fixed;inset:0;z-index:99990;background:rgba(15,23,42,.62);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;font:12px/1.35 system-ui,-apple-system,Segoe UI,sans-serif;color:#0f172a}
+      .cfpf-dlg{width:min(980px,96vw);max-height:92vh;background:#ffffff;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 24px 60px rgba(15,23,42,.35);display:flex;flex-direction:column;overflow:hidden}
+      .cfpf-hdr{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#0f172a;color:#f8fafc;border-bottom:1px solid #1e293b}
+      .cfpf-hdr h3{margin:0;font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px}
+      .cfpf-hdr .cfpf-sub{font-size:11px;color:#94a3b8;font-weight:500}
+      .cfpf-close{margin-left:auto;background:transparent;border:1px solid rgba(255,255,255,.22);color:#fff;width:26px;height:26px;border-radius:6px;cursor:pointer;font-size:15px;line-height:1}
+      .cfpf-close:hover{background:rgba(255,255,255,.14)}
+      .cfpf-body{display:grid;grid-template-columns:300px 1fr;gap:14px;padding:14px;overflow:auto;flex:1;background:#f8fafc}
+      @media(max-width:820px){.cfpf-body{grid-template-columns:1fr}}
+      .cfpf-card{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px}
+      .cfpf-sec-title{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#475569;display:flex;align-items:center;justify-content:space-between}
+      .cfpf-tools{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+      .cfpf-tool{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 4px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#334155;cursor:pointer;font-size:10px;font-weight:700}
+      .cfpf-tool svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+      .cfpf-tool:hover{border-color:#077568;color:#077568;background:#f0fdfa}
+      .cfpf-tool.on{background:#077568;border-color:#077568;color:#fff}
+      .cfpf-pad-wrap{position:relative;width:240px;height:240px;margin:0 auto;border-radius:8px;overflow:hidden;border:2px solid #94a3b8;background:repeating-conic-gradient(#e2e8f0 0 25%,#fff 0 50%) 0 0/16px 16px;box-shadow:inset 0 0 0 1px rgba(15,23,42,.08)}
+      .cfpf-pad-wrap canvas{display:block;width:240px;height:240px;cursor:crosshair;touch-action:none}
+      .cfpf-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+      .cfpf-row label{font-size:11px;font-weight:600;color:#334155;min-width:54px}
+      .cfpf-row input[type=range]{flex:1;min-width:70px;accent-color:#077568}
+      .cfpf-row select,.cfpf-row input[type=text],.cfpf-row input[type=number]{height:26px;padding:0 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:11px;background:#fff;color:#0f172a}
+      .cfpf-row input[type=color]{width:28px;height:24px;padding:1px;border:1px solid #cbd5e1;border-radius:5px;cursor:pointer;background:#fff}
+      .cfpf-swatches{display:flex;gap:4px;flex-wrap:wrap}
+      .cfpf-sw{width:19px;height:19px;border-radius:4px;border:1px solid rgba(15,23,42,.25);cursor:pointer;padding:0}
+      .cfpf-sw.on{outline:2px solid #077568;outline-offset:1px}
+      .cfpf-presets{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+      .cfpf-btn{height:26px;padding:0 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#1e293b;font:600 11px/1 system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap}
+      .cfpf-btn:hover{border-color:#077568;color:#077568;background:#f0fdfa}
+      .cfpf-btn.pri{background:#077568;border-color:#077568;color:#fff}
+      .cfpf-btn.pri:hover{background:#0d9488;border-color:#0d9488;color:#fff}
+      .cfpf-right{display:flex;flex-direction:column;gap:12px}
+      .cfpf-preview-box{position:relative;border:1px solid #cbd5e1;border-radius:10px;overflow:hidden;background:#ffffff}
+      .cfpf-preview-box.dark{background:#0f172a}
+      .cfpf-preview-box.checker{background:repeating-conic-gradient(#e2e8f0 0 25%,#f8fafc 0 50%) 0 0/16px 16px}
+      .cfpf-preview-box canvas{display:block;width:100%;height:175px}
+      .cfpf-overlay-grid{display:grid;grid-template-columns:132px 1fr;gap:12px;align-items:start}
+      @media(max-width:600px){.cfpf-overlay-grid{grid-template-columns:1fr}}
+      .cfpf-anchor-sq{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;width:124px;height:124px;padding:6px;border-radius:10px;border:2px solid #cbd5e1;background:linear-gradient(135deg,#f8fafc,#e2e8f0);position:relative}
+      .cfpf-anc{border:1px solid #94a3b8;border-radius:6px;background:#fff;color:#334155;font-size:13px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .12s}
+      .cfpf-anc:hover{border-color:#077568;color:#077568;background:#f0fdfa}
+      .cfpf-anc.on{background:#077568;border-color:#077568;color:#fff;box-shadow:0 2px 6px rgba(7,117,104,.35)}
+      .cfpf-saved{display:flex;gap:6px;flex-wrap:wrap;max-height:76px;overflow:auto}
+      .cfpf-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 6px 3px 3px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;cursor:pointer;font-size:11px;font-weight:600}
+      .cfpf-chip img{width:24px;height:24px;border-radius:4px;border:1px solid #cbd5e1;object-fit:cover}
+      .cfpf-chip:hover{border-color:#077568;background:#f0fdfa}
+      .cfpf-ftr{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px;background:#fff;border-top:1px solid #e2e8f0}
+      .cfpf-ftr .cfpf-grow{flex:1}
+    `;
+    document.head.appendChild(st);
+  }
+
+  function open(opts) {
+    injectStyles();
+    const prev = document.getElementById('cfpf-modal');
+    if (prev) prev.remove();
+
+    const o = opts || {};
+    const swatches = getPaletteSwatches();
+    const cfg = {
+      tool: 'pen',
+      penColor: swatches[2] || '#d97706',
+      penSize: 8,
+      penOpacity: 100,
+      baseColor: swatches[0] || '#0f172a',
+      transparentBase: false,
+      tileWrap: true,
+      symmetry: 'none',
+      anchor: o.anchor || 'tl',
+      overlayEffect: o.overlayEffect || 'corner-glow',
+      overlayColor: o.overlayColor || '#fde68a',
+      overlayOpacity: o.overlayOpacity != null ? o.overlayOpacity : 62,
+      overlaySpread: o.overlaySpread != null ? o.overlaySpread : 85,
+      overlayBlend: o.overlayBlend || 'screen',
+      scale: o.scale != null ? o.scale : 100,
+      angle: o.angle != null ? o.angle : 0,
+      offsetX: o.offsetX != null ? o.offsetX : 0,
+      offsetY: o.offsetY != null ? o.offsetY : 0,
+      sampleText: (o.sampleText || 'Pattern Typography').slice(0, 40),
+      fontFamily: o.fontFamily || 'Georgia, serif',
+      previewBg: 'light',
+      previewOutline: true,
+    };
+
+    const back = document.createElement('div');
+    back.id = 'cfpf-modal';
+    back.className = 'cfpf-back';
+    back.innerHTML = `
+      <div class="cfpf-dlg" role="dialog" aria-label="Font Pattern & Square Overlay Studio">
+        <div class="cfpf-hdr">
+          <h3>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><rect x="3" y="3" width="7" height="7" rx="1"/></svg>
+            Font Pattern &amp; Square Overlay Studio
+            <span class="cfpf-sub">Draw repeatable fills with Pen Kit + 9-Point Corner/Center Overlay Effects</span>
+          </h3>
+          <button type="button" class="cfpf-close" title="Close">×</button>
+        </div>
+
+        <div class="cfpf-body">
+          <!-- LEFT: PEN TOOL KIT & TILE DRAWING PAD -->
+          <div class="cfpf-card">
+            <div class="cfpf-sec-title">
+              <span>1 · Pen Tool Kit</span>
+              <span style="display:flex;gap:4px">
+                <button type="button" class="cfpf-btn" id="cfpf-undo" title="Undo stroke">Undo</button>
+                <button type="button" class="cfpf-btn" id="cfpf-clear" title="Clear drawing">Clear</button>
+              </span>
+            </div>
+
+            <div class="cfpf-tools" id="cfpf-tools">
+              ${TOOLS.map((t) => `<button type="button" class="cfpf-tool${t.id === cfg.tool ? ' on' : ''}" data-tool="${t.id}" title="${t.name}"><svg viewBox="0 0 24 24"><path d="${t.icon}"/></svg>${t.name}</button>`).join('')}
+            </div>
+
+            <div class="cfpf-pad-wrap" id="cfpf-pad-wrap">
+              <canvas id="cfpf-pad" width="${TILE_SIZE}" height="${TILE_SIZE}"></canvas>
+            </div>
+
+            <div class="cfpf-row">
+              <label>Pen</label>
+              <input type="color" id="cfpf-pen-col" value="${cfg.penColor}">
+              <input type="range" id="cfpf-pen-sz" min="1" max="36" value="${cfg.penSize}" title="Pen Size">
+              <span id="cfpf-pen-sz-o" style="min-width:26px;font-size:10px;font-weight:700">${cfg.penSize}px</span>
+            </div>
+
+            <div class="cfpf-swatches" id="cfpf-swatches" title="Palette Swatches">
+              ${swatches.map((c, i) => `<button type="button" class="cfpf-sw${c === cfg.penColor ? ' on' : ''}" data-col="${c}" style="background:${c}" title="${c}"></button>`).join('')}
+            </div>
+
+            <div class="cfpf-row">
+              <label>Base</label>
+              <input type="color" id="cfpf-base-col" value="${cfg.baseColor}">
+              <label style="min-width:auto;display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" id="cfpf-base-tr"> Clear BG</label>
+              <label style="min-width:auto;display:inline-flex;align-items:center;gap:4px;cursor:pointer;margin-left:auto"><input type="checkbox" id="cfpf-wrap" checked> Seamless</label>
+            </div>
+
+            <div class="cfpf-row">
+              <label>Symmetry</label>
+              <select id="cfpf-sym" style="flex:1">
+                <option value="none">Off</option>
+                <option value="x">Mirror Left / Right</option>
+                <option value="y">Mirror Top / Bottom</option>
+                <option value="quad">4-Way Quad Kaleidoscope</option>
+              </select>
+            </div>
+
+            <div class="cfpf-sec-title" style="margin-top:2px"><span>Starter Patterns (Draw Over Anytime)</span></div>
+            <div class="cfpf-presets">
+              <button type="button" class="cfpf-btn" data-pre="gold-hatch">Hatch</button>
+              <button type="button" class="cfpf-btn" data-pre="polka">Dots</button>
+              <button type="button" class="cfpf-btn" data-pre="crosshatch">Cross</button>
+              <button type="button" class="cfpf-btn" data-pre="art-deco">Deco</button>
+              <button type="button" class="cfpf-btn" data-pre="stripes">Stripes</button>
+              <button type="button" class="cfpf-btn" data-pre="botanical">Leaves</button>
+              <button type="button" class="cfpf-btn" data-pre="marble">Marble</button>
+              <button type="button" class="cfpf-btn" data-pre="checker">Grid</button>
+            </div>
+          </div>
+
+          <!-- RIGHT: LIVE FONT PREVIEW + 9-POINT SQUARE OVERLAY + SAVED -->
+          <div class="cfpf-right">
+            <div class="cfpf-card">
+              <div class="cfpf-sec-title">
+                <span>2 · Live Font Preview</span>
+                <span style="display:flex;gap:4px;align-items:center">
+                  <input type="text" id="cfpf-sample" value="${cfg.sampleText.replace(/"/g, '&quot;')}" style="width:185px;height:24px;padding:0 6px;border:1px solid #cbd5e1;border-radius:5px;font-size:11px" placeholder="Preview text...">
+                  <button type="button" class="cfpf-btn" id="cfpf-bg-tog" title="Switch preview backdrop">Light / Dark</button>
+                </span>
+              </div>
+              <div class="cfpf-preview-box" id="cfpf-preview-box">
+                <canvas id="cfpf-preview" width="640" height="175"></canvas>
+              </div>
+            </div>
+
+            <div class="cfpf-card">
+              <div class="cfpf-sec-title">
+                <span>3 · Square Overlay Alignment &amp; Effect</span>
+                <span id="cfpf-anc-lbl" style="color:#077568;font-weight:700">Anchor: Top-Left</span>
+              </div>
+              <div class="cfpf-overlay-grid">
+                <div>
+                  <div class="cfpf-anchor-sq" id="cfpf-anchor-sq" title="Click any corner, edge, or center to align the square overlay &amp; pattern">
+                    ${ANCHORS.map((a) => `<button type="button" class="cfpf-anc${a.id === cfg.anchor ? ' on' : ''}" data-anc="${a.id}" title="${a.label}">${a.short}</button>`).join('')}
+                  </div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:7px">
+                  <div class="cfpf-row">
+                    <label>Effect</label>
+                    <select id="cfpf-eff" style="flex:1">
+                      ${EFFECTS.map((e) => `<option value="${e.id}"${e.id === cfg.overlayEffect ? ' selected' : ''}>${e.name}</option>`).join('')}
+                    </select>
+                    <input type="color" id="cfpf-ov-col" value="${cfg.overlayColor}" title="Overlay Effect Color">
+                  </div>
+                  <div class="cfpf-row">
+                    <label>Strength</label>
+                    <input type="range" id="cfpf-ov-op" min="0" max="100" value="${cfg.overlayOpacity}">
+                    <span id="cfpf-ov-op-o" style="min-width:30px;font-size:10px;font-weight:700">${cfg.overlayOpacity}%</span>
+                    <label style="min-width:44px">Spread</label>
+                    <input type="range" id="cfpf-ov-sp" min="20" max="160" value="${cfg.overlaySpread}">
+                    <span id="cfpf-ov-sp-o" style="min-width:30px;font-size:10px;font-weight:700">${cfg.overlaySpread}%</span>
+                  </div>
+                  <div class="cfpf-row">
+                    <label>Blend</label>
+                    <select id="cfpf-ov-blend" style="width:110px">
+                      <option value="screen" selected>Screen (Glow)</option>
+                      <option value="source-over">Normal</option>
+                      <option value="overlay">Overlay</option>
+                      <option value="multiply">Multiply</option>
+                      <option value="color-dodge">Color Dodge</option>
+                    </select>
+                    <label style="min-width:38px">Scale</label>
+                    <input type="range" id="cfpf-scale" min="25" max="300" value="${cfg.scale}">
+                    <span id="cfpf-scale-o" style="min-width:34px;font-size:10px;font-weight:700">${cfg.scale}%</span>
+                  </div>
+                  <div class="cfpf-row">
+                    <label>Angle</label>
+                    <input type="range" id="cfpf-angle" min="-180" max="180" value="${cfg.angle}">
+                    <span id="cfpf-angle-o" style="min-width:32px;font-size:10px;font-weight:700">${cfg.angle}°</span>
+                    <label style="min-width:38px">Offset</label>
+                    <input type="number" id="cfpf-ox" value="${cfg.offsetX}" min="-120" max="120" style="width:50px" title="Offset X">
+                    <input type="number" id="cfpf-oy" value="${cfg.offsetY}" min="-120" max="120" style="width:50px" title="Offset Y">
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="cfpf-card">
+              <div class="cfpf-sec-title">
+                <span>4 · Saved Custom Font Patterns</span>
+                <span style="display:flex;gap:5px">
+                  <button type="button" class="cfpf-btn" id="cfpf-save-pat">+ Save Pattern</button>
+                  <button type="button" class="cfpf-btn" id="cfpf-send-hub">Send to Hub</button>
+                </span>
+              </div>
+              <div class="cfpf-saved" id="cfpf-saved"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cfpf-ftr">
+          <label style="font-size:11px;font-weight:700;color:#334155">Apply To:</label>
+          <select id="cfpf-scope" style="height:28px;padding:0 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:11px;font-weight:600">
+            <option value="selected">Selected Text / Shape</option>
+            <option value="headlines">All Headlines on Page</option>
+            <option value="all-text">All Text on Page</option>
+          </select>
+          <span class="cfpf-grow"></span>
+          <button type="button" class="cfpf-btn" id="cfpf-cancel">Cancel</button>
+          <button type="button" class="cfpf-btn pri" id="cfpf-apply" style="height:30px;padding:0 14px;font-size:12px">Apply Pattern to Font</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(back);
+
+    const pad = back.querySelector('#cfpf-pad');
+    const pctx = pad.getContext('2d');
+    const prevCv = back.querySelector('#cfpf-preview');
+    const prctx = prevCv.getContext('2d');
+    const undoStack = [];
+
+    // Offscreen drawing layer (strokes only, transparent bg) so changing Base Color never destroys drawn pen strokes!
+    const drawLayer = document.createElement('canvas');
+    drawLayer.width = TILE_SIZE;
+    drawLayer.height = TILE_SIZE;
+    const dctx = drawLayer.getContext('2d');
+
+    function pushUndo() {
+      try {
+        undoStack.push(dctx.getImageData(0, 0, TILE_SIZE, TILE_SIZE));
+        if (undoStack.length > 20) undoStack.shift();
+      } catch (_) { /* ignore */ }
+    }
+
+    function renderPad() {
+      pctx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
+      if (!cfg.transparentBase) {
+        pctx.fillStyle = cfg.baseColor;
+        pctx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
+      }
+      pctx.drawImage(drawLayer, 0, 0);
+    }
+
+    function renderPreview() {
+      const W = prevCv.width, H = prevCv.height;
+      prctx.clearRect(0, 0, W, H);
+
+      const comp = buildCompositeCanvas(pad, W, H, cfg);
+      const txt = (cfg.sampleText || 'Pattern Typography').trim() || 'Pattern Typography';
+
+      prctx.save();
+      let fSize = 84;
+      prctx.font = `900 ${fSize}px ${cfg.fontFamily || 'Georgia, serif'}`;
+      while (fSize > 26 && prctx.measureText(txt).width > W - 36) {
+        fSize -= 4;
+        prctx.font = `900 ${fSize}px ${cfg.fontFamily || 'Georgia, serif'}`;
+      }
+      prctx.textAlign = 'center';
+      prctx.textBaseline = 'middle';
+
+      // Subtle shadow for legibility
+      prctx.save();
+      prctx.shadowColor = 'rgba(15,23,42,0.28)';
+      prctx.shadowBlur = 10;
+      prctx.shadowOffsetY = 4;
+      const pat = prctx.createPattern(comp, 'no-repeat');
+      prctx.fillStyle = pat || cfg.baseColor;
+      prctx.fillText(txt, W / 2, H / 2 + 2);
+      prctx.restore();
+
+      if (cfg.previewOutline) {
+        prctx.lineWidth = 1.6;
+        prctx.strokeStyle = cfg.previewBg === 'dark' ? 'rgba(255,255,255,0.45)' : 'rgba(15,23,42,0.38)';
+        prctx.strokeText(txt, W / 2, H / 2 + 2);
+      }
+
+      // Draw subtle corner/anchor indicator badge on preview frame
+      const anc = getAnchorCoords(cfg.anchor, W - 20, H - 20);
+      prctx.strokeStyle = 'rgba(7,117,104,0.35)';
+      prctx.setLineDash([4, 4]);
+      prctx.strokeRect(10, 10, W - 20, H - 20);
+      prctx.setLineDash([]);
+      prctx.fillStyle = '#077568';
+      prctx.beginPath();
+      prctx.arc(10 + anc.x, 10 + anc.y, 5, 0, Math.PI * 2);
+      prctx.fill();
+      prctx.strokeStyle = '#fff';
+      prctx.lineWidth = 1.5;
+      prctx.stroke();
+      prctx.restore();
+    }
+
+    function refreshAll() {
+      renderPad();
+      renderPreview();
+    }
+
+    // Seed with starter pattern so user sees a gorgeous live pattern immediately and can draw right over it
+    paintStarterPreset(dctx, 'gold-hatch', swatches);
+    refreshAll();
+
+    // Helper: invoke a draw fn across symmetry mirrors + seamless wrap offsets
+    function withTileAndSymmetry(x, y, fn) {
+      const pts = [[x, y]];
+      if (cfg.symmetry === 'x' || cfg.symmetry === 'quad') pts.push([TILE_SIZE - x, y]);
+      if (cfg.symmetry === 'y' || cfg.symmetry === 'quad') pts.push([x, TILE_SIZE - y]);
+      if (cfg.symmetry === 'quad') pts.push([TILE_SIZE - x, TILE_SIZE - y]);
+
+      const offs = cfg.tileWrap ? [-TILE_SIZE, 0, TILE_SIZE] : [0];
+      pts.forEach(([px, py]) => {
+        offs.forEach((ox) => {
+          offs.forEach((oy) => fn(px + ox, py + oy));
+        });
+      });
+    }
+
+    function drawStar(ctx, cx, cy, r) {
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = (i * Math.PI) / 5 - Math.PI / 2;
+        const rr = i % 2 === 0 ? r : r * 0.44;
+        const sx = cx + Math.cos(a) * rr;
+        const sy = cy + Math.sin(a) * rr;
+        if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Interactive Pen Drawing on pad
+    let drawing = false;
+    let startX = 0, startY = 0, lastX = 0, lastY = 0;
+    let snapBeforeDrag = null;
+
+    function getPadPos(ev) {
+      const r = pad.getBoundingClientRect();
+      return {
+        x: ((ev.clientX - r.left) / r.width) * TILE_SIZE,
+        y: ((ev.clientY - r.top) / r.height) * TILE_SIZE,
+      };
+    }
+
+    function stampAt(x, y, x0, y0) {
+      const sz = Number(cfg.penSize) || 8;
+      dctx.save();
+      dctx.globalCompositeOperation = cfg.tool === 'eraser' ? 'destination-out' : 'source-over';
+      dctx.strokeStyle = cfg.penColor;
+      dctx.fillStyle = cfg.penColor;
+      dctx.lineWidth = sz;
+      dctx.lineCap = 'round';
+      dctx.lineJoin = 'round';
+
+      if (cfg.tool === 'pen' || cfg.tool === 'eraser') {
+        const dx = x - x0, dy = y - y0;
+        withTileAndSymmetry(x0, y0, (tx, ty) => {
+          const sx = (tx === x0 || Math.abs(tx - x0) === TILE_SIZE) ? dx : -dx;
+          const sy = (ty === y0 || Math.abs(ty - y0) === TILE_SIZE) ? dy : -dy;
+          dctx.beginPath();
+          dctx.moveTo(tx, ty);
+          dctx.lineTo(tx + sx, ty + sy);
+          dctx.stroke();
+        });
+      } else if (cfg.tool === 'dots') {
+        withTileAndSymmetry(x, y, (tx, ty) => {
+          dctx.beginPath();
+          dctx.arc(tx, ty, sz * 0.65, 0, Math.PI * 2);
+          dctx.fill();
+        });
+      } else if (cfg.tool === 'hatch') {
+        const gap = Math.max(4, sz * 1.4);
+        dctx.lineWidth = Math.max(1.5, sz * 0.38);
+        const dx = x - x0, dy = y - y0;
+        [-gap, 0, gap].forEach((off) => {
+          withTileAndSymmetry(x0 + off, y0 - off * 0.5, (tx, ty) => {
+            dctx.beginPath();
+            dctx.moveTo(tx, ty);
+            dctx.lineTo(tx + dx, ty + dy);
+            dctx.stroke();
+          });
+        });
+      } else if (cfg.tool === 'star') {
+        withTileAndSymmetry(x, y, (tx, ty) => drawStar(dctx, tx, ty, sz * 1.35));
+      } else if (cfg.tool === 'spray') {
+        const count = Math.max(6, Math.round(sz * 1.2));
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const rr = Math.random() * sz * 1.8;
+          const px = x + Math.cos(ang) * rr;
+          const py = y + Math.sin(ang) * rr;
+          withTileAndSymmetry(px, py, (tx, ty) => {
+            dctx.fillRect(tx, ty, 1.8, 1.8);
+          });
+        }
+      }
+      dctx.restore();
+    }
+
+    pad.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      pad.setPointerCapture(ev.pointerId);
+      pushUndo();
+      drawing = true;
+      const p = getPadPos(ev);
+      startX = lastX = p.x;
+      startY = lastY = p.y;
+      if (cfg.tool === 'line' || cfg.tool === 'circle') {
+        snapBeforeDrag = dctx.getImageData(0, 0, TILE_SIZE, TILE_SIZE);
+      } else {
+        stampAt(p.x, p.y, p.x, p.y);
+        refreshAll();
+      }
+    });
+
+    pad.addEventListener('pointermove', (ev) => {
+      if (!drawing) return;
+      const p = getPadPos(ev);
+      if (cfg.tool === 'line' && snapBeforeDrag) {
+        dctx.putImageData(snapBeforeDrag, 0, 0);
+        dctx.save();
+        dctx.strokeStyle = cfg.penColor;
+        dctx.lineWidth = Number(cfg.penSize) || 6;
+        dctx.lineCap = 'round';
+        const dx = p.x - startX, dy = p.y - startY;
+        withTileAndSymmetry(startX, startY, (tx, ty) => {
+          dctx.beginPath(); dctx.moveTo(tx, ty); dctx.lineTo(tx + dx, ty + dy); dctx.stroke();
+        });
+        dctx.restore();
+      } else if (cfg.tool === 'circle' && snapBeforeDrag) {
+        dctx.putImageData(snapBeforeDrag, 0, 0);
+        const r = Math.hypot(p.x - startX, p.y - startY);
+        dctx.save();
+        dctx.strokeStyle = cfg.penColor;
+        dctx.lineWidth = Math.max(1.5, (Number(cfg.penSize) || 6) * 0.65);
+        withTileAndSymmetry(startX, startY, (tx, ty) => {
+          dctx.beginPath(); dctx.arc(tx, ty, r, 0, Math.PI * 2); dctx.stroke();
+        });
+        dctx.restore();
+      } else {
+        if (cfg.tool === 'dots' && Math.hypot(p.x - lastX, p.y - lastY) < Math.max(8, cfg.penSize * 1.4)) return;
+        if (cfg.tool === 'star' && Math.hypot(p.x - lastX, p.y - lastY) < Math.max(14, cfg.penSize * 2.2)) return;
+        stampAt(p.x, p.y, lastX, lastY);
+        lastX = p.x; lastY = p.y;
+      }
+      refreshAll();
+    });
+
+    const endDraw = () => { drawing = false; snapBeforeDrag = null; };
+    pad.addEventListener('pointerup', endDraw);
+    pad.addEventListener('pointercancel', endDraw);
+
+    // Wire UI controls
+    back.querySelector('#cfpf-tools').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-tool]');
+      if (!btn) return;
+      cfg.tool = btn.dataset.tool;
+      back.querySelectorAll('.cfpf-tool').forEach((b) => b.classList.toggle('on', b === btn));
+    });
+
+    back.querySelector('#cfpf-undo').addEventListener('click', () => {
+      const img = undoStack.pop();
+      if (img) { dctx.putImageData(img, 0, 0); refreshAll(); }
+    });
+    back.querySelector('#cfpf-clear').addEventListener('click', () => {
+      pushUndo();
+      dctx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
+      refreshAll();
+    });
+
+    const penColEl = back.querySelector('#cfpf-pen-col');
+    penColEl.addEventListener('input', () => { cfg.penColor = penColEl.value; });
+    back.querySelector('#cfpf-swatches').addEventListener('click', (e) => {
+      const sw = e.target.closest('[data-col]');
+      if (!sw) return;
+      cfg.penColor = sw.dataset.col;
+      penColEl.value = cfg.penColor;
+      back.querySelectorAll('.cfpf-sw').forEach((b) => b.classList.toggle('on', b === sw));
+    });
+
+    const bindVal = (sel, key, outSel, suffix) => {
+      const el = back.querySelector(sel);
+      if (!el) return;
+      el.addEventListener('input', () => {
+        cfg[key] = el.type === 'checkbox' ? el.checked : (el.type === 'range' || el.type === 'number' ? Number(el.value) : el.value);
+        if (outSel) {
+          const out = back.querySelector(outSel);
+          if (out) out.textContent = String(cfg[key]) + (suffix || '');
+        }
+        refreshAll();
+      });
+    };
+    bindVal('#cfpf-pen-sz', 'penSize', '#cfpf-pen-sz-o', 'px');
+    bindVal('#cfpf-base-col', 'baseColor');
+    bindVal('#cfpf-base-tr', 'transparentBase');
+    bindVal('#cfpf-wrap', 'tileWrap');
+    bindVal('#cfpf-sym', 'symmetry');
+    bindVal('#cfpf-sample', 'sampleText');
+    bindVal('#cfpf-eff', 'overlayEffect');
+    bindVal('#cfpf-ov-col', 'overlayColor');
+    bindVal('#cfpf-ov-op', 'overlayOpacity', '#cfpf-ov-op-o', '%');
+    bindVal('#cfpf-ov-sp', 'overlaySpread', '#cfpf-ov-sp-o', '%');
+    bindVal('#cfpf-ov-blend', 'overlayBlend');
+    bindVal('#cfpf-scale', 'scale', '#cfpf-scale-o', '%');
+    bindVal('#cfpf-angle', 'angle', '#cfpf-angle-o', '°');
+    bindVal('#cfpf-ox', 'offsetX');
+    bindVal('#cfpf-oy', 'offsetY');
+
+    // Starter pattern presets
+    back.querySelectorAll('[data-pre]').forEach((b) => {
+      b.addEventListener('click', () => {
+        pushUndo();
+        paintStarterPreset(dctx, b.dataset.pre, swatches);
+        refreshAll();
+      });
+    });
+
+    // 9-Point Square Overlay Anchor Grid
+    back.querySelector('#cfpf-anchor-sq').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-anc]');
+      if (!btn) return;
+      cfg.anchor = btn.dataset.anc;
+      const meta = ANCHORS.find((a) => a.id === cfg.anchor) || ANCHORS[0];
+      back.querySelector('#cfpf-anc-lbl').textContent = 'Anchor: ' + meta.label;
+      back.querySelectorAll('.cfpf-anc').forEach((b) => b.classList.toggle('on', b === btn));
+      refreshAll();
+    });
+
+    // Preview backdrop toggle
+    back.querySelector('#cfpf-bg-tog').addEventListener('click', () => {
+      const order = ['light', 'dark', 'checker'];
+      cfg.previewBg = order[(order.indexOf(cfg.previewBg) + 1) % order.length];
+      const box = back.querySelector('#cfpf-preview-box');
+      box.classList.toggle('dark', cfg.previewBg === 'dark');
+      box.classList.toggle('checker', cfg.previewBg === 'checker');
+      renderPreview();
+    });
+
+    // Saved patterns shelf
+    function renderSaved() {
+      const wrap = back.querySelector('#cfpf-saved');
+      const list = loadSavedPatterns();
+      if (!list.length) {
+        wrap.innerHTML = '<span style="font-size:11px;color:#64748b">No saved patterns yet — draw your pattern above and click "+ Save Pattern".</span>';
+        return;
+      }
+      wrap.innerHTML = list.map((it, idx) => `
+        <span class="cfpf-chip" data-idx="${idx}" title="Click to load pattern">
+          <img src="${it.tileUrl}" alt="">
+          <span>${it.name || ('Pattern ' + (idx + 1))}</span>
+        </span>
+      `).join('');
+      wrap.querySelectorAll('.cfpf-chip').forEach((ch) => {
+        ch.addEventListener('click', () => {
+          const it = list[Number(ch.dataset.idx)];
+          if (!it) return;
+          const im = new Image();
+          im.onload = () => {
+            pushUndo();
+            dctx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
+            dctx.drawImage(im, 0, 0, TILE_SIZE, TILE_SIZE);
+            if (it.cfg) {
+              Object.assign(cfg, it.cfg);
+              back.querySelector('#cfpf-base-col').value = cfg.baseColor;
+              back.querySelector('#cfpf-eff').value = cfg.overlayEffect;
+              back.querySelector('#cfpf-ov-col').value = cfg.overlayColor;
+              back.querySelector('#cfpf-ov-op').value = cfg.overlayOpacity;
+              back.querySelector('#cfpf-ov-op-o').textContent = cfg.overlayOpacity + '%';
+              back.querySelector('#cfpf-ov-sp').value = cfg.overlaySpread;
+              back.querySelector('#cfpf-ov-sp-o').textContent = cfg.overlaySpread + '%';
+              back.querySelector('#cfpf-scale').value = cfg.scale;
+              back.querySelector('#cfpf-scale-o').textContent = cfg.scale + '%';
+              back.querySelectorAll('.cfpf-anc').forEach((b) => b.classList.toggle('on', b.dataset.anc === cfg.anchor));
+              const meta = ANCHORS.find((a) => a.id === cfg.anchor) || ANCHORS[0];
+              back.querySelector('#cfpf-anc-lbl').textContent = 'Anchor: ' + meta.label;
+            }
+            refreshAll();
+          };
+          im.src = it.drawUrl || it.tileUrl;
+        });
+      });
+    }
+    renderSaved();
+
+    back.querySelector('#cfpf-save-pat').addEventListener('click', () => {
+      const list = loadSavedPatterns();
+      const meta = ANCHORS.find((a) => a.id === cfg.anchor) || ANCHORS[0];
+      list.unshift({
+        id: 'pat_' + Date.now().toString(36),
+        name: `${meta.short} ${cfg.overlayEffect === 'none' ? 'Drawn' : cfg.overlayEffect} #${list.length + 1}`,
+        tileUrl: pad.toDataURL('image/png'),
+        drawUrl: drawLayer.toDataURL('image/png'),
+        cfg: {
+          baseColor: cfg.baseColor, transparentBase: cfg.transparentBase,
+          anchor: cfg.anchor, overlayEffect: cfg.overlayEffect,
+          overlayColor: cfg.overlayColor, overlayOpacity: cfg.overlayOpacity,
+          overlaySpread: cfg.overlaySpread, overlayBlend: cfg.overlayBlend,
+          scale: cfg.scale, angle: cfg.angle, offsetX: cfg.offsetX, offsetY: cfg.offsetY,
+        }
+      });
+      savePatternsList(list);
+      renderSaved();
+    });
+
+    back.querySelector('#cfpf-send-hub').addEventListener('click', () => {
+      const tileUrl = pad.toDataURL('image/png');
+      if (window.CraftBus && typeof window.CraftBus.send === 'function') {
+        window.CraftBus.send({
+          kind: 'font-pattern',
+          source: 'FontPatternStudio',
+          title: 'Drawn Font Pattern (' + cfg.anchor.toUpperCase() + ')',
+          png: tileUrl,
+          width: TILE_SIZE,
+          height: TILE_SIZE
+        });
+        if (typeof window.toast === 'function') window.toast('Sent drawn pattern to Craft Hub!');
+      } else {
+        if (typeof window.toast === 'function') window.toast('Saved to local pattern library.');
+      }
+    });
+
+    const closeDlg = () => back.remove();
+    back.querySelector('.cfpf-close').addEventListener('click', closeDlg);
+    back.querySelector('#cfpf-cancel').addEventListener('click', closeDlg);
+    back.addEventListener('click', (e) => { if (e.target === back) closeDlg(); });
+
+    back.querySelector('#cfpf-apply').addEventListener('click', () => {
+      const scope = back.querySelector('#cfpf-scope').value;
+      const result = {
+        scope,
+        tileCanvas: pad,
+        tileDataUrl: pad.toDataURL('image/png'),
+        drawDataUrl: drawLayer.toDataURL('image/png'),
+        cfg: Object.assign({}, cfg),
+        buildCompositeForSize: (w, h) => buildCompositeCanvas(pad, w, h, cfg),
+        toFabricPattern: (targetObj) => {
+          if (!window.fabric) return null;
+          const tw = Math.max(80, Math.round((targetObj && targetObj.width) || 380));
+          const th = Math.max(44, Math.round((targetObj && targetObj.height) || 110));
+          const comp = buildCompositeCanvas(pad, tw, th, cfg);
+          return new window.fabric.Pattern({
+            source: comp,
+            repeat: 'no-repeat',
+          });
+        },
+      };
+      if (typeof o.onApply === 'function') o.onApply(result);
+      closeDlg();
+    });
+  }
+
+  window.CraftFontPatternFill = {
+    open,
+    ANCHORS,
+    EFFECTS,
+    buildCompositeCanvas,
+    drawSquareOverlayEffect,
+    loadSavedPatterns,
+  };
+})();
