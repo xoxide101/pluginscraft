@@ -63,11 +63,16 @@
   }
 
   function send(kind, payload) {
-    const p = payload && typeof payload === 'object' ? payload : {};
+    let k = kind, p = payload;
+    if (kind && typeof kind === 'object' && !payload) {
+      p = kind;
+      k = kind.kind || 'artwork';
+    }
+    p = p && typeof p === 'object' ? p : {};
     const rec = Object.assign({}, p, {
       id: p.id || ('cb_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6)),
-      kind: String(kind || 'artwork'),
-      from: p.from || document.title.split('—')[0].trim() || 'CraftApp',
+      kind: String(k || 'artwork'),
+      from: p.from || p.source || document.title.split('—')[0].trim() || 'CraftApp',
       title: p.title || p.text || p.name || 'Craft Asset',
       ts: Date.now()
     });
@@ -215,7 +220,9 @@
           const card = document.createElement('div');
           card.className = 'cb-card';
           let pvHtml = '';
-          if (it.svg) {
+          if (it.png) {
+            pvHtml = `<img src="${it.png}" alt="">`;
+          } else if (it.svg) {
             const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(it.svg);
             pvHtml = `<img src="${url}" alt="">`;
           } else if (it.kind === 'font') {
