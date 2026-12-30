@@ -369,7 +369,7 @@
       .cfpf-swatches{display:flex;gap:4px;flex-wrap:wrap}
       .cfpf-sw{width:19px;height:19px;border-radius:4px;border:1px solid rgba(15,23,42,.25);cursor:pointer;padding:0}
       .cfpf-sw.on{outline:2px solid #077568;outline-offset:1px}
-      .cfpf-presets{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+      .cfpf-presets{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
       .cfpf-btn{height:26px;padding:0 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#1e293b;font:600 11px/1 system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap}
       .cfpf-btn:hover{border-color:#077568;color:#077568;background:#f0fdfa}
       .cfpf-btn.pri{background:#077568;border-color:#077568;color:#fff}
@@ -510,6 +510,7 @@
 
             <div class="cfpf-sec-title" style="margin-top:2px"><span>Starter Patterns (Draw Over Anytime)</span></div>
             <div class="cfpf-presets">
+              <button type="button" class="cfpf-btn" data-pre="blank" title="Start with a blank canvas on the active layer">Blank</button>
               <button type="button" class="cfpf-btn" data-pre="gold-hatch">Hatch</button>
               <button type="button" class="cfpf-btn" data-pre="polka">Dots</button>
               <button type="button" class="cfpf-btn" data-pre="crosshatch">Cross</button>
@@ -1026,11 +1027,12 @@
     bindVal('#cfpf-ox', 'offsetX');
     bindVal('#cfpf-oy', 'offsetY');
 
-    // Starter pattern presets (paint onto active layer)
+    // Starter pattern presets (paint onto active layer; "blank" clears cleanly)
     back.querySelectorAll('[data-pre]').forEach((b) => {
       b.addEventListener('click', () => {
         pushUndo();
-        paintStarterPreset(curCtx(), b.dataset.pre, swatches);
+        if (b.dataset.pre === 'blank') curCtx().clearRect(0, 0, TILE_SIZE, TILE_SIZE);
+        else paintStarterPreset(curCtx(), b.dataset.pre, swatches);
         refreshAll();
       });
     });
