@@ -1566,7 +1566,47 @@
       }
     });
 
-    const closeDlg = () => back.remove();
+    const onKeyDown = (e) => {
+      // Let CraftColorTool handle Escape first if it is open on top
+      if (document.querySelector('.cct-dlg')) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (selMask) {
+          clearSelection();
+          return;
+        }
+        if (warpEditMode) {
+          warpEditMode = false;
+          warpTogBtn.classList.remove('pri');
+          renderWarpHandles();
+          return;
+        }
+        closeDlg();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'd' && selMask) {
+        e.preventDefault();
+        clearSelection();
+        return;
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selMask && !(e.target && e.target.closest && e.target.closest('input,textarea,select'))) {
+        e.preventDefault();
+        pushUndo();
+        const lctx = curCtx();
+        const img = lctx.getImageData(0, 0, TILE_SIZE, TILE_SIZE);
+        const d = img.data;
+        for (let i = 0; i < selMask.length; i++) if (selMask[i]) d[i * 4 + 3] = 0;
+        lctx.putImageData(img, 0, 0);
+        refreshAll();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+
+    const closeDlg = () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      back.remove();
+    };
     back.querySelector('.cfpf-close').addEventListener('click', closeDlg);
     back.querySelector('#cfpf-cancel').addEventListener('click', closeDlg);
     back.addEventListener('click', (e) => { if (e.target === back) closeDlg(); });
@@ -1765,15 +1805,28 @@
     wire('#cfpf-hud-sc', 'scale', '#cfpf-hud-sc-o', '%');
     wire('#cfpf-hud-ang', 'angle', '#cfpf-hud-ang-o', '°');
 
-    hud.querySelector('#cfpf-hud-pen').addEventListener('click', () => {
+    const closeHud = () => {
+      window.removeEventListener('keydown', onHudKey, true);
       hud.remove();
+    };
+    const onHudKey = (e) => {
+      if (e.key === 'Escape' && !document.querySelector('.cct-dlg')) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeHud();
+      }
+    };
+    window.addEventListener('keydown', onHudKey, true);
+
+    hud.querySelector('#cfpf-hud-pen').addEventListener('click', () => {
+      closeHud();
       if (typeof o.onOpenFull === 'function') o.onOpenFull();
     });
     hud.querySelector('#cfpf-hud-rm').addEventListener('click', () => {
-      hud.remove();
+      closeHud();
       if (typeof o.onRemove === 'function') o.onRemove();
     });
-    hud.querySelector('#cfpf-hud-x').addEventListener('click', () => hud.remove());
+    hud.querySelector('#cfpf-hud-x').addEventListener('click', closeHud);
     return hud;
   }
 
