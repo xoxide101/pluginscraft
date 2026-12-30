@@ -384,6 +384,18 @@
       .cfpf-chip:hover{border-color:#077568;background:#f0fdfa}
       .cfpf-ftr{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px;background:#fff;border-top:1px solid #e2e8f0}
       .cfpf-ftr .cfpf-grow{flex:1}
+      .cfpf-hud{position:fixed;z-index:2147483020;width:308px;background:#ffffff;border:1px solid #94a3b8;border-radius:10px;box-shadow:0 16px 40px rgba(15,23,42,.28);font:11px/1.35 system-ui,-apple-system,Segoe UI,sans-serif;color:#0f172a;overflow:hidden}
+      .cfpf-hud-hdr{display:flex;align-items:center;gap:6px;padding:7px 10px;background:#0f172a;color:#f8fafc;cursor:move;user-select:none}
+      .cfpf-hud-hdr strong{font-size:11.5px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .cfpf-hud-tog{height:22px;padding:0 8px;border-radius:999px;border:1px solid rgba(255,255,255,.28);font:700 10px/1 system-ui,sans-serif;cursor:pointer;background:#334155;color:#cbd5e1}
+      .cfpf-hud-tog.on{background:#10b981;border-color:#10b981;color:#fff}
+      .cfpf-hud-x{width:22px;height:22px;border-radius:5px;border:1px solid rgba(255,255,255,.22);background:transparent;color:#fff;cursor:pointer;font-size:14px;line-height:1}
+      .cfpf-hud-body{padding:9px 10px;display:flex;flex-direction:column;gap:7px;background:#f8fafc}
+      .cfpf-hud-top{display:grid;grid-template-columns:86px 1fr;gap:8px;align-items:center}
+      .cfpf-hud-sq{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;width:84px;height:84px;padding:4px;border-radius:8px;border:1.5px solid #cbd5e1;background:#e2e8f0}
+      .cfpf-hud-sq button{border:1px solid #94a3b8;border-radius:4px;background:#fff;color:#334155;font-size:11px;font-weight:800;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center}
+      .cfpf-hud-sq button.on{background:#077568;border-color:#077568;color:#fff}
+      .cfpf-hud-ftr{display:flex;align-items:center;gap:5px;padding:7px 10px;background:#fff;border-top:1px solid #e2e8f0}
     `;
     document.head.appendChild(st);
   }
@@ -394,26 +406,28 @@
     if (prev) prev.remove();
 
     const o = opts || {};
+    const init = o.initialState && typeof o.initialState === 'object' ? o.initialState : null;
+    const icfg = (init && init.cfg) || {};
     const swatches = getPaletteSwatches();
     const cfg = {
       tool: 'pen',
       penColor: swatches[2] || '#d97706',
       penSize: 8,
       penOpacity: 100,
-      baseColor: swatches[0] || '#0f172a',
-      transparentBase: false,
+      baseColor: icfg.baseColor || swatches[0] || '#0f172a',
+      transparentBase: !!icfg.transparentBase,
       tileWrap: true,
       symmetry: 'none',
-      anchor: o.anchor || 'tl',
-      overlayEffect: o.overlayEffect || 'corner-glow',
-      overlayColor: o.overlayColor || '#fde68a',
-      overlayOpacity: o.overlayOpacity != null ? o.overlayOpacity : 62,
-      overlaySpread: o.overlaySpread != null ? o.overlaySpread : 85,
-      overlayBlend: o.overlayBlend || 'screen',
-      scale: o.scale != null ? o.scale : 100,
-      angle: o.angle != null ? o.angle : 0,
-      offsetX: o.offsetX != null ? o.offsetX : 0,
-      offsetY: o.offsetY != null ? o.offsetY : 0,
+      anchor: icfg.anchor || o.anchor || 'tl',
+      overlayEffect: icfg.overlayEffect || o.overlayEffect || 'corner-glow',
+      overlayColor: icfg.overlayColor || o.overlayColor || '#fde68a',
+      overlayOpacity: icfg.overlayOpacity != null ? icfg.overlayOpacity : (o.overlayOpacity != null ? o.overlayOpacity : 62),
+      overlaySpread: icfg.overlaySpread != null ? icfg.overlaySpread : (o.overlaySpread != null ? o.overlaySpread : 85),
+      overlayBlend: icfg.overlayBlend || o.overlayBlend || 'screen',
+      scale: icfg.scale != null ? icfg.scale : (o.scale != null ? o.scale : 100),
+      angle: icfg.angle != null ? icfg.angle : (o.angle != null ? o.angle : 0),
+      offsetX: icfg.offsetX != null ? icfg.offsetX : (o.offsetX != null ? o.offsetX : 0),
+      offsetY: icfg.offsetY != null ? icfg.offsetY : (o.offsetY != null ? o.offsetY : 0),
       sampleText: (o.sampleText || 'Pattern Typography').slice(0, 40),
       fontFamily: o.fontFamily || 'Georgia, serif',
       previewBg: 'light',
@@ -671,8 +685,22 @@
       renderPreview();
     }
 
-    // Seed with starter pattern so user sees a gorgeous live pattern immediately and can draw right over it
-    paintStarterPreset(dctx, 'gold-hatch', swatches);
+    // Seed with existing object's drawn pattern if editing in-place, otherwise starter pattern
+    const initMeta = ANCHORS.find((a) => a.id === cfg.anchor) || ANCHORS[0];
+    back.querySelector('#cfpf-anc-lbl').textContent = 'Anchor: ' + initMeta.label;
+    back.querySelector('#cfpf-base-tr').checked = !!cfg.transparentBase;
+    back.querySelector('#cfpf-ov-blend').value = cfg.overlayBlend || 'screen';
+    if (init && (init.drawDataUrl || init.tileDataUrl)) {
+      const im = new Image();
+      im.onload = () => {
+        dctx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
+        dctx.drawImage(im, 0, 0, TILE_SIZE, TILE_SIZE);
+        refreshAll();
+      };
+      im.src = init.drawDataUrl || init.tileDataUrl;
+    } else {
+      paintStarterPreset(dctx, 'gold-hatch', swatches);
+    }
     refreshAll();
 
     // Helper: invoke a draw fn across symmetry mirrors + seamless wrap offsets
@@ -1023,8 +1051,184 @@
     });
   }
 
+  /* In-memory decoded image cache so live inline overlay edits re-render in <2ms */
+  const _imgCache = new Map();
+  function loadTileImage(url, cb) {
+    if (!url) return cb(null);
+    const cached = _imgCache.get(url);
+    if (cached && cached.complete) return cb(cached);
+    const im = new Image();
+    im.onload = () => { _imgCache.set(url, im); cb(im); };
+    im.onerror = () => cb(null);
+    im.src = url;
+  }
+
+  function rebuildFabricPattern(targetObj, state, cb) {
+    if (!window.fabric || !targetObj || !state) return cb && cb(null);
+    const srcUrl = state.drawDataUrl || state.tileDataUrl;
+    loadTileImage(srcUrl, (im) => {
+      const tile = document.createElement('canvas');
+      tile.width = TILE_SIZE;
+      tile.height = TILE_SIZE;
+      const tctx = tile.getContext('2d');
+      const cfg = state.cfg || {};
+      if (!cfg.transparentBase) {
+        tctx.fillStyle = cfg.baseColor || '#0f172a';
+        tctx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
+      }
+      if (im) tctx.drawImage(im, 0, 0, TILE_SIZE, TILE_SIZE);
+      const tw = Math.max(80, Math.round(targetObj.width || 380));
+      const th = Math.max(44, Math.round(targetObj.height || 110));
+      const comp = buildCompositeCanvas(tile, tw, th, cfg);
+      const pat = new window.fabric.Pattern({ source: comp, repeat: 'no-repeat' });
+      if (typeof cb === 'function') cb(pat);
+    });
+  }
+
+  /* Compact, draggable Live Inline Overlay Editor HUD right over the workspace */
+  function openInlineOverlayHud(opts) {
+    injectStyles();
+    const prev = document.getElementById('cfpf-inline-hud');
+    if (prev) prev.remove();
+    const o = opts || {};
+    const state = o.state;
+    if (!state || !state.cfg) return null;
+    const cfg = state.cfg;
+
+    const hud = document.createElement('div');
+    hud.id = 'cfpf-inline-hud';
+    hud.className = 'cfpf-hud';
+    const sx = Math.max(16, Math.min(window.innerWidth - 324, Number(o.x) || (window.innerWidth - 340)));
+    const sy = Math.max(54, Math.min(window.innerHeight - 310, Number(o.y) || 96));
+    hud.style.left = sx + 'px';
+    hud.style.top = sy + 'px';
+
+    hud.innerHTML = `
+      <div class="cfpf-hud-hdr" id="cfpf-hud-drag">
+        <strong>Overlay Editor (Live)</strong>
+        <button type="button" class="cfpf-hud-tog${state.enabled !== false ? ' on' : ''}" id="cfpf-hud-tog">${state.enabled !== false ? 'ON' : 'OFF'}</button>
+        <button type="button" class="cfpf-hud-x" id="cfpf-hud-x" title="Close">×</button>
+      </div>
+      <div class="cfpf-hud-body">
+        <div class="cfpf-hud-top">
+          <div class="cfpf-hud-sq" id="cfpf-hud-sq" title="Click corner, edge, or center">
+            ${ANCHORS.map((a) => `<button type="button" class="${a.id === cfg.anchor ? 'on' : ''}" data-anc="${a.id}" title="${a.label}">${a.short}</button>`).join('')}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:5px">
+            <div class="cfpf-row">
+              <select id="cfpf-hud-eff" style="flex:1;height:24px">
+                ${EFFECTS.map((e) => `<option value="${e.id}"${e.id === cfg.overlayEffect ? ' selected' : ''}>${e.name}</option>`).join('')}
+              </select>
+              <input type="color" id="cfpf-hud-col" value="${cfg.overlayColor || '#fde68a'}" title="Overlay Color">
+            </div>
+            <div class="cfpf-row">
+              <label style="min-width:42px">Blend</label>
+              <select id="cfpf-hud-blend" style="flex:1;height:24px">
+                <option value="screen"${cfg.overlayBlend === 'screen' ? ' selected' : ''}>Screen</option>
+                <option value="source-over"${cfg.overlayBlend === 'source-over' ? ' selected' : ''}>Normal</option>
+                <option value="overlay"${cfg.overlayBlend === 'overlay' ? ' selected' : ''}>Overlay</option>
+                <option value="multiply"${cfg.overlayBlend === 'multiply' ? ' selected' : ''}>Multiply</option>
+                <option value="color-dodge"${cfg.overlayBlend === 'color-dodge' ? ' selected' : ''}>Dodge</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="cfpf-row">
+          <label style="min-width:46px">Strength</label>
+          <input type="range" id="cfpf-hud-op" min="0" max="100" value="${cfg.overlayOpacity != null ? cfg.overlayOpacity : 62}">
+          <span id="cfpf-hud-op-o" style="min-width:28px;font-weight:700">${cfg.overlayOpacity != null ? cfg.overlayOpacity : 62}%</span>
+        </div>
+        <div class="cfpf-row">
+          <label style="min-width:46px">Spread</label>
+          <input type="range" id="cfpf-hud-sp" min="20" max="160" value="${cfg.overlaySpread != null ? cfg.overlaySpread : 85}">
+          <span id="cfpf-hud-sp-o" style="min-width:28px;font-weight:700">${cfg.overlaySpread != null ? cfg.overlaySpread : 85}%</span>
+        </div>
+        <div class="cfpf-row">
+          <label style="min-width:46px">Scale</label>
+          <input type="range" id="cfpf-hud-sc" min="25" max="300" value="${cfg.scale != null ? cfg.scale : 100}">
+          <span id="cfpf-hud-sc-o" style="min-width:30px;font-weight:700">${cfg.scale != null ? cfg.scale : 100}%</span>
+        </div>
+        <div class="cfpf-row">
+          <label style="min-width:46px">Angle</label>
+          <input type="range" id="cfpf-hud-ang" min="-180" max="180" value="${cfg.angle != null ? cfg.angle : 0}">
+          <span id="cfpf-hud-ang-o" style="min-width:30px;font-weight:700">${cfg.angle != null ? cfg.angle : 0}°</span>
+        </div>
+      </div>
+      <div class="cfpf-hud-ftr">
+        <button type="button" class="cfpf-btn pri" id="cfpf-hud-pen" style="flex:1">Edit Pen Pattern…</button>
+        <button type="button" class="cfpf-btn" id="cfpf-hud-rm">Remove</button>
+      </div>
+    `;
+    document.body.appendChild(hud);
+
+    const emitChange = () => { if (typeof o.onChange === 'function') o.onChange(state); };
+
+    // Draggable header
+    const hdr = hud.querySelector('#cfpf-hud-drag');
+    let drag = null;
+    hdr.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      drag = { dx: e.clientX - hud.offsetLeft, dy: e.clientY - hud.offsetTop };
+      hdr.setPointerCapture(e.pointerId);
+    });
+    hdr.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      hud.style.left = Math.max(8, Math.min(window.innerWidth - 316, e.clientX - drag.dx)) + 'px';
+      hud.style.top = Math.max(40, Math.min(window.innerHeight - 80, e.clientY - drag.dy)) + 'px';
+    });
+    hdr.addEventListener('pointerup', () => { drag = null; });
+
+    const togBtn = hud.querySelector('#cfpf-hud-tog');
+    togBtn.addEventListener('click', () => {
+      state.enabled = state.enabled === false;
+      togBtn.classList.toggle('on', state.enabled);
+      togBtn.textContent = state.enabled ? 'ON' : 'OFF';
+      if (typeof o.onToggle === 'function') o.onToggle(state.enabled);
+    });
+
+    hud.querySelector('#cfpf-hud-sq').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-anc]');
+      if (!b) return;
+      cfg.anchor = b.dataset.anc;
+      hud.querySelectorAll('#cfpf-hud-sq button').forEach((x) => x.classList.toggle('on', x === b));
+      state.enabled = true; togBtn.classList.add('on'); togBtn.textContent = 'ON';
+      emitChange();
+    });
+
+    const wire = (sel, key, outSel, suf) => {
+      const el = hud.querySelector(sel);
+      if (!el) return;
+      el.addEventListener('input', () => {
+        cfg[key] = (el.type === 'range') ? Number(el.value) : el.value;
+        if (outSel) { const out = hud.querySelector(outSel); if (out) out.textContent = String(cfg[key]) + (suf || ''); }
+        state.enabled = true; togBtn.classList.add('on'); togBtn.textContent = 'ON';
+        emitChange();
+      });
+    };
+    wire('#cfpf-hud-eff', 'overlayEffect');
+    wire('#cfpf-hud-col', 'overlayColor');
+    wire('#cfpf-hud-blend', 'overlayBlend');
+    wire('#cfpf-hud-op', 'overlayOpacity', '#cfpf-hud-op-o', '%');
+    wire('#cfpf-hud-sp', 'overlaySpread', '#cfpf-hud-sp-o', '%');
+    wire('#cfpf-hud-sc', 'scale', '#cfpf-hud-sc-o', '%');
+    wire('#cfpf-hud-ang', 'angle', '#cfpf-hud-ang-o', '°');
+
+    hud.querySelector('#cfpf-hud-pen').addEventListener('click', () => {
+      hud.remove();
+      if (typeof o.onOpenFull === 'function') o.onOpenFull();
+    });
+    hud.querySelector('#cfpf-hud-rm').addEventListener('click', () => {
+      hud.remove();
+      if (typeof o.onRemove === 'function') o.onRemove();
+    });
+    hud.querySelector('#cfpf-hud-x').addEventListener('click', () => hud.remove());
+    return hud;
+  }
+
   window.CraftFontPatternFill = {
     open,
+    openInlineOverlayHud,
+    rebuildFabricPattern,
     ANCHORS,
     EFFECTS,
     buildCompositeCanvas,
