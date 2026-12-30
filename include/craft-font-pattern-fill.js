@@ -410,7 +410,7 @@
       .cfpf-chip:hover{border-color:#077568;background:#f0fdfa}
       .cfpf-ftr{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px;background:#fff;border-top:1px solid #e2e8f0}
       .cfpf-ftr .cfpf-grow{flex:1}
-      .cfpf-hud{position:fixed;z-index:2147483020;width:308px;background:#ffffff;border:1px solid #94a3b8;border-radius:10px;box-shadow:0 16px 40px rgba(15,23,42,.28);font:11px/1.35 system-ui,-apple-system,Segoe UI,sans-serif;color:#0f172a;overflow:hidden}
+      .cfpf-hud{position:fixed;z-index:2147482900;width:308px;background:#ffffff;border:1px solid #94a3b8;border-radius:10px;box-shadow:0 16px 40px rgba(15,23,42,.28);font:11px/1.35 system-ui,-apple-system,Segoe UI,sans-serif;color:#0f172a;overflow:hidden}
       .cfpf-hud-hdr{display:flex;align-items:center;gap:6px;padding:7px 10px;background:#0f172a;color:#f8fafc;cursor:move;user-select:none}
       .cfpf-hud-hdr strong{font-size:11.5px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .cfpf-hud-tog{height:22px;padding:0 8px;border-radius:999px;border:1px solid rgba(255,255,255,.28);font:700 10px/1 system-ui,sans-serif;cursor:pointer;background:#334155;color:#cbd5e1}
@@ -523,6 +523,7 @@
             <div class="cfpf-row">
               <label>Pen</label>
               <input type="color" id="cfpf-pen-col" value="${cfg.penColor}">
+              <button type="button" class="cfpf-btn" id="cfpf-color-plugin" style="height:24px;padding:0 6px;font-size:10px" title="Open Craft Color Plugin (Wheel, Harmonies, Art Media, CMYK, Eyedropper)">Color Tool</button>
               <input type="range" id="cfpf-pen-sz" min="1" max="36" value="${cfg.penSize}" title="Pen Size">
               <span id="cfpf-pen-sz-o" style="min-width:26px;font-size:10px;font-weight:700">${cfg.penSize}px</span>
             </div>
@@ -1387,6 +1388,34 @@
 
     const penColEl = back.querySelector('#cfpf-pen-col');
     penColEl.addEventListener('input', () => { cfg.penColor = penColEl.value; });
+    if (window.CraftColorTool && typeof window.CraftColorTool.upgrade === 'function') {
+      window.CraftColorTool.upgrade(back);
+    }
+    const colPluginBtn = back.querySelector('#cfpf-color-plugin');
+    if (colPluginBtn) {
+      colPluginBtn.addEventListener('click', async () => {
+        if (!window.CraftColorTool || typeof window.CraftColorTool.open !== 'function') {
+          penColEl.click();
+          return;
+        }
+        const picked = await window.CraftColorTool.open({
+          anchor: colPluginBtn,
+          value: cfg.penColor,
+          alpha: false,
+          remember: true,
+          onChange: (c) => {
+            if (c && c.hex) {
+              cfg.penColor = c.hex.toLowerCase();
+              penColEl.value = cfg.penColor;
+            }
+          }
+        });
+        if (picked && picked.hex) {
+          cfg.penColor = picked.hex.toLowerCase();
+          penColEl.value = cfg.penColor;
+        }
+      });
+    }
     back.querySelector('#cfpf-swatches').addEventListener('click', (e) => {
       const sw = e.target.closest('[data-col]');
       if (!sw) return;
@@ -1680,6 +1709,9 @@
       </div>
     `;
     document.body.appendChild(hud);
+    if (window.CraftColorTool && typeof window.CraftColorTool.upgrade === 'function') {
+      window.CraftColorTool.upgrade(hud);
+    }
 
     const emitChange = () => { if (typeof o.onChange === 'function') o.onChange(state); };
 
