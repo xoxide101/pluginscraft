@@ -34,11 +34,13 @@
 
   const TOOLS = [
     { id: 'pen',    name: 'Pen',    icon: 'M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z' },
+    { id: 'brush',  name: 'Brush',  icon: 'M18.4 2.6a2.1 2.1 0 0 1 3 3L11 16l-4 1 1-4Z M7 17c-2 0-3 1.5-3 3.5C5.5 20.5 8 20 8.5 18' },
     { id: 'line',   name: 'Line',   icon: 'M4 20L20 4' },
     { id: 'dots',   name: 'Dots',   icon: 'M6 7h.01M12 12h.01M18 17h.01M17 7h.01M7 17h.01' },
-    { id: 'hatch',  name: 'Hatch',  icon: 'M4 14L14 4M4 20L20 4M10 20L20 10' },
+    { id: 'hash',   name: 'Hash',   icon: 'M4 14L14 4M4 20L20 4M10 20L20 10' },
     { id: 'circle', name: 'Ring',   icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z' },
     { id: 'star',   name: 'Star',   icon: 'M12 2l2.9 6.3L22 9.2l-5 4.8 1.2 7L12 17.7 5.8 21 7 14 2 9.2l7.1-.9Z' },
+    { id: 'square', name: 'Square', icon: 'M4 4h16v16H4Z' },
     { id: 'spray',  name: 'Spray',  icon: 'M12 12h.01M9 9h.01M15 9h.01M9 15h.01M15 15h.01M12 6h.01M18 12h.01M6 12h.01M12 18h.01' },
     { id: 'eraser', name: 'Erase',  icon: 'M20 20H7l-4-4a2 2 0 0 1 0-2.8l9.2-9.2a2 2 0 0 1 2.8 0l5.6 5.6a2 2 0 0 1 0 2.8L13 20' },
   ];
@@ -347,8 +349,13 @@
       @media(max-width:820px){.cfpf-body{grid-template-columns:1fr}}
       .cfpf-card{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px}
       .cfpf-sec-title{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#475569;display:flex;align-items:center;justify-content:space-between}
-      .cfpf-tools{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
-      .cfpf-tool{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 4px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#334155;cursor:pointer;font-size:10px;font-weight:700}
+      .cfpf-tools{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+      .cfpf-tool{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:5px 2px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#334155;cursor:pointer;font-size:10px;font-weight:700}
+      .cfpf-layers{display:flex;align-items:center;gap:4px;padding:4px 6px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:7px}
+      .cfpf-lbtn{width:26px;height:24px;border:1px solid #94a3b8;border-radius:5px;background:#fff;color:#1e293b;font:800 11px/1 system-ui,sans-serif;cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center}
+      .cfpf-lbtn:hover{border-color:#077568;color:#077568}
+      .cfpf-lbtn.on{background:#077568;border-color:#077568;color:#fff}
+      .cfpf-lbtn.hid{opacity:.42;border-style:dashed;text-decoration:line-through}
       .cfpf-tool svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
       .cfpf-tool:hover{border-color:#077568;color:#077568;background:#f0fdfa}
       .cfpf-tool.on{background:#077568;border-color:#077568;color:#fff}
@@ -461,6 +468,12 @@
 
             <div class="cfpf-tools" id="cfpf-tools">
               ${TOOLS.map((t) => `<button type="button" class="cfpf-tool${t.id === cfg.tool ? ' on' : ''}" data-tool="${t.id}" title="${t.name}"><svg viewBox="0 0 24 24"><path d="${t.icon}"/></svg>${t.name}</button>`).join('')}
+            </div>
+
+            <div class="cfpf-layers" id="cfpf-layers" title="Click 1–5 to draw on a layer; right-click or use Hide to toggle visibility">
+              <span style="font-size:10px;font-weight:800;color:#475569;text-transform:uppercase">Layer</span>
+              ${[1, 2, 3, 4, 5].map((n, idx) => `<button type="button" class="cfpf-lbtn${idx === 0 ? ' on' : ''}" data-layer="${idx}" title="Layer ${n} (Right-click to hide/show)">${n}</button>`).join('')}
+              <button type="button" class="cfpf-btn" id="cfpf-lvis" style="margin-left:auto;height:24px;padding:0 6px;font-size:10px" title="Toggle active layer visibility">Show</button>
             </div>
 
             <div class="cfpf-pad-wrap" id="cfpf-pad-wrap">
@@ -609,20 +622,51 @@
     const prctx = prevCv.getContext('2d');
     const undoStack = [];
 
-    // Offscreen drawing layer (strokes only, transparent bg) so changing Base Color never destroys drawn pen strokes!
+    // 5 independent transparent layers (1..5) composited onto drawLayer
     const drawLayer = document.createElement('canvas');
     drawLayer.width = TILE_SIZE;
     drawLayer.height = TILE_SIZE;
     const dctx = drawLayer.getContext('2d');
 
+    const layers = [0, 1, 2, 3, 4].map(() => {
+      const c = document.createElement('canvas');
+      c.width = TILE_SIZE;
+      c.height = TILE_SIZE;
+      return { canvas: c, ctx: c.getContext('2d'), visible: true, opacity: 100 };
+    });
+    let activeLayer = 0;
+    const curCtx = () => layers[activeLayer].ctx;
+
+    function syncLayerButtons() {
+      back.querySelectorAll('.cfpf-lbtn').forEach((b) => {
+        const i = Number(b.dataset.layer);
+        b.classList.toggle('on', i === activeLayer);
+        b.classList.toggle('hid', !layers[i].visible);
+      });
+      const vb = back.querySelector('#cfpf-lvis');
+      if (vb) vb.textContent = layers[activeLayer].visible ? 'Hide' : 'Show';
+    }
+
     function pushUndo() {
       try {
-        undoStack.push(dctx.getImageData(0, 0, TILE_SIZE, TILE_SIZE));
-        if (undoStack.length > 20) undoStack.shift();
+        undoStack.push({ idx: activeLayer, img: curCtx().getImageData(0, 0, TILE_SIZE, TILE_SIZE) });
+        if (undoStack.length > 25) undoStack.shift();
       } catch (_) { /* ignore */ }
     }
 
+    function compositeLayers() {
+      dctx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
+      layers.forEach((l) => {
+        if (!l.visible) return;
+        dctx.save();
+        dctx.globalAlpha = Math.max(0, Math.min(1, (l.opacity || 100) / 100));
+        dctx.drawImage(l.canvas, 0, 0);
+        dctx.restore();
+      });
+    }
+
     function renderPad() {
+      compositeLayers();
       pctx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
       if (!cfg.transparentBase) {
         pctx.fillStyle = cfg.baseColor;
@@ -690,17 +734,33 @@
     back.querySelector('#cfpf-anc-lbl').textContent = 'Anchor: ' + initMeta.label;
     back.querySelector('#cfpf-base-tr').checked = !!cfg.transparentBase;
     back.querySelector('#cfpf-ov-blend').value = cfg.overlayBlend || 'screen';
-    if (init && (init.drawDataUrl || init.tileDataUrl)) {
+    if (init && Array.isArray(init.layersDataUrls) && init.layersDataUrls.length) {
+      init.layersDataUrls.slice(0, 5).forEach((url, idx) => {
+        if (init.layerMeta && init.layerMeta[idx]) {
+          layers[idx].visible = init.layerMeta[idx].visible !== false;
+          layers[idx].opacity = init.layerMeta[idx].opacity != null ? init.layerMeta[idx].opacity : 100;
+        }
+        if (!url) return;
+        const im = new Image();
+        im.onload = () => {
+          layers[idx].ctx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
+          layers[idx].ctx.drawImage(im, 0, 0, TILE_SIZE, TILE_SIZE);
+          refreshAll();
+        };
+        im.src = url;
+      });
+    } else if (init && (init.drawDataUrl || init.tileDataUrl)) {
       const im = new Image();
       im.onload = () => {
-        dctx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
-        dctx.drawImage(im, 0, 0, TILE_SIZE, TILE_SIZE);
+        layers[0].ctx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
+        layers[0].ctx.drawImage(im, 0, 0, TILE_SIZE, TILE_SIZE);
         refreshAll();
       };
       im.src = init.drawDataUrl || init.tileDataUrl;
     } else {
-      paintStarterPreset(dctx, 'gold-hatch', swatches);
+      paintStarterPreset(layers[0].ctx, 'gold-hatch', swatches);
     }
+    syncLayerButtons();
     refreshAll();
 
     // Helper: invoke a draw fn across symmetry mirrors + seamless wrap offsets
@@ -746,44 +806,60 @@
 
     function stampAt(x, y, x0, y0) {
       const sz = Number(cfg.penSize) || 8;
-      dctx.save();
-      dctx.globalCompositeOperation = cfg.tool === 'eraser' ? 'destination-out' : 'source-over';
-      dctx.strokeStyle = cfg.penColor;
-      dctx.fillStyle = cfg.penColor;
-      dctx.lineWidth = sz;
-      dctx.lineCap = 'round';
-      dctx.lineJoin = 'round';
+      const lctx = curCtx();
+      lctx.save();
+      lctx.globalCompositeOperation = cfg.tool === 'eraser' ? 'destination-out' : 'source-over';
+      lctx.strokeStyle = cfg.penColor;
+      lctx.fillStyle = cfg.penColor;
+      lctx.lineWidth = sz;
+      lctx.lineCap = 'round';
+      lctx.lineJoin = 'round';
 
       if (cfg.tool === 'pen' || cfg.tool === 'eraser') {
         const dx = x - x0, dy = y - y0;
         withTileAndSymmetry(x0, y0, (tx, ty) => {
           const sx = (tx === x0 || Math.abs(tx - x0) === TILE_SIZE) ? dx : -dx;
           const sy = (ty === y0 || Math.abs(ty - y0) === TILE_SIZE) ? dy : -dy;
-          dctx.beginPath();
-          dctx.moveTo(tx, ty);
-          dctx.lineTo(tx + sx, ty + sy);
-          dctx.stroke();
+          lctx.beginPath();
+          lctx.moveTo(tx, ty);
+          lctx.lineTo(tx + sx, ty + sy);
+          lctx.stroke();
+        });
+      } else if (cfg.tool === 'brush') {
+        // Soft painterly brush with feathered glow edge
+        const dx = x - x0, dy = y - y0;
+        lctx.lineWidth = sz * 1.15;
+        lctx.globalAlpha = 0.52;
+        lctx.shadowColor = cfg.penColor;
+        lctx.shadowBlur = Math.max(4, sz * 0.75);
+        withTileAndSymmetry(x0, y0, (tx, ty) => {
+          const sx = (tx === x0 || Math.abs(tx - x0) === TILE_SIZE) ? dx : -dx;
+          const sy = (ty === y0 || Math.abs(ty - y0) === TILE_SIZE) ? dy : -dy;
+          lctx.beginPath();
+          lctx.moveTo(tx, ty);
+          lctx.lineTo(tx + sx, ty + sy);
+          lctx.stroke();
         });
       } else if (cfg.tool === 'dots') {
         withTileAndSymmetry(x, y, (tx, ty) => {
-          dctx.beginPath();
-          dctx.arc(tx, ty, sz * 0.65, 0, Math.PI * 2);
-          dctx.fill();
+          lctx.beginPath();
+          lctx.arc(tx, ty, sz * 0.65, 0, Math.PI * 2);
+          lctx.fill();
         });
-      } else if (cfg.tool === 'hatch') {
+      } else if (cfg.tool === 'hash') {
         const gap = Math.max(4, sz * 1.4);
-        dctx.lineWidth = Math.max(1.5, sz * 0.38);
+        lctx.lineWidth = Math.max(1.5, sz * 0.38);
         const dx = x - x0, dy = y - y0;
         [-gap, 0, gap].forEach((off) => {
           withTileAndSymmetry(x0 + off, y0 - off * 0.5, (tx, ty) => {
-            dctx.beginPath();
-            dctx.moveTo(tx, ty);
-            dctx.lineTo(tx + dx, ty + dy);
-            dctx.stroke();
+            lctx.beginPath();
+            lctx.moveTo(tx, ty);
+            lctx.lineTo(tx + dx, ty + dy);
+            lctx.stroke();
           });
         });
       } else if (cfg.tool === 'star') {
-        withTileAndSymmetry(x, y, (tx, ty) => drawStar(dctx, tx, ty, sz * 1.35));
+        withTileAndSymmetry(x, y, (tx, ty) => drawStar(lctx, tx, ty, sz * 1.35));
       } else if (cfg.tool === 'spray') {
         const count = Math.max(6, Math.round(sz * 1.2));
         for (let i = 0; i < count; i++) {
@@ -792,23 +868,24 @@
           const px = x + Math.cos(ang) * rr;
           const py = y + Math.sin(ang) * rr;
           withTileAndSymmetry(px, py, (tx, ty) => {
-            dctx.fillRect(tx, ty, 1.8, 1.8);
+            lctx.fillRect(tx, ty, 1.8, 1.8);
           });
         }
       }
-      dctx.restore();
+      lctx.restore();
     }
 
     pad.addEventListener('pointerdown', (ev) => {
       ev.preventDefault();
       pad.setPointerCapture(ev.pointerId);
+      if (!layers[activeLayer].visible) { layers[activeLayer].visible = true; syncLayerButtons(); }
       pushUndo();
       drawing = true;
       const p = getPadPos(ev);
       startX = lastX = p.x;
       startY = lastY = p.y;
-      if (cfg.tool === 'line' || cfg.tool === 'circle') {
-        snapBeforeDrag = dctx.getImageData(0, 0, TILE_SIZE, TILE_SIZE);
+      if (cfg.tool === 'line' || cfg.tool === 'circle' || cfg.tool === 'square') {
+        snapBeforeDrag = curCtx().getImageData(0, 0, TILE_SIZE, TILE_SIZE);
       } else {
         stampAt(p.x, p.y, p.x, p.y);
         refreshAll();
@@ -818,27 +895,40 @@
     pad.addEventListener('pointermove', (ev) => {
       if (!drawing) return;
       const p = getPadPos(ev);
+      const lctx = curCtx();
       if (cfg.tool === 'line' && snapBeforeDrag) {
-        dctx.putImageData(snapBeforeDrag, 0, 0);
-        dctx.save();
-        dctx.strokeStyle = cfg.penColor;
-        dctx.lineWidth = Number(cfg.penSize) || 6;
-        dctx.lineCap = 'round';
+        lctx.putImageData(snapBeforeDrag, 0, 0);
+        lctx.save();
+        lctx.strokeStyle = cfg.penColor;
+        lctx.lineWidth = Number(cfg.penSize) || 6;
+        lctx.lineCap = 'round';
         const dx = p.x - startX, dy = p.y - startY;
         withTileAndSymmetry(startX, startY, (tx, ty) => {
-          dctx.beginPath(); dctx.moveTo(tx, ty); dctx.lineTo(tx + dx, ty + dy); dctx.stroke();
+          lctx.beginPath(); lctx.moveTo(tx, ty); lctx.lineTo(tx + dx, ty + dy); lctx.stroke();
         });
-        dctx.restore();
+        lctx.restore();
       } else if (cfg.tool === 'circle' && snapBeforeDrag) {
-        dctx.putImageData(snapBeforeDrag, 0, 0);
+        lctx.putImageData(snapBeforeDrag, 0, 0);
         const r = Math.hypot(p.x - startX, p.y - startY);
-        dctx.save();
-        dctx.strokeStyle = cfg.penColor;
-        dctx.lineWidth = Math.max(1.5, (Number(cfg.penSize) || 6) * 0.65);
+        lctx.save();
+        lctx.strokeStyle = cfg.penColor;
+        lctx.lineWidth = Math.max(1.5, (Number(cfg.penSize) || 6) * 0.65);
         withTileAndSymmetry(startX, startY, (tx, ty) => {
-          dctx.beginPath(); dctx.arc(tx, ty, r, 0, Math.PI * 2); dctx.stroke();
+          lctx.beginPath(); lctx.arc(tx, ty, r, 0, Math.PI * 2); lctx.stroke();
         });
-        dctx.restore();
+        lctx.restore();
+      } else if (cfg.tool === 'square' && snapBeforeDrag) {
+        lctx.putImageData(snapBeforeDrag, 0, 0);
+        const w = p.x - startX, h = p.y - startY;
+        lctx.save();
+        lctx.strokeStyle = cfg.penColor;
+        lctx.fillStyle = cfg.penColor;
+        lctx.lineWidth = Math.max(1.5, (Number(cfg.penSize) || 6) * 0.65);
+        withTileAndSymmetry(startX, startY, (tx, ty) => {
+          if (ev.shiftKey) lctx.fillRect(tx, ty, w, h);
+          else lctx.strokeRect(tx, ty, w, h);
+        });
+        lctx.restore();
       } else {
         if (cfg.tool === 'dots' && Math.hypot(p.x - lastX, p.y - lastY) < Math.max(8, cfg.penSize * 1.4)) return;
         if (cfg.tool === 'star' && Math.hypot(p.x - lastX, p.y - lastY) < Math.max(14, cfg.penSize * 2.2)) return;
@@ -860,13 +950,41 @@
       back.querySelectorAll('.cfpf-tool').forEach((b) => b.classList.toggle('on', b === btn));
     });
 
+    // Wire 1..5 Layer Bar
+    const layersEl = back.querySelector('#cfpf-layers');
+    layersEl.addEventListener('click', (e) => {
+      const lb = e.target.closest('[data-layer]');
+      if (lb) {
+        activeLayer = Number(lb.dataset.layer);
+        syncLayerButtons();
+        return;
+      }
+      if (e.target.closest('#cfpf-lvis')) {
+        layers[activeLayer].visible = !layers[activeLayer].visible;
+        syncLayerButtons();
+        refreshAll();
+      }
+    });
+    layersEl.addEventListener('contextmenu', (e) => {
+      const lb = e.target.closest('[data-layer]');
+      if (!lb) return;
+      e.preventDefault();
+      const idx = Number(lb.dataset.layer);
+      layers[idx].visible = !layers[idx].visible;
+      syncLayerButtons();
+      refreshAll();
+    });
+
     back.querySelector('#cfpf-undo').addEventListener('click', () => {
-      const img = undoStack.pop();
-      if (img) { dctx.putImageData(img, 0, 0); refreshAll(); }
+      const item = undoStack.pop();
+      if (item && layers[item.idx]) {
+        layers[item.idx].ctx.putImageData(item.img, 0, 0);
+        refreshAll();
+      }
     });
     back.querySelector('#cfpf-clear').addEventListener('click', () => {
       pushUndo();
-      dctx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
+      curCtx().clearRect(0, 0, TILE_SIZE, TILE_SIZE);
       refreshAll();
     });
 
@@ -908,11 +1026,11 @@
     bindVal('#cfpf-ox', 'offsetX');
     bindVal('#cfpf-oy', 'offsetY');
 
-    // Starter pattern presets
+    // Starter pattern presets (paint onto active layer)
     back.querySelectorAll('[data-pre]').forEach((b) => {
       b.addEventListener('click', () => {
         pushUndo();
-        paintStarterPreset(dctx, b.dataset.pre, swatches);
+        paintStarterPreset(curCtx(), b.dataset.pre, swatches);
         refreshAll();
       });
     });
@@ -959,8 +1077,8 @@
           const im = new Image();
           im.onload = () => {
             pushUndo();
-            dctx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
-            dctx.drawImage(im, 0, 0, TILE_SIZE, TILE_SIZE);
+            curCtx().clearRect(0, 0, TILE_SIZE, TILE_SIZE);
+            curCtx().drawImage(im, 0, 0, TILE_SIZE, TILE_SIZE);
             if (it.cfg) {
               Object.assign(cfg, it.cfg);
               back.querySelector('#cfpf-base-col').value = cfg.baseColor;
@@ -1027,12 +1145,15 @@
     back.addEventListener('click', (e) => { if (e.target === back) closeDlg(); });
 
     back.querySelector('#cfpf-apply').addEventListener('click', () => {
+      compositeLayers();
       const scope = back.querySelector('#cfpf-scope').value;
       const result = {
         scope,
         tileCanvas: pad,
         tileDataUrl: pad.toDataURL('image/png'),
         drawDataUrl: drawLayer.toDataURL('image/png'),
+        layersDataUrls: layers.map((l) => l.canvas.toDataURL('image/png')),
+        layerMeta: layers.map((l) => ({ visible: l.visible, opacity: l.opacity })),
         cfg: Object.assign({}, cfg),
         buildCompositeForSize: (w, h) => buildCompositeCanvas(pad, w, h, cfg),
         toFabricPattern: (targetObj) => {
