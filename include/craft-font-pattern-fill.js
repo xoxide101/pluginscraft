@@ -42,7 +42,14 @@
     { id: 'star',   name: 'Star',   icon: 'M12 2l2.9 6.3L22 9.2l-5 4.8 1.2 7L12 17.7 5.8 21 7 14 2 9.2l7.1-.9Z' },
     { id: 'square', name: 'Square', icon: 'M4 4h16v16H4Z' },
     { id: 'spray',  name: 'Spray',  icon: 'M12 12h.01M9 9h.01M15 9h.01M9 15h.01M15 15h.01M12 6h.01M18 12h.01M6 12h.01M12 18h.01' },
-    { id: 'eraser', name: 'Erase',  icon: 'M20 20H7l-4-4a2 2 0 0 1 0-2.8l9.2-9.2a2 2 0 0 1 2.8 0l5.6 5.6a2 2 0 0 1 0 2.8L13 20' },
+    { id: 'move',   name: 'Move',   icon: 'M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3' },
+  ];
+
+  const SIDE_TOOLS = [
+    { id: 'select', name: 'Select', title: 'Box Select (drag area to constrain Fill, Erase, or Paint)', icon: 'M4 4h4M10 4h4M16 4h4v4M20 10v4M20 16v4h-4M14 20h-4M8 20H4v-4M4 14v-4' },
+    { id: 'wand',   name: 'Wand',   title: 'Magic Wand (click any color region to select it)', icon: 'M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8L19 13M17.8 6.2L19 5M3 21l9-9M12.2 6.2L11 5' },
+    { id: 'fill',   name: 'Fill',   title: 'Bucket Fill (fills clicked region or active selection)', icon: 'M19 11l-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11ZM5 2l5 5M2 13h15M22 20a2 2 0 1 1-4 0c0-1.6 1.7-2.4 2-4 .3 1.6 2 2.4 2 4Z' },
+    { id: 'eraser', name: 'Erase',  title: 'Eraser (erases on active layer; constrained if selected)', icon: 'M20 20H7l-4-4a2 2 0 0 1 0-2.8l9.2-9.2a2 2 0 0 1 2.8 0l5.6 5.6a2 2 0 0 1 0 2.8L13 20' },
   ];
 
   function getPaletteSwatches() {
@@ -345,8 +352,8 @@
       .cfpf-hdr .cfpf-sub{font-size:11px;color:#94a3b8;font-weight:500}
       .cfpf-close{margin-left:auto;background:transparent;border:1px solid rgba(255,255,255,.22);color:#fff;width:26px;height:26px;border-radius:6px;cursor:pointer;font-size:15px;line-height:1}
       .cfpf-close:hover{background:rgba(255,255,255,.14)}
-      .cfpf-body{display:grid;grid-template-columns:300px 1fr;gap:14px;padding:14px;overflow:auto;flex:1;background:#f8fafc}
-      @media(max-width:820px){.cfpf-body{grid-template-columns:1fr}}
+      .cfpf-body{display:grid;grid-template-columns:346px 1fr;gap:14px;padding:14px;overflow:auto;flex:1;background:#f8fafc}
+      @media(max-width:860px){.cfpf-body{grid-template-columns:1fr}}
       .cfpf-card{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px}
       .cfpf-sec-title{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#475569;display:flex;align-items:center;justify-content:space-between}
       .cfpf-tools{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
@@ -359,9 +366,14 @@
       .cfpf-tool svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
       .cfpf-tool:hover{border-color:#077568;color:#077568;background:#f0fdfa}
       .cfpf-tool.on{background:#077568;border-color:#077568;color:#fff}
-      .cfpf-pad-wrap{position:relative;width:276px;height:276px;padding:18px;box-sizing:border-box;margin:0 auto;border-radius:9px;border:1.5px dashed #94a3b8;background:#e2e8f0;cursor:crosshair;touch-action:none;user-select:none}
+      .cfpf-pad-row{display:flex;align-items:flex-start;justify-content:center;gap:6px}
+      .cfpf-side-tools{display:flex;flex-direction:column;gap:4px;width:40px;flex:none}
+      .cfpf-side-tools .cfpf-tool{width:40px;padding:5px 2px;font-size:9px}
+      .cfpf-side-tools .cfpf-sel-act{height:24px;padding:0;font-size:9px;font-weight:800}
+      .cfpf-pad-wrap{position:relative;width:276px;height:276px;padding:18px;box-sizing:border-box;border-radius:9px;border:1.5px dashed #94a3b8;background:#e2e8f0;cursor:crosshair;touch-action:none;user-select:none;flex:none}
       .cfpf-pad-wrap::before{content:'Start outside & draw in';position:absolute;top:2px;left:0;right:0;text-align:center;font-size:9px;font-weight:700;color:#64748b;letter-spacing:.03em;pointer-events:none}
-      .cfpf-pad-wrap canvas{display:block;width:240px;height:240px;pointer-events:none;border:1.5px solid #475569;box-sizing:border-box;background:repeating-conic-gradient(#e2e8f0 0 25%,#fff 0 50%) 0 0/16px 16px;box-shadow:0 2px 8px rgba(15,23,42,.12)}
+      .cfpf-pad-wrap canvas#cfpf-pad{display:block;width:240px;height:240px;pointer-events:none;border:1.5px solid #475569;box-sizing:border-box;background:repeating-conic-gradient(#e2e8f0 0 25%,#fff 0 50%) 0 0/16px 16px;box-shadow:0 2px 8px rgba(15,23,42,.12)}
+      .cfpf-pad-wrap canvas#cfpf-sel-cv{position:absolute;left:18px;top:18px;width:240px;height:240px;pointer-events:none}
       .cfpf-warp-bar{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
       .cfpf-warp-bar .cfpf-btn{height:23px;padding:0 6px;font-size:10px}
       .cfpf-warp-svg{position:absolute;inset:0;width:276px;height:276px;pointer-events:none;display:none}
@@ -495,9 +507,17 @@
               <button type="button" class="cfpf-btn" id="cfpf-warp-rst" title="Reset corners &amp; curves">Reset</button>
             </div>
 
-            <div class="cfpf-pad-wrap" id="cfpf-pad-wrap" title="Click inside or in the outer margin to draw into the tile">
-              <canvas id="cfpf-pad" width="${TILE_SIZE}" height="${TILE_SIZE}"></canvas>
-              <svg id="cfpf-warp-svg" class="cfpf-warp-svg" viewBox="0 0 276 276"></svg>
+            <div class="cfpf-pad-row">
+              <div class="cfpf-side-tools" id="cfpf-side-tools" title="Selection &amp; Fill Basics">
+                ${SIDE_TOOLS.map((t) => `<button type="button" class="cfpf-tool${t.id === cfg.tool ? ' on' : ''}" data-tool="${t.id}" title="${t.title}"><svg viewBox="0 0 24 24"><path d="${t.icon}"/></svg>${t.name}</button>`).join('')}
+                <button type="button" class="cfpf-btn cfpf-sel-act" id="cfpf-del-sel" title="Erase pixels inside selection" disabled>Del</button>
+                <button type="button" class="cfpf-btn cfpf-sel-act" id="cfpf-desel" title="Clear selection (Esc)" disabled>None</button>
+              </div>
+              <div class="cfpf-pad-wrap" id="cfpf-pad-wrap" title="Click inside or in the outer margin to draw into the tile">
+                <canvas id="cfpf-pad" width="${TILE_SIZE}" height="${TILE_SIZE}"></canvas>
+                <canvas id="cfpf-sel-cv" width="${TILE_SIZE}" height="${TILE_SIZE}"></canvas>
+                <svg id="cfpf-warp-svg" class="cfpf-warp-svg" viewBox="0 0 276 276"></svg>
+              </div>
             </div>
 
             <div class="cfpf-row">
@@ -639,6 +659,8 @@
 
     const padWrap = back.querySelector('#cfpf-pad-wrap');
     const pad = back.querySelector('#cfpf-pad');
+    const selCv = back.querySelector('#cfpf-sel-cv');
+    const selCtx = selCv.getContext('2d');
     const warpSvg = back.querySelector('#cfpf-warp-svg');
     const pctx = pad.getContext('2d');
     const prevCv = back.querySelector('#cfpf-preview');
@@ -646,6 +668,101 @@
     const undoStack = [];
     const PAD_GUTTER = 18;
     let warpEditMode = false;
+    let selMask = null; // Uint8Array(TILE_SIZE * TILE_SIZE) when Select or Magic Wand is active
+    let strokeBaseSnap = null; // snapshot before stroke so drawing clips strictly inside selMask
+
+    function hexToRgbTuple(hex) {
+      const h = String(hex || '#000000').replace('#', '').trim();
+      if (h.length === 3) return [parseInt(h[0] + h[0], 16), parseInt(h[1] + h[1], 16), parseInt(h[2] + h[2], 16)];
+      return [parseInt(h.slice(0, 2), 16) || 0, parseInt(h.slice(2, 4), 16) || 0, parseInt(h.slice(4, 6), 16) || 0];
+    }
+
+    function renderSelectionOverlay() {
+      selCtx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
+      const delBtn = back.querySelector('#cfpf-del-sel');
+      const desBtn = back.querySelector('#cfpf-desel');
+      const hasSel = !!selMask;
+      if (delBtn) delBtn.disabled = !hasSel;
+      if (desBtn) desBtn.disabled = !hasSel;
+      if (!selMask) return;
+      const img = selCtx.createImageData(TILE_SIZE, TILE_SIZE);
+      const d = img.data;
+      for (let y = 0; y < TILE_SIZE; y++) {
+        for (let x = 0; x < TILE_SIZE; x++) {
+          const idx = y * TILE_SIZE + x;
+          if (!selMask[idx]) continue;
+          const isEdge = (x === 0 || x === TILE_SIZE - 1 || y === 0 || y === TILE_SIZE - 1
+            || !selMask[idx - 1] || !selMask[idx + 1] || !selMask[idx - TILE_SIZE] || !selMask[idx + TILE_SIZE]);
+          const o4 = idx * 4;
+          if (isEdge) {
+            const dash = ((x + y) >> 2) & 1;
+            d[o4] = dash ? 255 : 7;
+            d[o4 + 1] = dash ? 255 : 117;
+            d[o4 + 2] = dash ? 255 : 104;
+            d[o4 + 3] = 245;
+          } else {
+            d[o4] = 13; d[o4 + 1] = 148; d[o4 + 2] = 136; d[o4 + 3] = 54;
+          }
+        }
+      }
+      selCtx.putImageData(img, 0, 0);
+    }
+
+    function clearSelection() {
+      selMask = null;
+      renderSelectionOverlay();
+    }
+
+    function floodRegionMask(srcImageData, sx, sy, tol) {
+      const ix = Math.max(0, Math.min(TILE_SIZE - 1, Math.round(sx)));
+      const iy = Math.max(0, Math.min(TILE_SIZE - 1, Math.round(sy)));
+      const d = srcImageData.data;
+      const startO = (iy * TILE_SIZE + ix) * 4;
+      const r0 = d[startO], g0 = d[startO + 1], b0 = d[startO + 2], a0 = d[startO + 3];
+      const mask = new Uint8Array(TILE_SIZE * TILE_SIZE);
+      const stack = [ix, iy];
+      const t = tol != null ? tol : 38;
+      while (stack.length) {
+        const y = stack.pop();
+        const x = stack.pop();
+        if (x < 0 || x >= TILE_SIZE || y < 0 || y >= TILE_SIZE) continue;
+        const idx = y * TILE_SIZE + x;
+        if (mask[idx]) continue;
+        const o4 = idx * 4;
+        const diff = Math.abs(d[o4] - r0) + Math.abs(d[o4 + 1] - g0) + Math.abs(d[o4 + 2] - b0) + Math.abs(d[o4 + 3] - a0);
+        if (diff > t * 3) continue;
+        mask[idx] = 1;
+        stack.push(x + 1, y, x - 1, y, x, y + 1, x, y - 1);
+      }
+      return mask;
+    }
+
+    function applyFillWithMask(mask, hexColor) {
+      const lctx = curCtx();
+      const [r, g, b] = hexToRgbTuple(hexColor);
+      const img = lctx.getImageData(0, 0, TILE_SIZE, TILE_SIZE);
+      const d = img.data;
+      for (let i = 0; i < mask.length; i++) {
+        if (!mask[i]) continue;
+        const o4 = i * 4;
+        d[o4] = r; d[o4 + 1] = g; d[o4 + 2] = b; d[o4 + 3] = 255;
+      }
+      lctx.putImageData(img, 0, 0);
+    }
+
+    function clipActiveLayerToSelection() {
+      if (!selMask || !strokeBaseSnap) return;
+      const lctx = curCtx();
+      const curImg = lctx.getImageData(0, 0, TILE_SIZE, TILE_SIZE);
+      const cd = curImg.data;
+      const bd = strokeBaseSnap.data;
+      for (let i = 0; i < selMask.length; i++) {
+        if (selMask[i]) continue;
+        const o4 = i * 4;
+        cd[o4] = bd[o4]; cd[o4 + 1] = bd[o4 + 1]; cd[o4 + 2] = bd[o4 + 2]; cd[o4 + 3] = bd[o4 + 3];
+      }
+      lctx.putImageData(curImg, 0, 0);
+    }
 
     function isWarpIdentity(wq) {
       if (!wq) return true;
@@ -1001,16 +1118,50 @@
       if (warpEditMode) return;
       ev.preventDefault();
       padWrap.setPointerCapture(ev.pointerId);
-      if (!layers[activeLayer].visible) { layers[activeLayer].visible = true; syncLayerButtons(); }
-      pushUndo();
-      drawing = true;
       const p = getPadPos(ev);
       startX = lastX = p.x;
       startY = lastY = p.y;
-      if (cfg.tool === 'line' || cfg.tool === 'circle' || cfg.tool === 'square') {
+
+      // Magic Wand: flood-select connected color region from composited tile
+      if (cfg.tool === 'wand') {
+        const compImg = pctx.getImageData(0, 0, TILE_SIZE, TILE_SIZE);
+        selMask = floodRegionMask(compImg, p.x, p.y, 38);
+        renderSelectionOverlay();
+        return;
+      }
+
+      // Paint Bucket Fill: fills active selection mask OR flood-fills clicked region on active layer
+      if (cfg.tool === 'fill') {
+        if (!layers[activeLayer].visible) { layers[activeLayer].visible = true; syncLayerButtons(); }
+        pushUndo();
+        if (selMask) {
+          applyFillWithMask(selMask, cfg.penColor);
+        } else {
+          const srcImg = pctx.getImageData(0, 0, TILE_SIZE, TILE_SIZE);
+          const m = floodRegionMask(srcImg, p.x, p.y, 38);
+          applyFillWithMask(m, cfg.penColor);
+        }
+        refreshAll();
+        return;
+      }
+
+      // Box Select: drag rectangular marquee
+      if (cfg.tool === 'select') {
+        drawing = true;
+        selMask = new Uint8Array(TILE_SIZE * TILE_SIZE);
+        renderSelectionOverlay();
+        return;
+      }
+
+      if (!layers[activeLayer].visible) { layers[activeLayer].visible = true; syncLayerButtons(); }
+      pushUndo();
+      drawing = true;
+      strokeBaseSnap = selMask ? curCtx().getImageData(0, 0, TILE_SIZE, TILE_SIZE) : null;
+      if (cfg.tool === 'line' || cfg.tool === 'circle' || cfg.tool === 'square' || cfg.tool === 'move') {
         snapBeforeDrag = curCtx().getImageData(0, 0, TILE_SIZE, TILE_SIZE);
       } else {
         stampAt(p.x, p.y, p.x, p.y);
+        clipActiveLayerToSelection();
         refreshAll();
       }
     });
@@ -1018,8 +1169,31 @@
     padWrap.addEventListener('pointermove', (ev) => {
       if (!drawing || warpEditMode) return;
       const p = getPadPos(ev);
+
+      if (cfg.tool === 'select') {
+        const x0 = Math.max(0, Math.min(TILE_SIZE - 1, Math.round(Math.min(startX, p.x))));
+        const y0 = Math.max(0, Math.min(TILE_SIZE - 1, Math.round(Math.min(startY, p.y))));
+        const x1 = Math.max(0, Math.min(TILE_SIZE - 1, Math.round(Math.max(startX, p.x))));
+        const y1 = Math.max(0, Math.min(TILE_SIZE - 1, Math.round(Math.max(startY, p.y))));
+        selMask = new Uint8Array(TILE_SIZE * TILE_SIZE);
+        for (let y = y0; y <= y1; y++) {
+          for (let x = x0; x <= x1; x++) selMask[y * TILE_SIZE + x] = 1;
+        }
+        renderSelectionOverlay();
+        return;
+      }
+
       const lctx = curCtx();
-      if (cfg.tool === 'line' && snapBeforeDrag) {
+      if (cfg.tool === 'move' && snapBeforeDrag) {
+        const dx = Math.round(p.x - startX);
+        const dy = Math.round(p.y - startY);
+        const tmp = document.createElement('canvas');
+        tmp.width = TILE_SIZE; tmp.height = TILE_SIZE;
+        tmp.getContext('2d').putImageData(snapBeforeDrag, 0, 0);
+        lctx.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
+        const offs = cfg.tileWrap ? [-TILE_SIZE, 0, TILE_SIZE] : [0];
+        offs.forEach((ox) => offs.forEach((oy) => lctx.drawImage(tmp, dx + ox, dy + oy)));
+      } else if (cfg.tool === 'line' && snapBeforeDrag) {
         lctx.putImageData(snapBeforeDrag, 0, 0);
         lctx.save();
         lctx.strokeStyle = cfg.penColor;
@@ -1030,6 +1204,7 @@
           lctx.beginPath(); lctx.moveTo(tx, ty); lctx.lineTo(tx + dx, ty + dy); lctx.stroke();
         });
         lctx.restore();
+        clipActiveLayerToSelection();
       } else if (cfg.tool === 'circle' && snapBeforeDrag) {
         lctx.putImageData(snapBeforeDrag, 0, 0);
         const r = Math.hypot(p.x - startX, p.y - startY);
@@ -1040,6 +1215,7 @@
           lctx.beginPath(); lctx.arc(tx, ty, r, 0, Math.PI * 2); lctx.stroke();
         });
         lctx.restore();
+        clipActiveLayerToSelection();
       } else if (cfg.tool === 'square' && snapBeforeDrag) {
         lctx.putImageData(snapBeforeDrag, 0, 0);
         const w = p.x - startX, h = p.y - startY;
@@ -1052,16 +1228,25 @@
           else lctx.strokeRect(tx, ty, w, h);
         });
         lctx.restore();
+        clipActiveLayerToSelection();
       } else {
         if (cfg.tool === 'dots' && Math.hypot(p.x - lastX, p.y - lastY) < Math.max(8, cfg.penSize * 1.4)) return;
         if (cfg.tool === 'star' && Math.hypot(p.x - lastX, p.y - lastY) < Math.max(14, cfg.penSize * 2.2)) return;
         stampAt(p.x, p.y, lastX, lastY);
+        clipActiveLayerToSelection();
         lastX = p.x; lastY = p.y;
       }
       refreshAll();
     });
 
-    const endDraw = () => { drawing = false; snapBeforeDrag = null; };
+    const endDraw = () => {
+      if (drawing && cfg.tool === 'select' && selMask) {
+        let count = 0;
+        for (let i = 0; i < selMask.length; i++) if (selMask[i]) { count = 1; break; }
+        if (!count) clearSelection();
+      }
+      drawing = false; snapBeforeDrag = null; strokeBaseSnap = null;
+    };
     padWrap.addEventListener('pointerup', endDraw);
     padWrap.addEventListener('pointercancel', endDraw);
 
@@ -1139,13 +1324,27 @@
       refreshAll();
     });
 
-    // Wire UI controls
-    back.querySelector('#cfpf-tools').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-tool]');
+    // Wire UI controls (both top drawing tools & left-side Select/Wand/Fill/Erase dock)
+    const selectToolByBtn = (btn) => {
       if (!btn) return;
       cfg.tool = btn.dataset.tool;
       if (warpEditMode) { warpEditMode = false; warpTogBtn.classList.remove('pri'); renderWarpHandles(); }
-      back.querySelectorAll('.cfpf-tool').forEach((b) => b.classList.toggle('on', b === btn));
+      back.querySelectorAll('.cfpf-tool[data-tool]').forEach((b) => b.classList.toggle('on', b === btn));
+    };
+    back.querySelector('#cfpf-tools').addEventListener('click', (e) => selectToolByBtn(e.target.closest('[data-tool]')));
+    back.querySelector('#cfpf-side-tools').addEventListener('click', (e) => {
+      const tb = e.target.closest('[data-tool]');
+      if (tb) { selectToolByBtn(tb); return; }
+      if (e.target.closest('#cfpf-desel')) { clearSelection(); return; }
+      if (e.target.closest('#cfpf-del-sel') && selMask) {
+        pushUndo();
+        const lctx = curCtx();
+        const img = lctx.getImageData(0, 0, TILE_SIZE, TILE_SIZE);
+        const d = img.data;
+        for (let i = 0; i < selMask.length; i++) if (selMask[i]) d[i * 4 + 3] = 0;
+        lctx.putImageData(img, 0, 0);
+        refreshAll();
+      }
     });
 
     // Wire 1..5 Layer Bar
