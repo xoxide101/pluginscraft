@@ -359,8 +359,15 @@
       .cfpf-tool svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
       .cfpf-tool:hover{border-color:#077568;color:#077568;background:#f0fdfa}
       .cfpf-tool.on{background:#077568;border-color:#077568;color:#fff}
-      .cfpf-pad-wrap{position:relative;width:240px;height:240px;margin:0 auto;border-radius:8px;overflow:hidden;border:2px solid #94a3b8;background:repeating-conic-gradient(#e2e8f0 0 25%,#fff 0 50%) 0 0/16px 16px;box-shadow:inset 0 0 0 1px rgba(15,23,42,.08)}
-      .cfpf-pad-wrap canvas{display:block;width:240px;height:240px;cursor:crosshair;touch-action:none}
+      .cfpf-pad-wrap{position:relative;width:276px;height:276px;padding:18px;box-sizing:border-box;margin:0 auto;border-radius:9px;border:1.5px dashed #94a3b8;background:#e2e8f0;cursor:crosshair;touch-action:none;user-select:none}
+      .cfpf-pad-wrap::before{content:'Start outside & draw in';position:absolute;top:2px;left:0;right:0;text-align:center;font-size:9px;font-weight:700;color:#64748b;letter-spacing:.03em;pointer-events:none}
+      .cfpf-pad-wrap canvas{display:block;width:240px;height:240px;pointer-events:none;border:1.5px solid #475569;box-sizing:border-box;background:repeating-conic-gradient(#e2e8f0 0 25%,#fff 0 50%) 0 0/16px 16px;box-shadow:0 2px 8px rgba(15,23,42,.12)}
+      .cfpf-warp-bar{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+      .cfpf-warp-bar .cfpf-btn{height:23px;padding:0 6px;font-size:10px}
+      .cfpf-warp-svg{position:absolute;inset:0;width:276px;height:276px;pointer-events:none;display:none}
+      .cfpf-warp-svg.on{display:block;pointer-events:auto}
+      .cfpf-warp-svg .cfpf-wh{cursor:grab}
+      .cfpf-warp-svg .cfpf-wh:active{cursor:grabbing}
       .cfpf-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
       .cfpf-row label{font-size:11px;font-weight:600;color:#334155;min-width:54px}
       .cfpf-row input[type=range]{flex:1;min-width:70px;accent-color:#077568}
@@ -435,6 +442,10 @@
       angle: icfg.angle != null ? icfg.angle : (o.angle != null ? o.angle : 0),
       offsetX: icfg.offsetX != null ? icfg.offsetX : (o.offsetX != null ? o.offsetX : 0),
       offsetY: icfg.offsetY != null ? icfg.offsetY : (o.offsetY != null ? o.offsetY : 0),
+      warpQuad: icfg.warpQuad ? JSON.parse(JSON.stringify(icfg.warpQuad)) : {
+        tl: [0, 0], tr: [TILE_SIZE, 0], br: [TILE_SIZE, TILE_SIZE], bl: [0, TILE_SIZE],
+        bendT: 0, bendR: 0, bendB: 0, bendL: 0,
+      },
       sampleText: (o.sampleText || 'Pattern Typography').slice(0, 40),
       fontFamily: o.fontFamily || 'Georgia, serif',
       previewBg: 'light',
@@ -476,8 +487,17 @@
               <button type="button" class="cfpf-btn" id="cfpf-lvis" style="margin-left:auto;height:24px;padding:0 6px;font-size:10px" title="Toggle active layer visibility">Show</button>
             </div>
 
-            <div class="cfpf-pad-wrap" id="cfpf-pad-wrap">
+            <div class="cfpf-warp-bar">
+              <button type="button" class="cfpf-btn" id="cfpf-warp-tog" title="Drag corners flush to edges or bend edges to shape stripes">Corners / Shape</button>
+              <button type="button" class="cfpf-btn" id="cfpf-warp-hw" title="Slight horizontal stripe wave">H-Wave</button>
+              <button type="button" class="cfpf-btn" id="cfpf-warp-vw" title="Slight vertical stripe wave">V-Wave</button>
+              <button type="button" class="cfpf-btn" id="cfpf-warp-flush" title="Snap all 4 corners flush to tile edges">Flush</button>
+              <button type="button" class="cfpf-btn" id="cfpf-warp-rst" title="Reset corners &amp; curves">Reset</button>
+            </div>
+
+            <div class="cfpf-pad-wrap" id="cfpf-pad-wrap" title="Click inside or in the outer margin to draw into the tile">
               <canvas id="cfpf-pad" width="${TILE_SIZE}" height="${TILE_SIZE}"></canvas>
+              <svg id="cfpf-warp-svg" class="cfpf-warp-svg" viewBox="0 0 276 276"></svg>
             </div>
 
             <div class="cfpf-row">
@@ -617,11 +637,107 @@
     `;
     document.body.appendChild(back);
 
+    const padWrap = back.querySelector('#cfpf-pad-wrap');
     const pad = back.querySelector('#cfpf-pad');
+    const warpSvg = back.querySelector('#cfpf-warp-svg');
     const pctx = pad.getContext('2d');
     const prevCv = back.querySelector('#cfpf-preview');
     const prctx = prevCv.getContext('2d');
     const undoStack = [];
+    const PAD_GUTTER = 18;
+    let warpEditMode = false;
+
+    function isWarpIdentity(wq) {
+      if (!wq) return true;
+      return wq.tl[0] === 0 && wq.tl[1] === 0
+        && wq.tr[0] === TILE_SIZE && wq.tr[1] === 0
+        && wq.br[0] === TILE_SIZE && wq.br[1] === TILE_SIZE
+        && wq.bl[0] === 0 && wq.bl[1] === TILE_SIZE
+        && !wq.bendT && !wq.bendR && !wq.bendB && !wq.bendL;
+    }
+
+    function evalWarpPoint(u, v, wq) {
+      // Bilinear corner interpolation + quadratic edge curves (Coons-style smooth bow)
+      const xTop = wq.tl[0] * (1 - u) + wq.tr[0] * u;
+      const yTop = wq.tl[1] * (1 - u) + wq.tr[1] * u + 4 * u * (1 - u) * (wq.bendT || 0);
+      const xBot = wq.bl[0] * (1 - u) + wq.br[0] * u;
+      const yBot = wq.bl[1] * (1 - u) + wq.br[1] * u + 4 * u * (1 - u) * (wq.bendB || 0);
+      const x = xTop * (1 - v) + xBot * v
+        + 4 * v * (1 - v) * ((wq.bendL || 0) * (1 - u) + (wq.bendR || 0) * u);
+      const y = yTop * (1 - v) + yBot * v;
+      return [x, y];
+    }
+
+    function drawTexturedTri(ctx, img, x0, y0, x1, y1, x2, y2, u0, v0, u1, v1, u2, v2) {
+      const denom = (u0 * (v1 - v2) + u1 * (v2 - v0) + u2 * (v0 - v1));
+      if (Math.abs(denom) < 1e-4) return;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.closePath();
+      ctx.clip();
+      const a = (x0 * (v1 - v2) + x1 * (v2 - v0) + x2 * (v0 - v1)) / denom;
+      const b = (y0 * (v1 - v2) + y1 * (v2 - v0) + y2 * (v0 - v1)) / denom;
+      const c = (x0 * (u2 - u1) + x1 * (u0 - u2) + x2 * (u1 - u0)) / denom;
+      const d = (y0 * (u2 - u1) + y1 * (u0 - u2) + y2 * (u1 - u0)) / denom;
+      const e = (x0 * (u1 * v2 - u2 * v1) + x1 * (u2 * v0 - u0 * v2) + x2 * (u0 * v1 - u1 * v0)) / denom;
+      const f = (y0 * (u1 * v2 - u2 * v1) + y1 * (u2 * v0 - u0 * v2) + y2 * (u0 * v1 - u1 * v0)) / denom;
+      ctx.transform(a, b, c, d, e, f);
+      ctx.drawImage(img, 0, 0);
+      ctx.restore();
+    }
+
+    function drawWarpedMesh(srcCanvas, dstCtx, wq) {
+      const N = 12;
+      const step = TILE_SIZE / N;
+      const grid = [];
+      for (let j = 0; j <= N; j++) {
+        const row = [];
+        for (let i = 0; i <= N; i++) {
+          row.push(evalWarpPoint(i / N, j / N, wq));
+        }
+        grid.push(row);
+      }
+      for (let j = 0; j < N; j++) {
+        for (let i = 0; i < N; i++) {
+          const p00 = grid[j][i], p10 = grid[j][i + 1], p01 = grid[j + 1][i], p11 = grid[j + 1][i + 1];
+          const u0 = i * step, v0 = j * step, u1 = u0 + step, v1 = v0 + step;
+          drawTexturedTri(dstCtx, srcCanvas, p00[0], p00[1], p10[0], p10[1], p11[0], p11[1], u0, v0, u1, v0, u1, v1);
+          drawTexturedTri(dstCtx, srcCanvas, p00[0], p00[1], p11[0], p11[1], p01[0], p01[1], u0, v0, u1, v1, u0, v1);
+        }
+      }
+    }
+
+    function renderWarpHandles() {
+      if (!warpSvg) return;
+      warpSvg.classList.toggle('on', warpEditMode);
+      if (!warpEditMode) return;
+      const wq = cfg.warpQuad;
+      const g = PAD_GUTTER;
+      const pt = (p) => [p[0] + g, p[1] + g];
+      const tl = pt(wq.tl), tr = pt(wq.tr), br = pt(wq.br), bl = pt(wq.bl);
+      const topM = pt(evalWarpPoint(0.5, 0, wq));
+      const rightM = pt(evalWarpPoint(1, 0.5, wq));
+      const botM = pt(evalWarpPoint(0.5, 1, wq));
+      const leftM = pt(evalWarpPoint(0, 0.5, wq));
+      const pathD = `M${tl[0]},${tl[1]} Q${(tl[0] + tr[0]) / 2},${(tl[1] + tr[1]) / 2 + (wq.bendT || 0) * 2} ${tr[0]},${tr[1]} `
+        + `Q${(tr[0] + br[0]) / 2 + (wq.bendR || 0) * 2},${(tr[1] + br[1]) / 2} ${br[0]},${br[1]} `
+        + `Q${(br[0] + bl[0]) / 2},${(br[1] + bl[1]) / 2 + (wq.bendB || 0) * 2} ${bl[0]},${bl[1]} `
+        + `Q${(bl[0] + tl[0]) / 2 + (wq.bendL || 0) * 2},${(bl[1] + tl[1]) / 2} ${tl[0]},${tl[1]} Z`;
+      warpSvg.innerHTML = `
+        <path d="${pathD}" fill="rgba(7,117,104,0.06)" stroke="#077568" stroke-width="1.6" stroke-dasharray="4 3"/>
+        <circle class="cfpf-wh" data-wh="tl" cx="${tl[0]}" cy="${tl[1]}" r="6.5" fill="#077568" stroke="#fff" stroke-width="2"><title>Top-Left corner (Double-click to snap flush)</title></circle>
+        <circle class="cfpf-wh" data-wh="tr" cx="${tr[0]}" cy="${tr[1]}" r="6.5" fill="#077568" stroke="#fff" stroke-width="2"><title>Top-Right corner (Double-click to snap flush)</title></circle>
+        <circle class="cfpf-wh" data-wh="br" cx="${br[0]}" cy="${br[1]}" r="6.5" fill="#077568" stroke="#fff" stroke-width="2"><title>Bottom-Right corner (Double-click to snap flush)</title></circle>
+        <circle class="cfpf-wh" data-wh="bl" cx="${bl[0]}" cy="${bl[1]}" r="6.5" fill="#077568" stroke="#fff" stroke-width="2"><title>Bottom-Left corner (Double-click to snap flush)</title></circle>
+        <rect class="cfpf-wh" data-wh="bendT" x="${topM[0] - 5}" y="${topM[1] - 5}" width="10" height="10" rx="2" fill="#f59e0b" stroke="#fff" stroke-width="1.6"><title>Drag up/down to curve top edge</title></rect>
+        <rect class="cfpf-wh" data-wh="bendR" x="${rightM[0] - 5}" y="${rightM[1] - 5}" width="10" height="10" rx="2" fill="#f59e0b" stroke="#fff" stroke-width="1.6"><title>Drag left/right to curve right edge</title></rect>
+        <rect class="cfpf-wh" data-wh="bendB" x="${botM[0] - 5}" y="${botM[1] - 5}" width="10" height="10" rx="2" fill="#f59e0b" stroke="#fff" stroke-width="1.6"><title>Drag up/down to curve bottom edge</title></rect>
+        <rect class="cfpf-wh" data-wh="bendL" x="${leftM[0] - 5}" y="${leftM[1] - 5}" width="10" height="10" rx="2" fill="#f59e0b" stroke="#fff" stroke-width="1.6"><title>Drag left/right to curve left edge</title></rect>
+      `;
+    }
 
     // 5 independent transparent layers (1..5) composited onto drawLayer
     const drawLayer = document.createElement('canvas');
@@ -673,7 +789,12 @@
         pctx.fillStyle = cfg.baseColor;
         pctx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
       }
-      pctx.drawImage(drawLayer, 0, 0);
+      if (isWarpIdentity(cfg.warpQuad)) {
+        pctx.drawImage(drawLayer, 0, 0);
+      } else {
+        drawWarpedMesh(drawLayer, pctx, cfg.warpQuad);
+      }
+      renderWarpHandles();
     }
 
     function renderPreview() {
@@ -876,9 +997,10 @@
       lctx.restore();
     }
 
-    pad.addEventListener('pointerdown', (ev) => {
+    padWrap.addEventListener('pointerdown', (ev) => {
+      if (warpEditMode) return;
       ev.preventDefault();
-      pad.setPointerCapture(ev.pointerId);
+      padWrap.setPointerCapture(ev.pointerId);
       if (!layers[activeLayer].visible) { layers[activeLayer].visible = true; syncLayerButtons(); }
       pushUndo();
       drawing = true;
@@ -893,8 +1015,8 @@
       }
     });
 
-    pad.addEventListener('pointermove', (ev) => {
-      if (!drawing) return;
+    padWrap.addEventListener('pointermove', (ev) => {
+      if (!drawing || warpEditMode) return;
       const p = getPadPos(ev);
       const lctx = curCtx();
       if (cfg.tool === 'line' && snapBeforeDrag) {
@@ -940,14 +1062,89 @@
     });
 
     const endDraw = () => { drawing = false; snapBeforeDrag = null; };
-    pad.addEventListener('pointerup', endDraw);
-    pad.addEventListener('pointercancel', endDraw);
+    padWrap.addEventListener('pointerup', endDraw);
+    padWrap.addEventListener('pointercancel', endDraw);
+
+    // Interactive Corner & Edge Curve Dragging on warpSvg
+    let dragHandle = null;
+    warpSvg.addEventListener('pointerdown', (ev) => {
+      const h = ev.target.closest('[data-wh]');
+      if (!h) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      dragHandle = h.dataset.wh;
+      warpSvg.setPointerCapture(ev.pointerId);
+    });
+    warpSvg.addEventListener('pointermove', (ev) => {
+      if (!dragHandle) return;
+      const p = getPadPos(ev);
+      const clamp = (v) => Math.max(-24, Math.min(TILE_SIZE + 24, Math.round(v)));
+      const wq = cfg.warpQuad;
+      if (dragHandle === 'tl' || dragHandle === 'tr' || dragHandle === 'br' || dragHandle === 'bl') {
+        // Gentle magnetic snap within 6px of exact tile edges (0 or TILE_SIZE)
+        let cx = clamp(p.x), cy = clamp(p.y);
+        if (Math.abs(cx) <= 6) cx = 0; else if (Math.abs(cx - TILE_SIZE) <= 6) cx = TILE_SIZE;
+        if (Math.abs(cy) <= 6) cy = 0; else if (Math.abs(cy - TILE_SIZE) <= 6) cy = TILE_SIZE;
+        wq[dragHandle] = [cx, cy];
+      } else if (dragHandle === 'bendT') {
+        wq.bendT = Math.max(-60, Math.min(60, Math.round(p.y - (wq.tl[1] + wq.tr[1]) / 2)));
+      } else if (dragHandle === 'bendB') {
+        wq.bendB = Math.max(-60, Math.min(60, Math.round(p.y - (wq.bl[1] + wq.br[1]) / 2)));
+      } else if (dragHandle === 'bendL') {
+        wq.bendL = Math.max(-60, Math.min(60, Math.round(p.x - (wq.tl[0] + wq.bl[0]) / 2)));
+      } else if (dragHandle === 'bendR') {
+        wq.bendR = Math.max(-60, Math.min(60, Math.round(p.x - (wq.tr[0] + wq.br[0]) / 2)));
+      }
+      refreshAll();
+    });
+    warpSvg.addEventListener('pointerup', () => { dragHandle = null; });
+    warpSvg.addEventListener('dblclick', (ev) => {
+      const h = ev.target.closest('[data-wh]');
+      if (!h) return;
+      const k = h.dataset.wh;
+      const wq = cfg.warpQuad;
+      if (k === 'tl') wq.tl = [0, 0];
+      else if (k === 'tr') wq.tr = [TILE_SIZE, 0];
+      else if (k === 'br') wq.br = [TILE_SIZE, TILE_SIZE];
+      else if (k === 'bl') wq.bl = [0, TILE_SIZE];
+      else if (k in wq) wq[k] = 0;
+      refreshAll();
+    });
+
+    const warpTogBtn = back.querySelector('#cfpf-warp-tog');
+    warpTogBtn.addEventListener('click', () => {
+      warpEditMode = !warpEditMode;
+      warpTogBtn.classList.toggle('pri', warpEditMode);
+      renderWarpHandles();
+    });
+    back.querySelector('#cfpf-warp-hw').addEventListener('click', () => {
+      cfg.warpQuad = { tl: [0, 0], tr: [TILE_SIZE, 0], br: [TILE_SIZE, TILE_SIZE], bl: [0, TILE_SIZE], bendT: 22, bendB: 22, bendL: 0, bendR: 0 };
+      warpEditMode = true; warpTogBtn.classList.add('pri');
+      refreshAll();
+    });
+    back.querySelector('#cfpf-warp-vw').addEventListener('click', () => {
+      cfg.warpQuad = { tl: [0, 0], tr: [TILE_SIZE, 0], br: [TILE_SIZE, TILE_SIZE], bl: [0, TILE_SIZE], bendT: 0, bendB: 0, bendL: 22, bendR: 22 };
+      warpEditMode = true; warpTogBtn.classList.add('pri');
+      refreshAll();
+    });
+    back.querySelector('#cfpf-warp-flush').addEventListener('click', () => {
+      cfg.warpQuad.tl = [0, 0];
+      cfg.warpQuad.tr = [TILE_SIZE, 0];
+      cfg.warpQuad.br = [TILE_SIZE, TILE_SIZE];
+      cfg.warpQuad.bl = [0, TILE_SIZE];
+      refreshAll();
+    });
+    back.querySelector('#cfpf-warp-rst').addEventListener('click', () => {
+      cfg.warpQuad = { tl: [0, 0], tr: [TILE_SIZE, 0], br: [TILE_SIZE, TILE_SIZE], bl: [0, TILE_SIZE], bendT: 0, bendB: 0, bendL: 0, bendR: 0 };
+      refreshAll();
+    });
 
     // Wire UI controls
     back.querySelector('#cfpf-tools').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-tool]');
       if (!btn) return;
       cfg.tool = btn.dataset.tool;
+      if (warpEditMode) { warpEditMode = false; warpTogBtn.classList.remove('pri'); renderWarpHandles(); }
       back.querySelectorAll('.cfpf-tool').forEach((b) => b.classList.toggle('on', b === btn));
     });
 
@@ -1188,14 +1385,15 @@
 
   function rebuildFabricPattern(targetObj, state, cb) {
     if (!window.fabric || !targetObj || !state) return cb && cb(null);
-    const srcUrl = state.drawDataUrl || state.tileDataUrl;
+    const useBakedTile = !!state.tileDataUrl;
+    const srcUrl = state.tileDataUrl || state.drawDataUrl;
     loadTileImage(srcUrl, (im) => {
       const tile = document.createElement('canvas');
       tile.width = TILE_SIZE;
       tile.height = TILE_SIZE;
       const tctx = tile.getContext('2d');
       const cfg = state.cfg || {};
-      if (!cfg.transparentBase) {
+      if (!useBakedTile && !cfg.transparentBase) {
         tctx.fillStyle = cfg.baseColor || '#0f172a';
         tctx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
       }
