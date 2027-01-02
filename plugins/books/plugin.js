@@ -110,7 +110,7 @@ CraftPlugins.define({
       const node = E('div', { class: 'cbk-face cbk-' + face, style: { width: w + 'px', height: h + 'px' }, title: face });
       if (real) node.style.backgroundImage = 'url("' + real + '")';
       else if (front && face === 'front') node.style.backgroundImage = 'url("' + front.src + '")';
-      else if (front) { const e = B.edgeFace(front, face, w * 2, h * 2); node.style.backgroundImage = 'url("' + e.canvas.toDataURL('image/jpeg', 0.88) + '")'; node.style.color = e.ink; node.title = face + ': made from the front cover’s left edge (3 pixel columns), as a paperback’s cover folds round'; node.classList.add('edge'); }
+      else if (front) { const e = B.edgeFace(front, face, w * 2, h * 2); node.style.backgroundImage = 'url("' + e.canvas.toDataURL('image/jpeg', 0.88) + '")'; node.style.color = e.ink; node.style.setProperty('--ol', e.ink === '#1b1f24' ? '#fff' : '#000'); node.title = face + ': made from the front cover’s left edge (3 pixel columns), as a paperback’s cover folds round'; node.classList.add('edge'); }
       else node.classList.add('plain');
       if (face === 'spine' && (!real)) node.append(E('span', null, r.title || ''));
       out.push(node);
@@ -153,11 +153,12 @@ CraftPlugins.define({
 .cbk-grid input,.cbk-grid select{padding:6px 8px;border:1px solid #c9bfa8;border-radius:6px;font:inherit;background:#fffdf7;color:#2e261c}.cbk-grid input.bad{border-color:#c0392b;background:#fff1ef}
 .cbk-facts{margin:10px 0;display:grid;gap:3px;font-size:13px}.cbk-facts code{font-size:11.5px;word-break:break-all;cursor:copy}
 .cbk-faces{display:flex;align-items:flex-end;gap:2px;margin:8px 0 12px;perspective:800px}.cbk-face{background:#d9cfb8 center/100% 100% no-repeat;border-radius:2px;box-shadow:0 2px 6px rgba(0,0,0,.18);position:relative;overflow:hidden}
-.cbk-face.plain{background:#8a7b63}.cbk-spine span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(90deg);white-space:nowrap;font-weight:600;font-size:11px;max-width:140px;overflow:hidden;text-overflow:ellipsis}
+.cbk-face.plain{background:#8a7b63}.cbk-spine span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(90deg);white-space:nowrap;font-weight:600;font-size:11px;max-width:140px;overflow:hidden;text-overflow:ellipsis;color:#fff;text-shadow:-1px -1px 0 var(--ol,#000),1px -1px 0 var(--ol,#000),-1px 1px 0 var(--ol,#000),1px 1px 0 var(--ol,#000),0 -1px 0 var(--ol,#000),0 1px 0 var(--ol,#000),-1px 0 0 var(--ol,#000),1px 0 0 var(--ol,#000)}
+.cbk-face.edge span{color:inherit}.cbk-plain-ol .cbk-spine span,.cbk-plain-ol .cbk-book{text-shadow:none}
 .cbk-row{display:flex;gap:8px;flex-wrap:wrap}.cbk-row button{padding:7px 12px;border:1px solid #c9bfa8;border-radius:8px;background:#f4eee0;color:#2e261c;cursor:pointer}
 .cbk-shelves h4{margin:14px 0 4px;font-size:14px;color:#3a2f22}.cbk-carousel{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x mandatory;padding:14px 40%;background:linear-gradient(#0000 86%,#8a6a45 86%,#6d5236);border-radius:6px}
 .cbk-book{flex:none;width:110px;height:160px;scroll-snap-align:center;border:0;border-radius:3px;background:#5b6b7a center/cover no-repeat;color:#fff;box-shadow:0 6px 14px rgba(0,0,0,.35);cursor:pointer;transition:transform .12s;position:relative;display:flex;flex-direction:column;justify-content:center;padding:6px;text-align:center;font:600 12px/1.25 system-ui}
-.cbk-book small{font-weight:400;opacity:.85}.cbk-book em{position:absolute;right:4px;bottom:3px;font:10px system-ui;background:#0008;padding:0 4px;border-radius:3px;font-style:normal}
+.cbk-book{text-shadow:-1px -1px 0 var(--ol,#000),1px -1px 0 var(--ol,#000),-1px 1px 0 var(--ol,#000),1px 1px 0 var(--ol,#000),0 -1px 0 var(--ol,#000),0 1px 0 var(--ol,#000),-1px 0 0 var(--ol,#000),1px 0 0 var(--ol,#000)}.cbk-book small{font-weight:400;opacity:.85}.cbk-book em{position:absolute;right:4px;bottom:3px;font:10px system-ui;background:#0008;padding:0 4px;border-radius:3px;font-style:normal}
 .cbk-empty{padding:20px;color:#6b6255}`;
     document.head.append(s);
   },
